@@ -491,9 +491,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Einführungstour
 
-- Läuft beim **ersten Start** automatisch und erklärt in 16 Schritten Funktionen und Ablauf
+- Läuft beim **ersten Start** automatisch und erklärt in 17 Schritten Funktionen und Ablauf
   (Bild laden → Modus → Feinschliff → Größe & Formate → Exportieren, dazu Lasern oder Sticken (Vergleich), Presets, Modus Farben,
-  Freistellen, Vorschau, Sticken, Dialog „Je Farbe einstellen…“ als nummerierte Skizze mit Erklärung je Bereich, Historie und KI-Modelle). Das jeweilige Bedienelement wird hervorgehoben.
+  Freistellen, Vorschau, Sticken, Satinstich (Satinsäule, Satinkante, Aufnäher-Rand als Skizze), Dialog „Je Farbe einstellen…“ als nummerierte Skizze mit Erklärung je Bereich, Historie und KI-Modelle). Das jeweilige Bedienelement wird hervorgehoben.
   Liegt es weiter unten in der Einstellungsspalte, scrollt die Spalte langsam dorthin (0,6–2 s, sanft an- und
   auslaufend), der Rahmen wandert mit; bei „Bewegung reduzieren“ im System springt die Ansicht sofort.
 - **Abbrechen** jederzeit über ×, „Tour beenden“ oder Esc; Pfeiltasten blättern.

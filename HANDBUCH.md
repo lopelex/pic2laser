@@ -431,7 +431,7 @@ Fotogravur oder Strichzeichnung.
 
 | Modus | Stickerei |
 |---|---|
-| **Fläche** | jede Fläche als Füllstich (Tatami) mit Unterlage; haarfeine Teile als Kontur im Steppstich |
+| **Fläche** | jede Fläche als Füllstich (Tatami) mit Unterlage; schmale Teile wie Schrift als Satinsäule; haarfeine Teile als Kontur im Steppstich |
 | **Linien** | Linien als Satinsäule (sehr feine als Kontur, breite Flächen als Füllstich) – mit „Ruhige Linien“ und „Linien verstärken“ entstehen gleichmäßige ca. 1 mm breite Linien mit wenigen Sprüngen |
 | **Wellen** | jede Welle als Steppstich oder Dreifachstich; höchstens etwa 1 Welle/mm, sonst wird sie zum Zickzack |
 | **Farben** | je Farbe ein Garn in der Reihenfolge der Ebenenliste (unten zuerst) |
@@ -462,6 +462,8 @@ Erscheint, sobald PES, DST, EXP, JEF oder VP3 gewählt ist.
   | Leder/Kunstleder | 0,33 mm | 4,5 mm | 0,10 mm | leicht (spitze Nadel) |
 
 - **Faden schneiden ab** (mm): längere Sprünge werden vernäht und abgeschnitten, kürzere als Sprungstich.
+- **Aufnäher-Rand (Satin)** mit Garnfarbe: Satinrand um das ganze Motiv als letzte Farbe (siehe
+  [7.6](#76-konturen-nachsticken-satin-konturfüllung-gespiegelte-füllung-aufnäher-rand)).
 - **Je Farbe einstellen…** öffnet den [Dialog „Stickparameter je Farbe“](#stickparameter-je-farbe); daneben
   steht, wie viele Farben von Hand eingestellt sind.
 - **Stiche in der Vorschau zeigen:** das Ergebnisfeld zeigt die geplanten Stiche in Fadenfarbe.
@@ -677,7 +679,7 @@ Handbuch und startet die Einführungstour.
 
 ### Einführungstour
 
-Läuft beim ersten Start; „Tour starten“ im Handbuch startet sie neu. 16 Schritte, das jeweilige Bedienelement wird
+Läuft beim ersten Start; „Tour starten“ im Handbuch startet sie neu. 17 Schritte, das jeweilige Bedienelement wird
 hervorgehoben. **Weiter/Zurück** oder Pfeiltasten, **Tour beenden**, × oder Esc bricht ab. Am Ende lädt
 **Beispielbild laden** eine Beispiel-Plakette zum Ausprobieren.
 
