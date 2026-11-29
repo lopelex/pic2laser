@@ -147,13 +147,44 @@ const Tour = (() => {
         ${[12, 20, 28, 36, 44].map((y) => `<path d="M3 ${y} H27" stroke="#8f2440" stroke-width="1"/>`).join('')}
         <path d="M27 40 C40 46 34 70 16 84" stroke="#c83a5a" stroke-width="1.5" fill="none"/>
       </g>
-      ${[['PES', '#c06bd6'], ['DST', '#5aa0e6'], ['EXP', '#4ab08a']].map(([ext, col], i) => `
-        <g transform="translate(236 ${20 + i * 38})">
-          <rect width="70" height="28" rx="6" fill="${C.panel2}" stroke="${C.border}"/>
-          <rect x="6" y="6" width="30" height="16" rx="3" fill="${col}"/>${t(21, 18, ext, { size: 10, fill: '#fff', weight: 700 })}
-          ${t(54, 18, i === 2 ? '+INF' : '', { size: 9 })}
+      ${[['PES', '#c06bd6'], ['DST', '#5aa0e6'], ['EXP', '#4ab08a'], ['JEF', '#e0a03a'], ['VP3', '#d9605a']].map(([ext, col], i) => `
+        <g transform="translate(236 ${12 + i * 26})">
+          <rect width="70" height="22" rx="5" fill="${C.panel2}" stroke="${C.border}"/>
+          <rect x="6" y="4" width="30" height="14" rx="3" fill="${col}"/>${t(21, 14.5, ext, { size: 9, fill: '#fff', weight: 700 })}
+          ${t(54, 14.5, i === 2 ? '+INF' : '', { size: 8.5 })}
         </g>`).join('')}
     `),
+
+    // Satinstich: Säule entlang einer Mittellinie, Satinkante um eine Füllfläche, Aufnäher-Rand
+    satin: (() => {
+      // Zickzack quer zu einer Ellipse (Mittellinie) von Winkel a0 bis a1, Breite w, n Stiche
+      const zz = (cx, cy, rx, ry, a0, a1, w, n) => {
+        const pts = [];
+        for (let k = 0; k <= n; k++) {
+          const a = a0 + ((a1 - a0) * k) / n;
+          let nx = Math.cos(a) / rx, ny = Math.sin(a) / ry;
+          const l = Math.hypot(nx, ny);
+          nx /= l; ny /= l;
+          const s = k % 2 ? w / 2 : -w / 2;
+          pts.push(`${(cx + rx * Math.cos(a) + nx * s).toFixed(1)} ${(cy + ry * Math.sin(a) + ny * s).toFixed(1)}`);
+        }
+        return `M${pts.join(' L')}`;
+      };
+      const red = '#c83a5a', dark = '#2a2d34';
+      return svg(`
+        <defs>
+          <pattern id="tsa-fill" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#3f7fb0"/><path d="M0 0 V4" stroke="#2c5f86" stroke-width="1"/></pattern>
+          <pattern id="tsa-fabric" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#ece6da"/><path d="M0 3 H6 M3 0 V6" stroke="#d9d1c2" stroke-width=".8"/></pattern>
+        </defs>
+        ${frame(8, 8, 96, 116, 'url(#tsa-fabric)')} ${frame(112, 8, 96, 116, 'url(#tsa-fabric)')} ${frame(216, 8, 96, 116, 'url(#tsa-fabric)')}
+        <path d="${zz(56, 66, 28, 36, 0.7, 5.6, 11, 90)}" fill="none" stroke="${red}" stroke-width="1.3" stroke-linejoin="round"/>
+        <ellipse cx="160" cy="66" rx="34" ry="40" fill="url(#tsa-fill)"/>
+        <path d="${zz(160, 66, 31, 37, 0, Math.PI * 2, 7, 120)}" fill="none" stroke="#1f4e72" stroke-width="1.2" stroke-linejoin="round"/>
+        <g transform="translate(264 68) scale(1.35)"><path d="${HEART}" fill="${red}"/></g>
+        <path d="${zz(264, 66, 38, 44, 0, Math.PI * 2, 8, 130)}" fill="none" stroke="${dark}" stroke-width="1.3" stroke-linejoin="round"/>
+        ${t(56, 140, 'Satinsäule')} ${t(160, 140, 'Satinkante')} ${t(264, 140, 'Aufnäher-Rand')}
+      `);
+    })(),
 
     // Lasern gegenüber Sticken: Laser brennt ins Holz, Maschine stickt mit Garn
     laserVsEmb: svg(`
@@ -515,9 +546,32 @@ const Tour = (() => {
       },
       html: `<p>Mit <b>PES</b>, <b>DST</b>, <b>EXP</b>, <b>JEF</b> oder <b>VP3</b> unter „Exportformate“ entsteht direkt eine Datei für die
         Stickmaschine (Modi Fläche, Linien, Wellen und Farben). Darunter erscheint der Abschnitt <b>Stickdatei</b>:
-        Stoff wählen – die Automatik stellt Stichart, Winkel, Dichte, Unterlage und Zugausgleich ein.</p>
+        Stoff wählen – die Automatik stellt Stichart, Winkel, Dichte, Unterlage und Zugausgleich ein; schmale Teile
+        wie Schrift und Linien werden automatisch zur <b>Satinsäule</b>.</p>
         <p><b>Je Farbe einstellen…</b> öffnet die Stichvorschau, in der du jede Farbe von Hand anpassen kannst.
         Passende Vorlagen findest du bei den Presets unter <b>Sticken</b>.</p>`,
+    },
+    {
+      title: 'Satinstich',
+      art: ART.satin,
+      target: () => {
+        const group = $('#emb-group');
+        window.revealInStage?.(group, true);
+        if (visible(group)) return [$('[data-key="embPatch"]')?.closest('.row'), $('#btn-emb-dialog')];
+        return window.EMB_FMT_KEYS.map((k) => $(`[data-key="${k}"]`)?.closest('label'));
+      },
+      html: `<p>Beim <b>Satinstich</b> gehen die Stiche dicht nebeneinander quer über die Form und folgen jeder Kurve –
+        das glänzt und gibt saubere Kanten.</p>
+        <ul>
+          <li><b>Satinsäule</b> – schmale, gleichmäßig breite Teile wie Schrift, Linien und Bänder (bis 5–6 mm)
+            stickt die Automatik von Rand zu Rand entlang der Mittellinie, auch an Kreuzungen und in Ringen.</li>
+          <li><b>Satinkante</b> – ein Satinrand um Flächen und Löcher, quer zur Kontur; die Fläche darunter wird
+            passend kleiner.</li>
+          <li><b>Aufnäher-Rand</b> – unter „Stickdatei“ einschalten: ein Satinrand um das ganze Motiv, zuletzt
+            gestickt, danach außen ausschneiden. Ideal für Wappen und Patches.</li>
+        </ul>
+        <p class="tour-muted">Breite, Dichte und Unterlage stellst du unter „Je Farbe einstellen…“ ein; dort gibt es
+        auch die Konturfüllung und den gespiegelten Füllstich für Wappen.</p>`,
     },
     {
       title: 'Dialog „Je Farbe einstellen…“',
@@ -534,9 +588,10 @@ const Tour = (() => {
             zoomen“ springt beim Anklicken einer Farbe zu ihren Stichen. Darunter Stichzahl,
             Fadenschnitte, Größe und passender Stickrahmen.</li>
           <li><b>Gewählte Farbe</b> – warum die Automatik so entschieden hat, dazu alle Werte: Stichart
-            (Füllstich, Kontur als Steppstich oder Dreifachstich, nicht sticken), Stichwinkel, Reihenabstand,
-            Stichlänge, Zugausgleich, Unterlage und „Schmale Stellen als Kontur“. Doppelklick auf einen Regler =
-            Automatik; „Auf alle Farben übertragen“ kopiert die Werte.</li>
+            (Füllstich, gespiegelt, Konturfüllung, Kontur als Steppstich oder Dreifachstich, nicht sticken;
+            Umrisslinie auch als Satinstich), Stichwinkel, Reihenabstand, Stichlänge, Zugausgleich, Unterlage,
+            „Schmale Stellen als Kontur“, Satinkante, „Schmale Teile als Satinsäule bis“, Satindichte und
+            Satin-Unterlage. Doppelklick auf einen Regler = Automatik; „Auf alle Farben übertragen“ kopiert die Werte.</li>
           <li><b>Alle Farben auf Automatik</b> verwirft alle Handänderungen, <b>Fertig</b> schließt den Dialog.</li>
         </ol>
         <p class="tour-muted">Handänderungen gelten nur für dieses Bild und bleiben beim Umfärben erhalten.</p>`,
