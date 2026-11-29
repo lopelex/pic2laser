@@ -1,0 +1,157 @@
+# Baut Pic2Laser für Windows, macOS (arm64 + x64) und Linux und veröffentlicht die GitHub-Release.
+#
+# Auslöser:
+#   - Tag-Push:  git tag v1.24.0 && git push origin v1.24.0   → fertige Release (latest)
+#   - Manuell:   Actions → „Release“ → „Run workflow“          → standardmäßig nur Entwurf
+#   - Pull Request mit Änderungen am Build                     → nur bauen und prüfen, keine Release
+#
+# Die Version kommt aus package.json, die Release-Notizen aus RELEASENOTES.md (Abschnitt „## X.Y.Z …“).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'build/**'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Nur als Entwurf anlegen'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  check:
+    name: Version prüfen
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zu package.json ($V)"; exit 1
+          fi
+          awk -v v="$V" '$0 ~ "^## "v" " {f=1; next} /^## / {if (f) exit} f' RELEASENOTES.md | grep -q . \
+            || { echo "::error::Kein Abschnitt '## $V' in RELEASENOTES.md"; exit 1; }
+
+  windows:
+    name: Windows
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --win --publish never
+      - run: build/check-asar.sh dist/win-unpacked/resources/app.asar
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            dist/Pic2Laser-Setup-*.exe
+            dist/Pic2Laser-Setup-*.exe.blockmap
+            dist/Pic2Laser-Portable-*.exe
+            dist/latest.yml
+
+  mac:
+    name: macOS
+    needs: check
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --mac --arm64 --publish never
+      - run: npx electron-builder --mac --x64 --config build/mac-x64.config.js --publish never
+      - run: build/sign-mac-adhoc.sh
+      - run: |
+          build/check-asar.sh dist/mac-arm64/Pic2Laser.app/Contents/Resources/app.asar
+          build/check-asar.sh dist/mac/Pic2Laser.app/Contents/Resources/app.asar
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mac
+          if-no-files-found: error
+          path: dist/Pic2Laser-*-mac-*.zip
+
+  linux:
+    name: Linux
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyembroidery   # Vergleichstest der Stickdateien
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --linux --publish never
+      - run: build/check-asar.sh dist/linux-unpacked/resources/app.asar
+      - name: Startversuch
+        run: |
+          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq xvfb; }
+          set +e
+          timeout 25 xvfb-run -a dist/linux-unpacked/pic2laser --no-sandbox --user-data-dir="$RUNNER_TEMP/userdata"
+          rc=$?
+          # 124 = läuft nach 25 s noch → gestartet
+          [ "$rc" = 124 ] || { echo "::error::App beendet sich sofort (Exit $rc)"; exit 1; }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux
+          if-no-files-found: error
+          path: dist/Pic2Laser-*-linux-x64.AppImage
+
+  release:
+    name: Release veröffentlichen
+    needs: [check, windows, mac, linux]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - run: build/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft && '1' || '' }}
