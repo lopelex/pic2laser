@@ -4,12 +4,16 @@
 # Vorher bauen: npm run dist:all. Fehlt eine Datei, bricht das Skript ab.
 # Gibt es die Release schon, werden fehlende/neue Dateien nur hochgeladen.
 # Benötigt gh (angemeldet) im PATH.
+# In GitHub Actions (.github/workflows/release.yml) laufen die Tests schon in den Build-Jobs;
+# die Release zeigt dann auf den gebauten Commit. RELEASE_DRAFT=1 legt nur einen Entwurf an.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 V=$(node -p "require('./package.json').version")
 
 # Stickdateien (PES/DST/EXP) prüfen – keine Release mit fehlerhafter Ausgabe
-npm test --silent || { echo "Abbruch: npm test schlägt fehl" >&2; exit 1; }
+if [ -z "${GITHUB_ACTIONS:-}" ]; then
+  npm test --silent || { echo "Abbruch: npm test schlägt fehl" >&2; exit 1; }
+fi
 TAG="v$V"
 
 FILES=(
@@ -42,8 +46,16 @@ if [ "$missing" = 1 ]; then
 fi
 
 if gh release view "$TAG" >/dev/null 2>&1; then
+  # In CI nie Dateien einer schon veröffentlichten Release ersetzen (nur Entwürfe ergänzen)
+  if [ -n "${GITHUB_ACTIONS:-}" ] && [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" != true ]; then
+    echo "Abbruch: Release $TAG ist schon veröffentlicht – Version in package.json erhöhen" >&2; exit 1
+  fi
   echo "Release $TAG gibt es schon – lade die Dateien hoch (vorhandene werden ersetzt)."
   gh release upload "$TAG" "${FILES[@]}" --clobber
+  # Entwurf aus einem Testlauf: beim Tag-Push jetzt veröffentlichen
+  if [ -n "${GITHUB_ACTIONS:-}" ] && [ "${RELEASE_DRAFT:-}" != 1 ]; then
+    gh release edit "$TAG" --draft=false --latest
+  fi
   exit 0
 fi
 
@@ -52,8 +64,15 @@ NOTES=$(awk -v v="$V" '$0 ~ "^## "v" " {f=1; next} /^## / {if (f) exit} f' RELEA
 [ -n "$NOTES" ] || { echo "Kein Abschnitt '## $V' in RELEASENOTES.md" >&2; exit 1; }
 
 # Release nur vom veröffentlichten Stand
-git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "HEAD ist nicht origin/main – erst mergen/pushen" >&2; exit 1; }
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  TARGET="$GITHUB_SHA"
+else
+  git fetch -q origin main
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "HEAD ist nicht origin/main – erst mergen/pushen" >&2; exit 1; }
+  TARGET=main
+fi
+FLAGS=(--latest)
+[ "${RELEASE_DRAFT:-}" = 1 ] && FLAGS=(--draft)
 
 BODY="$NOTES
 
@@ -67,4 +86,4 @@ BODY="$NOTES
 
 Pic2Laser aktualisiert sich ab 1.9.0 selbst (Hinweis in der App → „Aktualisieren“)."
 
-gh release create "$TAG" --target main --title "Pic2Laser $V" --notes "$BODY" --latest "${FILES[@]}"
+gh release create "$TAG" --target "$TARGET" --title "Pic2Laser $V" --notes "$BODY" "${FLAGS[@]}" "${FILES[@]}"
