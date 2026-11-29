@@ -423,7 +423,7 @@ const Tour = (() => {
           <tbody>
             <tr><th>Werkzeug</th><td>Laser brennt ins Material</td><td>Maschine näht mit Garn</td></tr>
             <tr><th>Modi</th><td>alle sechs, auch Foto und Relief</td><td>Fläche, Linien, Wellen, Farben</td></tr>
-            <tr><th>Dateien</th><td>SVG, PNG, JPG, BMP für LightBurn</td><td>PES, DST, EXP mit fertigen Stichen</td></tr>
+            <tr><th>Dateien</th><td>SVG, PNG, JPG, BMP für LightBurn</td><td>PES, DST, EXP, JEF, VP3 mit fertigen Stichen</td></tr>
             <tr><th>Details</th><td>sehr fein, Graustufen möglich</td><td>ab ca. 1 mm, keine Graustufen</td></tr>
             <tr><th>Farben</th><td>eine Ebene je Farbe (optional)</td><td>je Farbe ein Garnwechsel – wenige wählen</td></tr>
             <tr><th>Breite</th><td>ganzes Bild</td><td>nur das gestickte Motiv</td></tr>
@@ -502,7 +502,7 @@ const Tour = (() => {
       target: () => [groupByTitle('Ausgabegröße'), groupByTitle('Exportformate')],
       html: `<p>Gib die <b>Breite oder Höhe in mm</b> an – das Seitenverhältnis bleibt erhalten, die Datei kommt in
         LightBurn sofort in der richtigen Größe an. Darunter wählst du die Formate: SVG, PNG, JPG, BMP und für
-        Stickmaschinen PES, DST, EXP.</p>`,
+        Stickmaschinen PES, DST, EXP, JEF und VP3.</p>`,
     },
     {
       title: 'Sticken',
@@ -511,9 +511,9 @@ const Tour = (() => {
         const group = $('#emb-group');
         window.revealInStage?.(group, true); // liegt im Bereich „Ausgabe“ – ggf. erst aufklappen
         if (visible(group)) return group;
-        return ['fmtPes', 'fmtDst', 'fmtExp'].map((k) => $(`[data-key="${k}"]`)?.closest('label'));
+        return window.EMB_FMT_KEYS.map((k) => $(`[data-key="${k}"]`)?.closest('label'));
       },
-      html: `<p>Mit <b>PES</b>, <b>DST</b> oder <b>EXP</b> unter „Exportformate“ entsteht direkt eine Datei für die
+      html: `<p>Mit <b>PES</b>, <b>DST</b>, <b>EXP</b>, <b>JEF</b> oder <b>VP3</b> unter „Exportformate“ entsteht direkt eine Datei für die
         Stickmaschine (Modi Fläche, Linien, Wellen und Farben). Darunter erscheint der Abschnitt <b>Stickdatei</b>:
         Stoff wählen – die Automatik stellt Stichart, Winkel, Dichte, Unterlage und Zugausgleich ein.</p>
         <p><b>Je Farbe einstellen…</b> öffnet die Stichvorschau, in der du jede Farbe von Hand anpassen kannst.
