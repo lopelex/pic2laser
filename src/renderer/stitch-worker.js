@@ -81,7 +81,7 @@ function plan({ geoId, geo, target, fabric, manual, trimMm, patch }) {
     if (p.type === 'fill' || p.type === 'mirror') prevAngle = Number(p.angle);
     return { rings: sc.rings[i], an: sc.an[i], hex: l.hex, kind: l.kind, name: l.name, p, own: !!l.own };
   });
-  if (patch) {
+  if (patch && g.layers.some((l) => l.kind !== 'line')) {
     const auto = Embroidery.autoParams(null, fabric, null, 'patch');
     autos.push(auto);
     const p = { ...auto.params, ...((manual && manual[g.layers.length]) || {}) };

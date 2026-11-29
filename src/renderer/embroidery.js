@@ -1158,7 +1158,15 @@ const Embroidery = (() => {
     const sc = scanRows(body, 0, Math.max(0.2, o.spacing));
     const router = sc ? makeRouter(sc, o) : null;
     let first = null;
-    if (o.order === 'out' && items.length) {
+    if (o.order !== 'out' && items.length) {
+      // von außen: mit der äußersten Reihe beginnen (der nächsten zur Nadel), danach nach innen
+      const p = pen.pos || { x: o.axisX, y: o.axisY };
+      let bd = Infinity;
+      for (const it of items) {
+        if (it.level !== 0) continue;
+        for (const e of it.entries) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd) { bd = d; first = it; } }
+      }
+    } else if (items.length) {
       // innerste Reihe zuerst, bei mehreren die nächste zur Motivmitte
       const top = Math.max(...items.map((it) => it.level));
       let bd = Infinity;
@@ -1746,7 +1754,9 @@ const Embroidery = (() => {
       done.add(lab[pix[0]]);
       cover(rails, mask0, fd, 1.5 * o.satinPitch);
     }
-    // Reste, die keine Säule erreicht (Ecken an Verzweigungen, runde Knicke): darunter als Füllstich
+    // Reste, die keine Säule erreicht (Ecken an Verzweigungen, runde Knicke): darunter als Füllstich –
+    // nur in Gebieten mit Säule (Gebiete ganz ohne Säule füllt der Aufrufer wie eingestellt)
+    for (let q = 0; q < W * H; q++) if (mask0[q] && !done.has(lab[q])) mask0[q] = 0;
     const rest = leftover(mask0, fd);
     if (rest.length) fillByWidth(pen, { rings: rest }, { ...o, underlay: false, edgeRun: false, thin: 0 });
     runLoops(pen, items, null);
@@ -1807,7 +1817,7 @@ const Embroidery = (() => {
     if (!sp.satin.length) { body(l); return; }
     if (sp.rest.length) body({ rings: sp.rest });
     const left = satinColumns(pen, sp, o);
-    if (left.length) fillByWidth(pen, { rings: left }, o);
+    if (left.length) body({ rings: left });
   }
 
   /* ---------------- Aufnäher-Rand ---------------- */

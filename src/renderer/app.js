@@ -2411,26 +2411,30 @@ const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {
 /** Ebenen der Stickdatei: aus dem Ergebnis, dazu wahlweise der Aufnäher-Rand (entsteht erst im Worker). */
 function embLayerList(r, s = state.settings) {
   const ls = r.emb.layers;
-  return s.embPatch ? [...ls, { key: 'patch', name: 'Aufnäher-Rand', hex: s.embPatchHex || '#000000', kind: 'patch', d: '', pad: 0 }] : ls;
+  // Rand nur um Flächen und Linien mit Breite – reine Wellen (offene Linien) haben keine Außenkontur
+  return s.embPatch && ls.some((l) => l.kind !== 'line') ? [...ls, { key: 'patch', name: 'Aufnäher-Rand', hex: s.embPatchHex || '#000000', kind: 'patch', d: '', pad: 0 }] : ls;
 }
 
-function stitchCancelled() {
+function stitchCancelled(user = false) {
   const err = new Error('cancelled');
   err.cancelled = true;
+  err.user = user; // „Abbrechen“ gedrückt – keine neuere Planung folgt
   return err;
 }
 
 /** Laufende Stichplanung abbrechen (Worker beenden – die Planung selbst lässt sich nicht unterbrechen). */
-function cancelStitchPlan() {
+function cancelStitchPlan(user = false) {
   const sp = stitchPlanner;
   if (!sp.job) return;
+  sp.userCancelled = user;
   sp.worker.terminate();
   sp.worker = null;
   sp.sent = new Set();
   const job = sp.job;
   sp.job = null;
   StitchProgress.stop(job, false);
-  job.reject(stitchCancelled());
+  job.reject(stitchCancelled(user));
+  if (user) renderEmbInfo();
 }
 
 /** Stiche aus dem Worker: Int32Array (x, y, Befehl, Ebene) → pat.ops wie bei Embroidery.plan. */
@@ -2457,6 +2461,7 @@ function planStitches(r, s = state.settings) {
   const sp = stitchPlanner;
   if (sp.job && sp.job.r === r && sp.job.key === key) return sp.job.promise;
   cancelStitchPlan();
+  stitchPlanner.userCancelled = false;
   const e = r.emb;
   if (!e.geoId) e.geoId = ++sp.seq;
   const manualAll = s.embLayers || {};
@@ -2568,7 +2573,7 @@ function embLayerParams(r, s = state.settings) {
   if (!c) return null;
   const manualAll = s.embLayers || {};
   return embLayerList(r, s).map((l, i) => {
-    const auto = c.autos[i];
+    const auto = c.autos[i] || { params: {}, why: [] }; // Ebene neu (z. B. Aufnäher-Rand), Planung läuft noch
     const manual = manualAll[l.key] || {};
     return { key: l.key, name: l.name, hex: l.hex, kind: l.kind, auto, manual, params: { ...auto.params, ...manual } };
   });
@@ -2632,7 +2637,9 @@ function renderEmbInfo(r = state.result) {
   if (!r || !embFormats(s)) { el.textContent = ''; return; }
   const pat = plannedStitches(r, s);
   if (!pat) {
-    el.textContent = r.emb ? 'Stiche werden geplant …' : (embroideryProblem(r, s) || '');
+    el.textContent = r.emb
+      ? (stitchPlanner.userCancelled ? 'Stichplanung abgebrochen – Vorschau oder Export plant neu.' : 'Stiche werden geplant …')
+      : (embroideryProblem(r, s) || '');
     return;
   }
   const problem = embroideryProblem(r, s, pat);
@@ -4214,7 +4221,7 @@ async function cancelAll() {
   AI.abort(); // Kachel-Schleifen (Vergrößern, Restaurieren) steigen vor der nächsten Kachel aus
   // Oberfläche sofort zurücksetzen (vor dem Warten auf den Main-Prozess)
   Run.stop();
-  cancelStitchPlan(); // Stichplanung im Worker abbrechen (Balken verschwindet mit)
+  cancelStitchPlan(true); // Stichplanung im Worker abbrechen (Balken verschwindet mit)
   downloadStarts.clear();
   Run.downloading = false;
   hideProgress();
@@ -4306,6 +4313,7 @@ async function exportCurrent() {
     try {
       pat = await planStitches(r, s);
     } catch (err) {
+      if (err.user) return; // abgebrochen – „Berechnung abgebrochen“ steht schon da
       if (err.cancelled) return toast('Die Stickeinstellungen wurden geändert – bitte noch einmal exportieren.');
       return toast(`Export fehlgeschlagen: ${cleanError(err)}`, true);
     }

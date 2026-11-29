@@ -209,3 +209,23 @@ test('Aufnäher-Rand: eine Linie um alle Teile, Lücken werden überbrückt, Sat
     }
   }
 });
+
+test('Konturfüllung von außen: beginnt am Rand und endet innen, auch nach der Unterlage', () => {
+  const pat = planOne(circle(0, 0, 10), 'fill', { ...BASE, type: 'contour', order: 'in', underlay: 'normal' });
+  const st = [...pat.ops].filter((p) => p.c === STITCH);
+  // Deckstich = letzte 80 % der Stiche: Mittel je Zehntel muss fallen
+  const top = st.slice(Math.floor(st.length * 0.2));
+  const tenth = (k) => {
+    const part = top.slice(Math.floor((top.length * k) / 10), Math.floor((top.length * (k + 1)) / 10));
+    return part.reduce((a, p) => a + Math.hypot(p.x, p.y), 0) / part.length / 10;
+  };
+  assert.ok(tenth(0) > tenth(9) + 4, `Reihenfolge: außen ${tenth(0).toFixed(1)} mm, zuletzt ${tenth(9).toFixed(1)} mm`);
+});
+
+test('Satinsäule: Teile ohne Säule werden nur einmal gefüllt', () => {
+  // Plus aus 2 mm breiten, kurzen Armen: zu kurz für Säulen
+  const plus = 'M2,0 L4,0 L4,2 L6,2 L6,4 L4,4 L4,6 L2,6 L2,4 L0,4 L0,2 L2,2 Z';
+  const a = planOne(plus, 'fill', { ...BASE, type: 'fill', satinMax: 6 });
+  const b = planOne(plus, 'fill', { ...BASE, type: 'fill', satinMax: 0 });
+  assert.ok(a.stats.stitches < b.stats.stitches * 1.4, `${a.stats.stitches} Stiche mit Satinsäule gegen ${b.stats.stitches} ohne`);
+});
