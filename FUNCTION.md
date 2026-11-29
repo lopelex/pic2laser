@@ -309,6 +309,59 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     (über ca. 1 Welle/mm) werden dadurch zum Zickzack – für runde Wellen die Wellendichte senken.
   - Umrisslinie als **Steppstich** (2,5 mm) in Schwarz, nach den Flächen. Gleiche Farbe hintereinander
     (schwarze Fläche + Umrisslinie) ohne Farbwechsel.
+  - **Stiche entlang der Kontur** (je Farbe im Dialog wählbar, Automatik unverändert):
+    - Grundlage ist ein **Abstandsfeld** der Fläche (Raster 0,05–0,3 mm, höchstens ca. 2,5 Mio. Punkte,
+      exakte euklidische Abstände nach Felzenszwalb, innen positiv, außen negativ). Höhenlinien daraus
+      (Marching Squares) sind die nach innen versetzten Konturen.
+    - **Konturfüllung:** Stichreihen sind die Höhenlinien im Reihenabstand (erste Reihe ½ Abstand vom
+      Rand), Steppstich mit höchstens 3 mm Stichlänge, von außen nach innen; zur nächsten Reihe am nächsten
+      Punkt (Einstiege etwa jeden Millimeter) mit einem kurzen Stich, weitere Wege als Sprung. Die Unterlage
+      ist dieselbe wie beim Füllstich.
+    - **Satinkante** (0,5–5 mm, zu Füllstich und Konturfüllung): Zickzack entlang aller Ränder (außen und
+      Löcher), jeder Stich quer zur über ±½ Kantenbreite geglätteten Kontur, Spitze zu Spitze 1,8 ×
+      Reihenabstand (0,3–0,8 mm, Webware 0,4 mm wie Ink/Stitch). Innen reicht die Kante bis zur
+      eingestellten Breite oder – an schmalen Stellen – bis zur Mitte (dort wächst der Abstand zum Rand
+      nicht mehr), außen um den halben Zugausgleich über den Rand. Darunter ein Steppstich in der Mitte der
+      Kante (ab 1 mm Breite); bei engen Innenbögen wird jeder zweite Stich auf 60 % gekürzt. Die Fläche
+      darunter wird um die Kantenbreite − 0,3 mm verkleinert (0,3 mm Überlappung), Splitter unter 0,25 mm
+      fallen weg. Reihenfolge: Fläche, dann Kante.
+    - **Satinstich** für Umrisslinie und Motivkontur (Breite 0,5–5 mm, Zugausgleich): eine Bahn mittig über
+      dem Ring, entlang seiner Außenkontur.
+    - **Satinsäule** (Automatik, „Schmale Teile als Satinsäule bis“, Vorgabe Webware 6 mm, sonst 5 mm):
+      Teilflächen mit mittlerer Breite (2 × Fläche / Umfang) ab „Schmale Stellen als Kontur“ und halbem
+      Umfang ≥ 2,5 × Breite sind Kandidaten. Entschieden wird über die Strichbreite = 2 × 90-%-Wert der
+      Kammpunkte des Abstandsfelds (Verdickungen an Kreuzungen zählen nicht), mindestens 0,5 mm. Mittellinien
+      per Zhang-Suen-Verdünnung; Verzweigungen trennen die Züge, Seitenäste kürzer als 1,1 × Randabstand
+      + 0,3 mm entfallen, Züge an Knoten mit zwei Enden werden verbunden, Ringe ohne Verzweigung bleiben
+      geschlossen. Mittellinie geglättet (±3 Rasterpunkte), freie Enden bis 0,12 mm vor den Rand verlängert,
+      Abtastung alle ½ Satindichte, Stiche quer zur Mittellinie bis zum Rand (gemessen im Abstandsfeld, höchstens
+      2 × Randabstand + 0,3 mm; Breite über 5 Stellen geglättet), plus halber Zugausgleich je Seite. Stellen, die
+      keine Säule dicht genug deckt (Randabstand der Stiche > 1,5 × Dichte, z. B. gefächerte Knicke), werden
+      vorher als Füllstich ohne Unterlage gestickt (Reste ab 0,8 mm²). Einstieg an einem der beiden Enden,
+      nächster Nachbar. Nur gleichmäßig breite Gebiete (90-%-Wert der Kammpunkte ≤ 2 × 25-%-Wert) werden
+      Satin – Haare, Körper, Flecken in Fotos nicht. An Verzweigungen endet die Säule 0,8 × Randabstand vor
+      dem Knoten (sonst fächert sie sternförmig), Züge kürzer als 1,2 × ihre Breite entfallen; beides deckt
+      die Reste-Füllung.
+    - **Fortschritt der Stichplanung:** Der Worker meldet je Farbe den Anteil nach geschätztem Aufwand
+      (Fläche, Punkte, Abstandsfelder) und den Gesamtaufwand; die Oberfläche zeigt nach 0,7 s den Balken oben
+      („Stiche planen – Farbe · noch ca. … s“). Restzeit aus der gelernten Dauer je Aufwandseinheit (Timing
+      `stitch`, Start 40 ms), ab 10 % Fortschritt aus dem bisherigen Tempo. Eine laufende Bildberechnung hat
+      Vorrang; „Abbrechen“ beendet auch die Stichplanung.
+    - **Satin allgemein:** Satindichte 0,25–1 mm Spitze zu Spitze (Vorgabe 1,8 × Reihenabstand, 0,3–0,8 mm).
+      Unterlage automatisch nach Breite (< 1 mm keine, < 3 mm Mittellauf, < 4,5 mm Kantenlauf bei 20 %/80 %
+      der Breite, darüber Kantenlauf + Zickzack alle ca. 2 mm) oder fest gewählt. Stiche über 7 mm werden in
+      gleich lange, von Stich zu Stich um eine halbe Teilung versetzte Teile zerlegt. Auf der gestauchten Seite
+      enger Bögen (Abstand < 60 % der Gegenseite) wird jeder zweite Stich auf 60 % gekürzt.
+    - **Gespiegelte Füllung:** Fläche an der senkrechten Mittelachse des ganzen Motivs geteilt
+      (Sutherland-Hodgman je Ring), links Stichwinkel, rechts 180° − Stichwinkel; jede Hälfte beginnt am
+      Block-Einstieg nächst der Motivmitte. Mit Satinkante kombinierbar.
+    - **Konturfüllung „aus der Mitte“:** innerste Höhenlinie (bei mehreren die nächste zur Motivmitte)
+      zuerst, dann nächster Nachbar – endet mit der Reihe am Rand.
+    - **Aufnäher-Rand** (Abschnitt Stickdatei, eigene letzte Ebene `patch`): Vereinigung aller Flächen
+      (ohne Wellenlinien) als Abstandsfeld, um Abstand + Überbrückung nach außen versetzt und um die
+      Überbrückung wieder zurück (schließt Lücken bis 2 × Überbrückung), nur äußerste Ringe ab 1 mm². Satin
+      außen an dieser Linie, Breite 3 mm (0,5–8), 0,3 mm nach innen über die Motivkante.
+    - Planung im Worker; ein Abstandsfeld kostet je Farbe etwa 50–300 ms.
   - Reihenfolge der Farben wie in der Ebenenliste; Motiv in der Datei zentriert, Einheit 0,1 mm.
   - **PES** Version 1 mit PES-Teil (Stichgruppen und Farbnummern für PE-Design u. a.) und PEC-Teil für die
     Maschine (Brother-Farbnummern 1–64, Stiche, Sprünge mit Schnitt-Kennung, Vorschaubilder 48 × 38).
@@ -353,15 +406,18 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     (Häkchen = sticken, Kurzfassung und Stichzahl je Farbe, „von Hand“-Markierung), Mitte die
     Stichvorschau (Mausrad = Zoom, Ziehen = Verschieben, Doppelklick = Einpassen, andere Farben
     abblenden, „Auf gewählte Farbe zoomen“: beim Auswählen sanfter Zoom auf die Stiche der Farbe, mindestens
-    15 mm Ausschnitt, nie kleiner als das ganze Motiv, Einstellung in `pic2laser.ui` gemerkt), rechts die gewählte Farbe: Begründung der Automatik, Stichart (Füllstich, Kontur als
-    Steppstich oder Dreifachstich, nicht sticken), Stichwinkel, Reihenabstand, Stichlänge, Zugausgleich,
-    Unterlage, „Schmale Stellen als Kontur“. Geänderte Werte gelten nur für dieses Bild (`embLayers`,
+    15 mm Ausschnitt, nie kleiner als das ganze Motiv, Einstellung in `pic2laser.ui` gemerkt), rechts die gewählte Farbe: Begründung der Automatik, Stichart (Füllstich, Konturfüllung, Kontur als
+    Steppstich oder Dreifachstich, nicht sticken, dazu gespiegelt; Umrisslinie/Motivkontur: Steppstich,
+    Dreifachstich, Satinstich; Aufnäher-Rand: Satin, Steppstich, Dreifachstich), Stichwinkel (nicht bei
+    Konturfüllung), Richtung der Konturfüllung, Reihenabstand, Stichlänge, Zugausgleich, Unterlage,
+    „Schmale Stellen als Kontur“, Satinkante, „Schmale Teile als Satinsäule bis“, Satindichte,
+    Satin-Unterlage bzw. Satinbreite, Abstand und „Lücken schließen bis“. Geänderte Werte gelten nur für dieses Bild (`embLayers`,
     Schlüssel = ursprüngliche Bildfarbe, bleiben beim Umfärben erhalten); Doppelklick auf einen Regler,
     „Automatik für diese Farbe“ bzw. „Alle Farben auf Automatik“ nehmen sie zurück, „Auf alle Farben
     übertragen“ kopiert sie.
   - Nicht möglich (Hinweis statt Datei): andere Modi, leeres Ergebnis, Motiv größer als 400 mm.
-  - Grenzen: schmale Linien und kleine Schrift (unter ca. 1 mm) werden ebenfalls als Füllstich gestickt –
-    dafür ist Satinstich im Stickprogramm besser.
+  - Grenzen: Teile einer Fläche werden nur als Ganzes Satinsäule oder Füllstich – eine breite Fläche mit
+    schmalen Ausläufern (z. B. Tier mit Schwanz) wird insgesamt Füllstich.
 - **Drag & Drop:** Ergebnisbild mit gedrückter Strg-Taste (Mac: Cmd) herausziehen – direkt in LightBurn, Finder oder
   Explorer. Mitgezogen werden die gewählten Exportformate (auch PES/DST/EXP).
 - **An LightBurn senden** (Strg/Cmd+L): fügt das Ergebnis direkt ins offene LightBurn-Projekt ein
@@ -580,7 +636,7 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ ai.js             Vor-/Nachbereitung aller KI-Modelle, ruft window.api.models.run
  ├─ restore.js        Altes Foto restaurieren
  ├─ encoders.js       SVG/PNG/JPG/BMP mit mm/DPI
- ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Steppstich, PES-, DST- und EXP-Ausgabe, Stichvorschau
+ ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Konturfüllung/Satin/Steppstich, PES-, DST- und EXP-Ausgabe, Stichvorschau
  └─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
 ```
 

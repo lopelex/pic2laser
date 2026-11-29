@@ -6,11 +6,13 @@
  * Web Worker für die Stichplanung: Vektorpfade → Polygone (mm), Formanalyse, Automatik je Ebene und
  * Embroidery.plan. Die Oberfläche bleibt bedienbar, auch wenn große Motive Sekunden brauchen.
  *
- * Nachricht: { geoId, geo?, target, fabric, manual, trimMm }
+ * Nachricht: { geoId, geo?, target, fabric, manual, trimMm, patch? }
  *  - geo ({ layers: [{ d, kind, pad, hex, name, own }], mmPerPx }) nur beim ersten Auftrag je geoId
  *    (und nach einem Neustart des Workers) – danach liegt die Geometrie hier im Zwischenspeicher
- *  - target: Motivbreite in mm (0 = Bildgröße), manual: von Hand gesetzte Werte je Ebene
- * Antwort: { ok, result: { pat, autos: [{ params, why }], f } } bzw. { ok: false, error, needGeo }
+ *  - target: Motivbreite in mm (0 = Bildgröße), manual: von Hand gesetzte Werte je Ebene (mit Aufnäher-Rand
+ *    einer mehr), patch: { hex } = Aufnäher-Rand um das ganze Motiv als letzte Ebene
+ * Antwort: { ok, result: { pat, autos: [{ params, why }], f } } bzw. { ok: false, error, needGeo };
+ * zwischendurch { progress: { frac, name, units } } (Anteil, gerade geplante Farbe, Aufwand gesamt)
  */
 importScripts('embroidery.js');
 
@@ -53,7 +55,19 @@ function scaled(g, target) {
   return sc;
 }
 
-function plan({ geoId, geo, target, fabric, manual, trimMm }) {
+/** Außenkontur für den Aufnäher-Rand, je Größe und Abstand zwischengespeichert. */
+function patchRings(g, sc, gap, bridge) {
+  if (!sc.patch) sc.patch = new Map();
+  const key = `${gap}|${bridge}`;
+  let r = sc.patch.get(key);
+  if (!r) {
+    r = Embroidery.patchRings(g.layers.map((l, i) => (l.kind === 'line' ? null : sc.rings[i])), gap, bridge);
+    sc.patch.set(key, r);
+  }
+  return r;
+}
+
+function plan({ geoId, geo, target, fabric, manual, trimMm, patch }) {
   const g = geometry(geoId, geo);
   if (!g) return { needGeo: true };
   const sc = scaled(g, Number(target) || 0);
@@ -64,10 +78,26 @@ function plan({ geoId, geo, target, fabric, manual, trimMm }) {
     const auto = Embroidery.autoParams(sc.an[i], fabric, prevAngle, l.kind);
     autos.push(auto);
     const p = { ...auto.params, ...((manual && manual[i]) || {}) };
-    if (p.type === 'fill') prevAngle = Number(p.angle);
+    if (p.type === 'fill' || p.type === 'mirror') prevAngle = Number(p.angle);
     return { rings: sc.rings[i], an: sc.an[i], hex: l.hex, kind: l.kind, name: l.name, p, own: !!l.own };
   });
-  const pat = Embroidery.plan(layers, { trimMm });
+  if (patch) {
+    const auto = Embroidery.autoParams(null, fabric, null, 'patch');
+    autos.push(auto);
+    const p = { ...auto.params, ...((manual && manual[g.layers.length]) || {}) };
+    const gap = Math.max(0, Math.min(10, Number(p.gap) || 0));
+    const bridge = Math.max(0, Math.min(20, Number.isFinite(Number(p.bridge)) ? Number(p.bridge) : 3));
+    layers.push({ rings: patchRings(g, sc, gap, bridge), an: null, hex: patch.hex || '#000000', kind: 'patch', name: 'Aufnäher-Rand', p, own: true });
+  }
+  // Fortschritt höchstens alle 100 ms an die Oberfläche (Anteil, Farbe, Aufwand gesamt für die Restzeit)
+  let last = 0;
+  const onProgress = (frac, name, units) => {
+    const now = Date.now();
+    if (frac > 0 && now - last < 100) return;
+    last = now;
+    self.postMessage({ progress: { frac, name, units } });
+  };
+  const pat = Embroidery.plan(layers, { trimMm, onProgress });
   return { pat: pack(pat), autos, f: sc.f };
 }
 

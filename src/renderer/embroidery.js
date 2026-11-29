@@ -5,8 +5,10 @@
  *
  * Flächen werden mit Füllstich (Tatami) gestickt: parallele Stichreihen im gewählten Winkel,
  * versetzte Einstichpunkte, darunter eine lockere Unterlage quer zur Stichrichtung und an den
- * Reihenenden ein Zugausgleich gegen das Zusammenziehen des Stoffes. Die Umrisslinie wird als
- * Steppstich gestickt. Reihenfolge je Farbe: Fläche für Fläche, jeweils Unterlage, dann Deckstich.
+ * Reihenenden ein Zugausgleich gegen das Zusammenziehen des Stoffes. Wahlweise als Konturfüllung
+ * (Reihen parallel zum Rand) und/oder mit Satinkante (Stiche quer zur Kontur, drehen mit dem Rand);
+ * beides beruht auf einem Abstandsfeld der Fläche. Die Umrisslinie wird als Steppstich gestickt,
+ * wahlweise als Satinstich. Reihenfolge je Farbe: Fläche für Fläche, jeweils Unterlage, dann Deckstich.
  * Wege zwischen den Teilflächen innerhalb der Fläche werden mitgestickt (liegen unter dem
  * späteren Deckstich oder in derselben Farbe darauf), sonst gesprungen; längere Sprünge mit
  * Fadenschnitt und Vernähen.
@@ -652,7 +654,7 @@ const Embroidery = (() => {
       if (!r) regions.set(id, (r = { top: [], under: [], entries: [] }));
       return r;
     };
-    for (const bl of topBlocks) regionOf(bl.region).top.push(bl);
+    if (!o.underOnly) for (const bl of topBlocks) regionOf(bl.region).top.push(bl);
 
     let under = null;
     if (o.underlay) {
@@ -680,11 +682,14 @@ const Embroidery = (() => {
       r.entries = (r.under.length ? r.under : r.top).flatMap((bl) => bl.entries);
     }
     const regionIdx = makeIndex([...regions.values()], 5);
+    // Beginn an einer vorgegebenen Stelle (gespiegelte Füllung: an der Mittelachse), danach nächster Nachbar
+    let start = o.startAt || null;
     // eine Gruppe von Blöcken in der Reihenfolge des jeweils nächsten Einstiegs sticken
     const runBlocks = (blocks, sc, so) => {
       const idx = makeIndex(blocks, 3);
       while (idx.left) {
-        const p = pen.pos || { x: 0, y: 0 };
+        const p = start || pen.pos || { x: 0, y: 0 };
+        start = null;
         const c = idx.nearest(p.x, p.y);
         idx.take(c.it);
         const pts = stitchBlock(c.it, sc, c.e, so);
@@ -695,7 +700,7 @@ const Embroidery = (() => {
       }
     };
     while (regionIdx.left) {
-      const p = pen.pos || { x: 0, y: 0 };
+      const p = start || pen.pos || { x: 0, y: 0 };
       const c = regionIdx.nearest(p.x, p.y);
       regionIdx.take(c.it);
       if (c.it.under.length) runBlocks(c.it.under, under, underOpt);
@@ -820,6 +825,1031 @@ const Embroidery = (() => {
     }
   }
 
+  /* ---------------- Abstandsfeld: Satinkante und Konturfüllung ---------------- */
+
+  /**
+   * Vorzeichenbehafteter Abstand zum Rand der Fläche (gerade-ungerade gefüllt) auf einem Raster:
+   * innen positiv, außen negativ (mm). Daraus entstehen die versetzten Konturen der Konturfüllung,
+   * die verkleinerte Fläche unter einer Satinkante und die Richtung „nach innen“ an jedem Randpunkt.
+   * Raster höchstens ca. 2,5 Mio. Punkte (0,05–0,3 mm je Punkt), Abstände exakt (Felzenszwalb).
+   */
+  function distanceField(rings, union = null, pad = 0) {
+    // union: mehrere Polygongruppen, jede für sich gerade-ungerade gefüllt, zusammen vereinigt
+    const sets = union || [rings];
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const rs of sets) for (const r of rs) for (let k = 0; k < r.length; k += 2) {
+      if (r[k] < bx0) bx0 = r[k];
+      if (r[k] > bx1) bx1 = r[k];
+      if (r[k + 1] < by0) by0 = r[k + 1];
+      if (r[k + 1] > by1) by1 = r[k + 1];
+    }
+    if (!Number.isFinite(bx0)) return null;
+    bx0 -= pad; by0 -= pad; bx1 += pad; by1 += pad;
+    const res = Math.min(0.3, Math.max(0.05, Math.sqrt(((bx1 - bx0 + 1) * (by1 - by0 + 1)) / 2.5e6)));
+    const M = 3; // Rand aus Außenpunkten: alle Konturen schließen sich
+    const x0 = bx0 - M * res, y0 = by0 - M * res;
+    const W = Math.ceil((bx1 - bx0) / res) + 2 * M + 1, H = Math.ceil((by1 - by0) / res) + 2 * M + 1;
+    const inside = new Uint8Array(W * H);
+    for (const rs of sets) rasterize(rs, inside, W, H, x0, y0, res);
+    const dIn = edt(inside, 0, W, H), dOut = edt(inside, 1, W, H);
+    const F = new Float32Array(W * H);
+    let max = 0;
+    for (let q = 0; q < W * H; q++) {
+      F[q] = inside[q] ? (Math.sqrt(dIn[q]) - 0.5) * res : -(Math.sqrt(dOut[q]) - 0.5) * res;
+      if (F[q] > max) max = F[q];
+    }
+    /** Abstand an einer beliebigen Stelle (bilinear), außerhalb des Rasters deutlich negativ. */
+    const at = (x, y) => {
+      const gx = (x - x0) / res - 0.5, gy = (y - y0) / res - 0.5;
+      if (gx < 0 || gy < 0 || gx >= W - 1 || gy >= H - 1) return -1;
+      const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, q = j * W + i;
+      return (F[q] * (1 - fx) + F[q + 1] * fx) * (1 - fy) + (F[q + W] * (1 - fx) + F[q + W + 1] * fx) * fy;
+    };
+    return { F, W, H, x0, y0, res, max, at };
+  }
+
+  /** Polygone (gerade-ungerade) auf das Raster der Punktmitten setzen (inside |= Fläche). */
+  function rasterize(rings, inside, W, H, x0, y0, res) {
+    const xs = Array.from({ length: H }, () => []);
+    for (const r of rings) {
+      const n = r.length / 2;
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n;
+        const xa = r[2 * k], ya = r[2 * k + 1], xb = r[2 * j], yb = r[2 * j + 1];
+        if (ya === yb) continue;
+        const lo = Math.min(ya, yb), hi = Math.max(ya, yb);
+        const j0 = Math.max(0, Math.ceil((lo - y0) / res - 0.5)), j1 = Math.min(H - 1, Math.ceil((hi - y0) / res - 0.5) - 1);
+        for (let row = j0; row <= j1; row++) {
+          const y = y0 + (row + 0.5) * res;
+          xs[row].push(xa + ((y - ya) * (xb - xa)) / (yb - ya));
+        }
+      }
+    }
+    for (let row = 0; row < H; row++) {
+      const a = xs[row];
+      if (a.length < 2) continue;
+      a.sort((p, q) => p - q);
+      for (let t = 0; t + 1 < a.length; t += 2) {
+        const i0 = Math.max(0, Math.ceil((a[t] - x0) / res - 0.5)), i1 = Math.min(W - 1, Math.ceil((a[t + 1] - x0) / res - 0.5) - 1);
+        for (let i = i0; i <= i1; i++) inside[row * W + i] = 1;
+      }
+    }
+  }
+
+  /** Quadrierte Abstände (in Rasterpunkten) jedes Punkts zum nächsten Punkt mit mask[q] === val. */
+  function edt(mask, val, W, H) {
+    const INF = 1e20, n = Math.max(W, H);
+    const out = new Float64Array(W * H);
+    const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+    const pass = (len) => {
+      let k = 0;
+      v[0] = 0; z[0] = -INF; z[1] = INF;
+      for (let q = 1; q < len; q++) {
+        let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        while (s <= z[k]) {
+          k--;
+          s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        }
+        k++;
+        v[k] = q; z[k] = s; z[k + 1] = INF;
+      }
+      k = 0;
+      for (let q = 0; q < len; q++) {
+        while (z[k + 1] < q) k++;
+        d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+      }
+    };
+    for (let x = 0; x < W; x++) {
+      for (let y = 0; y < H; y++) f[y] = mask[y * W + x] === val ? 0 : INF;
+      pass(H);
+      for (let y = 0; y < H; y++) out[y * W + x] = d[y];
+    }
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) f[x] = out[y * W + x];
+      pass(W);
+      for (let x = 0; x < W; x++) out[y * W + x] = d[x];
+    }
+    return out;
+  }
+
+  /**
+   * Höhenlinien des Abstandsfelds (Marching Squares) für die Abstände start, start + step, …
+   * (count Stufen). Ergebnis je Stufe eine Liste geschlossener Polygone (mm).
+   */
+  function isoRings(fd, start, step, count) {
+    const { F, W, H, x0, y0, res } = fd;
+    const segs = Array.from({ length: count }, () => []);
+    for (let j = 0; j + 1 < H; j++) {
+      for (let i = 0; i + 1 < W; i++) {
+        const q = j * W + i;
+        const a = F[q], b = F[q + 1], c = F[q + W + 1], d = F[q + W];
+        const lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
+        if (hi < start) continue;
+        const k0 = Math.max(0, Math.floor((lo - start) / step) + 1), k1 = Math.min(count - 1, Math.floor((hi - start) / step));
+        for (let k = k0; k <= k1; k++) {
+          const L = start + k * step;
+          if (!(lo < L && L <= hi)) continue;
+          const T = (a >= L) !== (b >= L), R = (b >= L) !== (c >= L), B = (d >= L) !== (c >= L), Lf = (a >= L) !== (d >= L);
+          const eT = 2 * q, eB = 2 * (q + W), eL = 2 * q + 1, eR = 2 * (q + 1) + 1;
+          const s = segs[k];
+          if (T && R && B && Lf) {
+            // Sattel: Mittelwert entscheidet, welche Ecken verbunden sind
+            const mid = (a + b + c + d) / 4 >= L;
+            if ((a >= L) === mid) s.push(eT, eR, eB, eL); // um b und d
+            else s.push(eL, eT, eR, eB); // um a und c
+          } else {
+            const e = [];
+            if (T) e.push(eT);
+            if (R) e.push(eR);
+            if (B) e.push(eB);
+            if (Lf) e.push(eL);
+            if (e.length === 2) s.push(e[0], e[1]);
+          }
+        }
+      }
+    }
+    const point = (e, L) => {
+      const q = e >> 1, i = q % W, j = (q / W) | 0;
+      const q2 = e & 1 ? q + W : q + 1;
+      const va = F[q], vb = F[q2];
+      const t = vb === va ? 0.5 : Math.min(1, Math.max(0, (L - va) / (vb - va)));
+      return e & 1 ? [x0 + (i + 0.5) * res, y0 + (j + 0.5 + t) * res] : [x0 + (i + 0.5 + t) * res, y0 + (j + 0.5) * res];
+    };
+    return segs.map((s, k) => {
+      const L = start + k * step;
+      const ns = s.length / 2;
+      const m1 = new Map(), m2 = new Map();
+      for (let t = 0; t < ns; t++) for (const e of [s[2 * t], s[2 * t + 1]]) (m1.has(e) ? m2 : m1).set(e, t);
+      const used = new Uint8Array(ns);
+      const out = [];
+      for (let t0 = 0; t0 < ns; t0++) {
+        if (used[t0]) continue;
+        used[t0] = 1;
+        const e0 = s[2 * t0];
+        const pts = [...point(e0, L)];
+        let prev = t0, e = s[2 * t0 + 1], ok = true;
+        while (e !== e0) {
+          pts.push(...point(e, L));
+          const nx = m1.get(e) === prev ? m2.get(e) : m1.get(e);
+          if (nx === undefined || used[nx]) { ok = false; break; }
+          used[nx] = 1;
+          e = s[2 * nx] === e ? s[2 * nx + 1] : s[2 * nx];
+          prev = nx;
+        }
+        if (ok && pts.length >= 6) out.push(simplifyRing(pts, Math.min(0.03, res / 3)));
+      }
+      return out;
+    });
+  }
+
+  /** Länge eines geschlossenen Polygons. */
+  function ringLength(r) {
+    let len = 0;
+    const n = r.length / 2;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      len += Math.hypot(r[2 * j] - r[2 * k], r[2 * j + 1] - r[2 * k + 1]);
+    }
+    return len;
+  }
+
+  /**
+   * Geschlossene Schleifen nacheinander sticken, jeweils am nächsten Einstieg.
+   * items: [{ entries: [{x, y, …}], go(entry) }]; maxTravel: weitere Wege werden gesprungen statt gestickt.
+   */
+  function runLoops(pen, items, router, maxTravel = Infinity, first = null) {
+    const idx = makeIndex(items, 3);
+    while (idx.left) {
+      const p = pen.pos || { x: 0, y: 0 };
+      let c;
+      if (first && first.entries.length) {
+        // vorgegebene erste Schleife, Einstieg am nächsten Punkt
+        let e = first.entries[0], bd = Infinity;
+        for (const q of first.entries) { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd) { bd = d; e = q; } }
+        c = { it: first, e };
+        first = null;
+      } else c = idx.nearest(p.x, p.y);
+      idx.take(c.it);
+      const near = pen.pos && Math.hypot(c.e.x - p.x, c.e.y - p.y) <= maxTravel;
+      pen.moveTo(c.e.x, c.e.y, near ? router : null);
+      c.it.go(c.e);
+    }
+  }
+
+  /** Steppstich-Schleife um ein Polygon mit Einstiegen alle ca. 1 mm (auch mitten auf einer Kante). */
+  function loopItem(pen, r, len) {
+    const n = r.length / 2;
+    const L = ringLength(r);
+    const every = Math.max(1, L / 300);
+    const entries = [];
+    let acc = 0, next = 0;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      const xa = r[2 * k], ya = r[2 * k + 1], d = Math.hypot(r[2 * j] - xa, r[2 * j + 1] - ya);
+      while (next < acc + d) {
+        const t = d ? (next - acc) / d : 0;
+        entries.push({ x: xa + (r[2 * j] - xa) * t, y: ya + (r[2 * j + 1] - ya) * t, k });
+        next += every;
+      }
+      acc += d;
+    }
+    return {
+      entries,
+      go(e) {
+        for (let m = 1; m <= n; m++) {
+          const v = (e.k + m) % n;
+          pen.lineTo(r[2 * v], r[2 * v + 1], len);
+        }
+        pen.lineTo(e.x, e.y, len);
+      },
+    };
+  }
+
+  const BORDER_OVERLAP = 0.3; // Fläche reicht so weit unter die Satinkante
+
+  /**
+   * Füllstich oder Konturfüllung einer Ebene, wahlweise mit Satinkante.
+   * Teilflächen schmaler als o.thin werden wie beim Füllstich als Kontur (Steppstich) gestickt.
+   */
+  function areaLayer(pen, l, o) {
+    const comps = (l.an && l.an.comps) || components(l.rings);
+    const thin = [], main = [];
+    for (const c of comps) for (const k of c.rings) (o.thin > 0 && c.width < o.thin ? thin : main).push(l.rings[k]);
+    if (main.length) {
+      const fd = distanceField(main);
+      if (fd) {
+        // Fläche unter der Kante: um die Kantenbreite verkleinert (überlappt die Kante etwas)
+        const inset = o.border > 0 ? Math.max(0, o.border - BORDER_OVERLAP) : 0;
+        let body = main;
+        if (inset > 0) {
+          body = isoRings(fd, inset, 1, 1)[0];
+          // Splitter (schmaler als ein Faden) weglassen – die Kante deckt dort
+          const keep = components(body).filter((c) => c.width >= 0.25 && c.area >= 0.3);
+          body = keep.flatMap((c) => c.rings.map((k) => body[k]));
+        }
+        if (body.length) {
+          if (o.type === 'contour') contourFill(pen, body, fd, inset, o);
+          else if (o.type === 'mirror') mirrorFill(pen, body, { ...o, thin: 0 });
+          else fillByWidth(pen, { rings: body }, { ...o, thin: 0 });
+        }
+        if (o.border > 0) satinBorder(pen, main, fd, o);
+      }
+    }
+    if (thin.length) runLayer(pen, thin, { ...o, runLen: 2 });
+  }
+
+  /**
+   * Polygone an der senkrechten Linie x = X abschneiden (Sutherland-Hodgman je Ring); left: linke Hälfte.
+   * Gerade-ungerade bleibt erhalten, Kanten auf der Schnittlinie haben keine Fläche.
+   */
+  function clipHalf(rings, X, left) {
+    const inside = (x) => (left ? x <= X : x >= X);
+    const out = [];
+    for (const r of rings) {
+      const n = r.length / 2, pts = [];
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n;
+        const ax = r[2 * k], ay = r[2 * k + 1], bx = r[2 * j], by = r[2 * j + 1];
+        const ai = inside(ax), bi = inside(bx);
+        if (ai) pts.push(ax, ay);
+        if (ai !== bi) pts.push(X, ay + ((X - ax) * (by - ay)) / (bx - ax));
+      }
+      if (pts.length >= 6) out.push(Float64Array.from(pts));
+    }
+    return out;
+  }
+
+  /**
+   * Gespiegelte Füllung (z. B. Wappen): links der Mittelachse des Motivs im Stichwinkel, rechts
+   * spiegelbildlich (180° − Winkel). Jede Hälfte beginnt an der Mittelachse und geht nach außen.
+   */
+  function mirrorFill(pen, rings, o) {
+    const X = o.axisX, Y = o.axisY;
+    const halves = [[clipHalf(rings, X, true), o.angle], [clipHalf(rings, X, false), 180 - o.angle]];
+    for (const [half, angle] of halves) {
+      if (half.length) fillByWidth(pen, { rings: half }, { ...o, angle, startAt: { x: X, y: Y } });
+    }
+  }
+
+  /**
+   * Konturfüllung: Stichreihen parallel zum Rand (Höhenlinien des Abstandsfelds im Reihenabstand),
+   * von außen nach innen oder (o.order 'out') aus der Mitte nach außen – dann endet die Füllung mit der
+   * Reihe am Rand; darunter die Unterlage wie beim Füllstich.
+   */
+  function contourFill(pen, body, fd, inset, o) {
+    if (o.underlay) fillByWidth(pen, { rings: body }, { ...o, thin: 0, underOnly: true });
+    const start = inset + o.spacing / 2;
+    const count = Math.max(0, Math.floor((fd.max - start) / o.spacing) + 1);
+    if (!count) return;
+    const levels = isoRings(fd, start, o.spacing, Math.min(count, 4000));
+    const len = Math.min(o.len, 3);
+    const items = [];
+    levels.forEach((rs, k) => {
+      for (const r of rs) {
+        if (ringLength(r) < 0.6) continue;
+        const it = loopItem(pen, r, len);
+        it.level = k;
+        it.r = r;
+        items.push(it);
+      }
+    });
+    const sc = scanRows(body, 0, Math.max(0.2, o.spacing));
+    const router = sc ? makeRouter(sc, o) : null;
+    let first = null;
+    if (o.order === 'out' && items.length) {
+      // innerste Reihe zuerst, bei mehreren die nächste zur Motivmitte
+      const top = Math.max(...items.map((it) => it.level));
+      let bd = Infinity;
+      for (const it of items) {
+        if (it.level !== top) continue;
+        const d = Math.hypot(it.r[0] - o.axisX, it.r[1] - o.axisY);
+        if (d < bd) { bd = d; first = it; }
+      }
+    }
+    runLoops(pen, items, router, Math.max(1.2, 3 * o.spacing), first);
+  }
+
+  /**
+   * Stichpunkte einer Satinbahn entlang eines Polygons: Abtastung alle h mm, Richtung der Stiche quer
+   * zur (geglätteten) Kontur. rail(P, n) liefert für den Randpunkt P und die Normale n nach innen
+   * [außen, innen, Mitte] als Abstände entlang n. Ergebnis { O, I, C } (je [x, y, …]) oder null.
+   */
+  function satinRails(r, fd, h, win, rail) {
+    const n = r.length / 2;
+    const cum = new Float64Array(n + 1);
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      cum[k + 1] = cum[k] + Math.hypot(r[2 * j] - r[2 * k], r[2 * j + 1] - r[2 * k + 1]);
+    }
+    const L = cum[n];
+    if (L < 4 * h) return null;
+    let N = Math.max(4, Math.round(L / h));
+    if (N % 2) N++; // gerade: Zickzack schließt sich am Anfang wieder an
+    let seg = 0;
+    const pos = (s) => {
+      s = ((s % L) + L) % L;
+      // Segment suchen (meist nahe am letzten)
+      if (s < cum[seg] || s > cum[seg + 1]) {
+        let lo = 0, hi = n - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cum[m] <= s) lo = m; else hi = m - 1; }
+        seg = lo;
+      }
+      const k = seg, j = (k + 1) % n, d = cum[k + 1] - cum[k], t = d ? (s - cum[k]) / d : 0;
+      return [r[2 * k] + (r[2 * j] - r[2 * k]) * t, r[2 * k + 1] + (r[2 * j + 1] - r[2 * k + 1]) * t];
+    };
+    const P = new Float64Array(2 * N), Nn = new Float64Array(2 * N);
+    let vote = 0;
+    for (let i = 0; i < N; i++) {
+      const s = (i * L) / N;
+      const [px, py] = pos(s);
+      const [ax, ay] = pos(s - win), [bx, by] = pos(s + win);
+      let tx = bx - ax, ty = by - ay;
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl; ty /= tl;
+      P[2 * i] = px; P[2 * i + 1] = py;
+      Nn[2 * i] = -ty; Nn[2 * i + 1] = tx;
+      const e = Math.max(0.15, fd.res);
+      vote += Math.sign(fd.at(px - ty * e, py + tx * e) - fd.at(px + ty * e, py - tx * e));
+    }
+    const sgn = vote >= 0 ? 1 : -1;
+    const raw = [];
+    for (let i = 0; i < N; i++) {
+      Nn[2 * i] *= sgn; Nn[2 * i + 1] *= sgn;
+      raw.push(rail(P[2 * i], P[2 * i + 1], Nn[2 * i], Nn[2 * i + 1]));
+    }
+    // Breite entlang der Bahn glätten (gegen Zacken durch das Raster)
+    const O = new Float64Array(2 * N), I = new Float64Array(2 * N), C = new Float64Array(2 * N);
+    for (let i = 0; i < N; i++) {
+      let so = 0, si = 0;
+      for (let d = -2; d <= 2; d++) { const q = raw[(i + d + N) % N]; so += q[0]; si += q[1]; }
+      so /= 5; si /= 5;
+      const own = raw[i];
+      const out = Math.max(own[0], so - 0.1), inn = Math.min(own[1], si + 0.1); // nie über die gemessene Breite hinaus
+      const px = P[2 * i], py = P[2 * i + 1], nx = Nn[2 * i], ny = Nn[2 * i + 1];
+      O[2 * i] = px + nx * out; O[2 * i + 1] = py + ny * out;
+      I[2 * i] = px + nx * inn; I[2 * i + 1] = py + ny * inn;
+      C[2 * i] = px + nx * (out + inn) / 2; C[2 * i + 1] = py + ny * (out + inn) / 2;
+    }
+    return { O, I, C, N };
+  }
+
+  /** Unterlagen einer Satinbahn je nach Einstellung und Breite (wie Ink/Stitch: schmal Mittellauf, breit Kantenlauf + Zickzack). */
+  function satinUnderPasses(mode, w) {
+    if (mode === 'none') return [];
+    if (mode === 'center') return ['center'];
+    if (mode === 'edge') return w < 1.2 ? ['center'] : ['edge'];
+    if (mode === 'zigzag') return ['zigzag'];
+    if (mode === 'edgezig') return w < 1.2 ? ['center'] : ['edge', 'zigzag'];
+    return w < 1 ? [] : w < 3 ? ['center'] : w < 4.5 ? ['edge'] : ['edge', 'zigzag'];
+  }
+
+  const SATIN_SPLIT = 7; // längere Satinstiche werden geteilt (bleiben sonst hängen)
+
+  /**
+   * Satinbahn sticken. rails { O, I, C, N }: Punkte der beiden Seiten und der Mitte je Abtaststelle;
+   * seq: Reihenfolge der Abtaststellen (geschlossene Bahn: zurück zum Anfang). Zuerst die Unterlagen
+   * (Mittellauf, Kantenlauf, Zickzack), dann der Zickzack von Seite zu Seite. Bei engen Bögen wird auf der
+   * gestauchten Seite jeder zweite Stich gekürzt, Stiche über SATIN_SPLIT mm werden versetzt geteilt.
+   */
+  function stitchSatin(pen, rails, seq, o) {
+    const { O, I, C } = rails;
+    const at = (i, t) => [O[2 * i] + (I[2 * i] - O[2 * i]) * t, O[2 * i + 1] + (I[2 * i + 1] - O[2 * i + 1]) * t];
+    const width = (i) => Math.hypot(O[2 * i] - I[2 * i], O[2 * i + 1] - I[2 * i + 1]);
+    const ws = seq.map(width).sort((a, b) => a - b);
+    const w = ws[ws.length >> 1] || 0;
+    let cur = seq;
+    const walk = (list, t) => {
+      const pts = [];
+      for (const i of list) pts.push(...(t < 0 ? [C[2 * i], C[2 * i + 1]] : at(i, t)));
+      const s = simplifyLine(pts, 0.05);
+      for (let k = 0; k < s.length; k += 2) pen.lineTo(s[k], s[k + 1], 2);
+    };
+    for (const pass of satinUnderPasses(o.satinUnder, w)) {
+      const rev = cur.slice().reverse();
+      if (pass === 'center') { walk(cur, -1); cur = rev; } else if (pass === 'edge') {
+        walk(cur, 0.2);
+        walk(rev, 0.8);
+      } else {
+        // Zickzack-Unterlage: alle ca. 2 mm von Seite zu Seite (20 % eingerückt)
+        const every = Math.max(2, Math.round(2 / Math.max(0.05, o.satinPitch / 2)));
+        let side = 0;
+        for (let m = 0; m < cur.length; m += every) {
+          pen.lineTo(...at(cur[m], side ? 0.8 : 0.2), 2);
+          side ^= 1;
+        }
+        pen.lineTo(...at(cur[cur.length - 1], side ? 0.8 : 0.2), 2);
+        cur = rev;
+      }
+    }
+    // Deckstich
+    const n = cur.length;
+    let cnt = 0;
+    for (let m = 0; m < n; m++) {
+      const i = cur[m], inner = i % 2 === 1;
+      const R = inner ? I : O, Q = inner ? O : I;
+      let x = R[2 * i], y = R[2 * i + 1];
+      // gestauchte Seite: Abstand zum vorigen Punkt derselben Seite viel kleiner als auf der Gegenseite
+      if (m >= 2) {
+        const p = cur[m - 2], q1 = cur[m - 1];
+        const same = Math.hypot(R[2 * i] - R[2 * p], R[2 * i + 1] - R[2 * p + 1]);
+        const other = Math.hypot(Q[2 * q1] - Q[2 * p], Q[2 * q1 + 1] - Q[2 * p + 1]) + Math.hypot(Q[2 * i] - Q[2 * q1], Q[2 * i + 1] - Q[2 * q1 + 1]);
+        if (same < 0.6 * other && width(i) > 1 && (cnt++ % 2 === 1)) {
+          x = Q[2 * i] + (x - Q[2 * i]) * 0.6;
+          y = Q[2 * i + 1] + (y - Q[2 * i + 1]) * 0.6;
+        }
+      }
+      const s = pen.pos;
+      const d = s ? Math.hypot(x - s.x, y - s.y) : 0;
+      if (s && d > SATIN_SPLIT) {
+        const k = Math.ceil(d / SATIN_SPLIT);
+        for (let j = 1; j < k; j++) {
+          const t = (j - (m % 2 ? 0.5 : 0)) / k;
+          pen.lineTo(s.x + (x - s.x) * t, s.y + (y - s.y) * t, 1e9);
+        }
+      }
+      pen.lineTo(x, y, 1e9);
+    }
+  }
+
+  /** Geschlossene Satinbahn (Kante, Satinlinie) als Schleife mit Einstiegen etwa jeden Millimeter. */
+  function satinItem(pen, rails, o) {
+    const { C, N } = rails;
+    const step = Math.max(2, 2 * Math.round(1 / o.satinPitch)); // gerade Indizes: Beginn außen
+    const entries = [];
+    for (let i = 0; i < N; i += step) entries.push({ x: C[2 * i], y: C[2 * i + 1], i });
+    return {
+      entries,
+      go(e) {
+        const seq = [];
+        for (let m = 0; m <= N; m++) seq.push((e.i + m) % N);
+        stitchSatin(pen, rails, seq, o);
+        pen.lineTo(C[2 * e.i], C[2 * e.i + 1], 1e9); // zurück zur Mitte: Ende liegt unter den Stichen
+      },
+    };
+  }
+
+  /** Bis wohin reicht die Kante nach innen? Bis zur Breite oder bis zur Mitte einer schmalen Stelle. */
+  function ridgeDepth(fd, px, py, nx, ny, maxD) {
+    const st = Math.min(0.1, fd.res);
+    let prev = fd.at(px, py);
+    for (let t = st; t <= maxD + 1e-9; t += st) {
+      const v = fd.at(px + nx * t, py + ny * t);
+      if (v < 0 || v - prev < 0.2 * st) return Math.max(0.15, t - st); // Mitte erreicht (Abstand wächst nicht mehr)
+      prev = v;
+    }
+    return maxD;
+  }
+
+  /** Satinkante entlang aller Ränder (außen und Löcher) einer Fläche, Stiche quer zur Kontur. */
+  function satinBorder(pen, rings, fd, o) {
+    const w = o.border;
+    const h = o.satinPitch / 2;
+    const win = Math.min(1.5, Math.max(0.25, w / 2));
+    const ext = o.pull / 2; // Zugausgleich: außen etwas über den Rand
+    const items = [];
+    for (const r of rings) {
+      const rails = satinRails(r, fd, h, win, (px, py, nx, ny) => [-ext, ridgeDepth(fd, px, py, nx, ny, w)]);
+      if (rails) items.push(satinItem(pen, rails, o));
+    }
+    runLoops(pen, items, null);
+  }
+
+  /**
+   * Satinstich für schmale Ringe (Umrisslinie, Motivkontur): eine Bahn der Breite o.satinW mittig
+   * über dem Ring, entlang seiner Außenkontur. Breitere Flächen bekommen nur eine Kante dieser Breite.
+   */
+  function satinLineLayer(pen, rings, o) {
+    const fd = distanceField(rings);
+    if (!fd) return;
+    const comps = components(rings);
+    const w = o.satinW;
+    const h = o.satinPitch / 2;
+    const win = Math.min(1.5, Math.max(0.25, w / 2));
+    const items = [];
+    for (const c of comps) {
+      const r = rings[c.outer];
+      const rails = satinRails(r, fd, h, win, (px, py, nx, ny) => {
+        // Breite des Rings an dieser Stelle: bis zum Austritt auf der anderen Seite
+        const st = Math.min(0.1, fd.res);
+        let t = st;
+        while (t < 2 * w + 4 && fd.at(px + nx * t, py + ny * t) > 0) t += st;
+        const mid = t < 2 * w + 4 ? t / 2 : w / 2;
+        return [mid - w / 2 - o.pull / 2, mid + w / 2 + o.pull / 2];
+      });
+      if (rails) items.push(satinItem(pen, rails, o));
+    }
+    runLoops(pen, items, null);
+  }
+
+  /* ---------------- Satinsäule für schmale Formen ---------------- */
+
+  /** Skelett der Maske (Zhang-Suen-Verdünnung): 1 Punkt breite Mittellinien. */
+  function thin(mask, W, H) {
+    let list = [];
+    for (let q = 0; q < W * H; q++) if (mask[q]) list.push(q);
+    const del = [];
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let sub = 0; sub < 2; sub++) {
+        del.length = 0;
+        for (const q of list) {
+          const p2 = mask[q - W], p3 = mask[q - W + 1], p4 = mask[q + 1], p5 = mask[q + W + 1];
+          const p6 = mask[q + W], p7 = mask[q + W - 1], p8 = mask[q - 1], p9 = mask[q - W - 1];
+          const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+          if (b < 2 || b > 6) continue;
+          const a = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
+          if (a !== 1) continue;
+          if (sub === 0 ? p2 * p4 * p6 || p4 * p6 * p8 : p2 * p4 * p8 || p2 * p6 * p8) continue;
+          del.push(q);
+        }
+        if (del.length) {
+          changed = true;
+          for (const q of del) mask[q] = 0;
+          list = list.filter((q) => mask[q]);
+        }
+      }
+    }
+    return list;
+  }
+
+  /**
+   * Mittellinien eines Skeletts als Linienzüge (Rasterindizes): Verzweigungen trennen die Züge, kurze
+   * Seitenäste (kürzer als die Breite an der Verzweigung) werden entfernt, an Stellen mit nur zwei
+   * Zügen werden diese verbunden. Ergebnis [{ pix: [q, …], closed, freeA, freeB }].
+   */
+  function skeletonPaths(sk, list, fd) {
+    const { W, F, res } = fd;
+    const NB = [-W, 1, W, -1, -W + 1, W + 1, W - 1, -W - 1]; // erst 4er-, dann Diagonalnachbarn
+    const nbs = (q) => NB.map((d) => q + d).filter((r) => sk[r]);
+    const ring = [-W, -W + 1, 1, W + 1, W, W - 1, -1, -W - 1];
+    const kind = new Uint8Array(sk.length); // 1 normal, 2 Ende, 3 Verzweigung
+    for (const q of list) {
+      let b = 0, a = 0;
+      for (let k = 0; k < 8; k++) {
+        const v = sk[q + ring[k]], u = sk[q + ring[(k + 1) % 8]];
+        b += v;
+        if (!v && u) a++;
+      }
+      kind[q] = b <= 1 ? 2 : a >= 3 ? 3 : 1;
+    }
+    // Verzweigungen, die sich berühren, bilden einen Knoten
+    const node = new Map();
+    let nid = 0;
+    for (const q of list) {
+      if (kind[q] < 2 || node.has(q)) continue;
+      const id = nid++, st = [q];
+      node.set(q, id);
+      while (st.length) {
+        const c = st.pop();
+        if (kind[c] !== 3) continue;
+        for (const r of nbs(c)) if (kind[r] === 3 && !node.has(r)) { node.set(r, id); st.push(r); }
+      }
+    }
+    const seen = new Uint8Array(sk.length);
+    let edges = [];
+    const trace = (p, q) => {
+      const pix = [p, q];
+      let prev = p, cur = q;
+      seen[cur] = 1;
+      while (kind[cur] === 1) {
+        let next = -1;
+        for (const r of nbs(cur)) {
+          if (r === prev || (kind[r] === 1 && seen[r]) || r === p) continue;
+          if (node.has(r) && node.get(r) === node.get(p) && pix.length < 3) continue;
+          next = r;
+          break;
+        }
+        if (next < 0) break;
+        prev = cur;
+        cur = next;
+        if (kind[cur] === 1) seen[cur] = 1;
+        pix.push(cur);
+      }
+      return { a: node.get(p), b: node.has(cur) ? node.get(cur) : -1, pix };
+    };
+    for (const q of list) {
+      if (!node.has(q)) continue;
+      for (const r of nbs(q)) {
+        if (kind[r] === 1 && !seen[r]) edges.push(trace(q, r));
+        else if (kind[r] >= 2 && node.get(r) !== node.get(q) && node.get(r) > node.get(q)) edges.push({ a: node.get(q), b: node.get(r), pix: [q, r] });
+      }
+    }
+    // Ringe ohne Verzweigung (z. B. „O“)
+    const closed = [];
+    for (const q of list) {
+      if (kind[q] !== 1 || seen[q]) continue;
+      const pix = [q];
+      seen[q] = 1;
+      let cur = q;
+      for (;;) {
+        const next = nbs(cur).find((r) => kind[r] === 1 && !seen[r]);
+        if (next === undefined) break;
+        seen[next] = 1;
+        pix.push(next);
+        cur = next;
+      }
+      if (pix.length > 4) closed.push({ pix, closed: true });
+    }
+    const lenMm = (e) => e.pix.length * res;
+    // Seitenäste kürzen und Züge an Knoten mit zwei Enden verbinden
+    for (let round = 0; round < 6; round++) {
+      const deg = new Map();
+      for (const e of edges) for (const v of [e.a, e.b]) if (v >= 0) deg.set(v, (deg.get(v) || 0) + 1);
+      const free = (v) => v < 0 || deg.get(v) === 1;
+      let changed = false;
+      edges = edges.filter((e) => {
+        const fa = free(e.a), fb = free(e.b);
+        if (fa === fb) return true; // freier Zug oder zwischen zwei Verzweigungen
+        const j = fa ? e.pix[e.pix.length - 1] : e.pix[0];
+        if (lenMm(e) < F[j] * 1.1 + 0.3) { changed = true; return false; }
+        return true;
+      });
+      // verbinden
+      const deg2 = new Map();
+      for (const e of edges) for (const v of [e.a, e.b]) if (v >= 0) deg2.set(v, (deg2.get(v) || 0) + 1);
+      for (const [v, d] of deg2) {
+        if (d !== 2) continue;
+        const two = edges.filter((e) => e.a === v || e.b === v);
+        if (two.length !== 2 || two[0] === two[1]) continue;
+        let [e1, e2] = two;
+        if (e1.b !== v) e1 = { a: e1.b, b: e1.a, pix: e1.pix.slice().reverse() };
+        if (e2.a !== v) e2 = { a: e2.b, b: e2.a, pix: e2.pix.slice().reverse() };
+        const merged = { a: e1.a, b: e2.b, pix: e1.pix.concat(e2.pix.slice(1)) };
+        edges = edges.filter((e) => e !== two[0] && e !== two[1]);
+        if (merged.a === merged.b && merged.a === v) { closed.push({ pix: merged.pix, closed: true }); continue; }
+        edges.push(merged);
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    const deg = new Map();
+    for (const e of edges) for (const v of [e.a, e.b]) if (v >= 0) deg.set(v, (deg.get(v) || 0) + 1);
+    return edges
+      .map((e) => ({ pix: e.pix, closed: false, freeA: e.a < 0 || deg.get(e.a) === 1, freeB: e.b < 0 || deg.get(e.b) === 1 }))
+      .concat(closed);
+  }
+
+  /**
+   * Satinsäule aus einer Mittellinie (mm, geglättet): Abtastung alle h mm, an freien Enden bis kurz vor den
+   * Rand verlängert; die Stiche gehen quer zur Mittellinie von Rand zu Rand (gemessen im Abstandsfeld).
+   */
+  function columnRails(pts, closed, freeA, freeB, fd, o) {
+    const h = o.satinPitch / 2;
+    // freie Enden verlängern: die Verdünnung endet um etwa die halbe Breite vor der Spitze
+    const extend = (x, y, dx, dy) => {
+      const l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, out = [];
+      const lim = fd.at(x, y) + 0.3;
+      for (let t = h; t <= lim; t += h) {
+        const px = x + ux * t, py = y + uy * t;
+        if (fd.at(px, py) < 0.12) break;
+        out.push(px, py);
+      }
+      return out;
+    };
+    let p = pts;
+    const n0 = p.length / 2;
+    if (!closed && n0 >= 2) {
+      const k = Math.min(n0 - 1, Math.max(1, Math.round(0.6 / fd.res)));
+      if (freeA) {
+        const e = extend(p[0], p[1], p[0] - p[2 * k], p[1] - p[2 * k + 1]);
+        const rev = [];
+        for (let i = e.length - 2; i >= 0; i -= 2) rev.push(e[i], e[i + 1]);
+        p = rev.concat(p);
+      }
+      if (freeB) {
+        const n = p.length / 2;
+        p = p.concat(extend(p[2 * n - 2], p[2 * n - 1], p[2 * n - 2] - p[2 * (n - 1 - k)], p[2 * n - 1] - p[2 * (n - 1 - k) + 1]));
+      }
+    }
+    // gleichmäßig abtasten
+    const n = p.length / 2;
+    const cum = [0];
+    for (let i = 1; i < n + (closed ? 1 : 0); i++) {
+      const a = (i - 1) % n, b = i % n;
+      cum.push(cum[i - 1] + Math.hypot(p[2 * b] - p[2 * a], p[2 * b + 1] - p[2 * a + 1]));
+    }
+    const L = cum[cum.length - 1];
+    if (L < 2 * h) return null;
+    let N = Math.max(2, Math.round(L / h) + (closed ? 0 : 1));
+    if (closed && N % 2) N++;
+    const pos = (s) => {
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi - 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+      const d = cum[hi] - cum[lo], t = d ? (s - cum[lo]) / d : 0, a = lo % n, b = hi % n;
+      return [p[2 * a] + (p[2 * b] - p[2 * a]) * t, p[2 * a + 1] + (p[2 * b + 1] - p[2 * a + 1]) * t];
+    };
+    const step = closed ? L / N : L / (N - 1);
+    const C = new Float64Array(2 * N), O = new Float64Array(2 * N), I = new Float64Array(2 * N);
+    const tp = new Float64Array(N), tm = new Float64Array(N), nx = new Float64Array(N), ny = new Float64Array(N);
+    const win = Math.max(0.3, 2 * h);
+    for (let i = 0; i < N; i++) {
+      const s = i * step;
+      const [cx, cy] = pos(s);
+      const wrap = (v) => (closed ? ((v % L) + L) % L : Math.min(L, Math.max(0, v)));
+      const [ax, ay] = pos(wrap(s - win)), [bx, by] = pos(wrap(s + win));
+      const tl = Math.hypot(bx - ax, by - ay) || 1;
+      C[2 * i] = cx; C[2 * i + 1] = cy;
+      nx[i] = -(by - ay) / tl; ny[i] = (bx - ax) / tl;
+      const lim = Math.max(0.3, 2 * fd.at(cx, cy) + 0.3); // Außenseite von Knicken liegt weiter weg als die halbe Breite
+      const cross = (sx, sy) => {
+        const st = Math.min(0.05, fd.res / 2);
+        let prev = fd.at(cx, cy);
+        for (let t = st; t <= lim; t += st) {
+          const v = fd.at(cx + sx * t, cy + sy * t);
+          if (v <= 0) return t - st + (st * prev) / Math.max(1e-9, prev - v);
+          prev = v;
+        }
+        return lim;
+      };
+      tp[i] = cross(nx[i], ny[i]);
+      tm[i] = cross(-nx[i], -ny[i]);
+    }
+    const ext = o.pull / 2;
+    for (let i = 0; i < N; i++) {
+      // Breite über 5 Stellen glätten (gegen Rasterzacken), aber nie über die gemessene hinaus
+      let sp = 0, sm = 0, c = 0;
+      for (let d = -2; d <= 2; d++) {
+        const j = closed ? (i + d + N) % N : i + d;
+        if (j < 0 || j >= N) continue;
+        sp += tp[j]; sm += tm[j]; c++;
+      }
+      const a = Math.min(tp[i] + 0.1, sp / c) + ext, b = Math.min(tm[i] + 0.1, sm / c) + ext;
+      O[2 * i] = C[2 * i] + nx[i] * a; O[2 * i + 1] = C[2 * i + 1] + ny[i] * a;
+      I[2 * i] = C[2 * i] - nx[i] * b; I[2 * i + 1] = C[2 * i + 1] - ny[i] * b;
+    }
+    return { O, I, C, N, closed };
+  }
+
+  /** Stickstück einer Satinsäule: Einstieg an einem der Enden (geschlossen: etwa jeden Millimeter). */
+  function columnItem(pen, rails, o) {
+    if (rails.closed) return satinItem(pen, rails, o);
+    const { C, N } = rails;
+    const fwd = Array.from({ length: N }, (_, i) => i);
+    return {
+      entries: [{ x: C[0], y: C[1], rev: false }, { x: C[2 * N - 2], y: C[2 * N - 1], rev: true }],
+      go(e) { stitchSatin(pen, rails, e.rev ? fwd.slice().reverse() : fwd, o); },
+    };
+  }
+
+  /**
+   * Teilflächen, die sich als Satinsäule sticken lassen: höchstens o.satinMax breit (doppelter größter
+   * Randabstand), mindestens 0,5 mm, länglich (halber Umfang ≥ 2,5 × Breite).
+   * Ergebnis { satin: [Teilflächen], rest: [Polygone] }.
+   */
+  function splitSatin(rings, comps, o) {
+    const cand = [], rest = [];
+    for (const c of comps) {
+      const rs = c.rings.map((k) => rings[k]);
+      if (o.satinMax > 0 && c.width >= o.thin && c.width <= o.satinMax && c.per / 2 >= 2.5 * Math.max(0.5, c.width)) cand.push({ c, rs });
+      else rest.push(...rs);
+    }
+    if (!cand.length) return { satin: [], rest };
+    const fd = distanceField(cand.flatMap((x) => x.rs));
+    if (!fd) return { satin: [], rest: rest.concat(cand.flatMap((x) => x.rs)) };
+    // zusammenhängende Gebiete des Rasters mit ihrer Breite: 90 % der Mittellinie (Kammpunkte des
+    // Abstandsfelds) sind höchstens so breit – Verdickungen an Kreuzungen zählen nicht. Satin nur bei
+    // gleichmäßiger Breite (90-%-Wert höchstens doppelt so groß wie der 25-%-Wert)
+    const { W, H, F } = fd;
+    const lab = new Int32Array(W * H).fill(-1), maxF = [], even = [];
+    for (let q = 0; q < W * H; q++) {
+      if (F[q] <= 0 || lab[q] >= 0) continue;
+      const id = maxF.length;
+      const ridge = [];
+      const st = [q];
+      lab[q] = id;
+      while (st.length) {
+        const c = st.pop();
+        const v = F[c];
+        if (v >= F[c - 1] && v >= F[c + 1] && v >= F[c - W] && v >= F[c + W] && v >= F[c - W - 1] && v >= F[c - W + 1] && v >= F[c + W - 1] && v >= F[c + W + 1]) ridge.push(v);
+        for (const r of [c - 1, c + 1, c - W, c + W]) if (r >= 0 && r < W * H && F[r] > 0 && lab[r] < 0) { lab[r] = id; st.push(r); }
+      }
+      ridge.sort((a, b) => a - b);
+      maxF.push(ridge.length ? ridge[Math.floor(ridge.length * 0.9)] : 0);
+      // gleichmäßig breit? Schrift und Linien ja, Haare, Körper, Flecken nicht
+      even.push(ridge.length ? ridge[Math.floor(ridge.length * 0.9)] <= 2 * ridge[Math.floor(ridge.length * 0.25)] : false);
+    }
+    // Gebiet je Teilfläche: Rasterpunkt innen nahe einer Ecke der Außenkontur
+    const labelOf = (r) => {
+      for (let k = 0; k < r.length; k += 2) {
+        const i = Math.floor((r[k] - fd.x0) / fd.res), j = Math.floor((r[k + 1] - fd.y0) / fd.res);
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const q = (j + dj) * W + i + di;
+          if (q >= 0 && q < W * H && lab[q] >= 0) return lab[q];
+        }
+      }
+      return -1;
+    };
+    const satin = [], keep = new Set();
+    for (const x of cand) {
+      const id = labelOf(rings[x.c.outer]);
+      const w = id >= 0 ? 2 * maxF[id] : Infinity;
+      if (w <= o.satinMax && w >= 0.5 && x.c.per / 2 >= 2.5 * w && even[id]) { x.id = id; satin.push(x); keep.add(id); } else rest.push(...x.rs);
+    }
+    return { satin, rest, fd, lab, keep };
+  }
+
+  /**
+   * Satinsäulen sticken: Skelett der gewählten Gebiete, Mittellinien geglättet, je Zug eine Säule.
+   * Gebiete, aus denen keine Säule entsteht (z. B. ein Punkt), kommen als Polygone zurück.
+   */
+  function satinColumns(pen, sp, o) {
+    if (!sp.satin.length) return [];
+    const { fd, lab, keep } = sp;
+    const { W, H, F, x0, y0, res } = fd;
+    const mask = new Uint8Array(W * H);
+    for (let q = 0; q < W * H; q++) if (F[q] > 0 && keep.has(lab[q])) mask[q] = 1;
+    const mask0 = mask.slice(); // für die Deckung (thin verändert mask)
+    const list = thin(mask, W, H);
+    const paths = skeletonPaths(mask, list, fd);
+    const items = [], done = new Set();
+    for (const pth of paths) {
+      if (pth.pix.length < 2) continue;
+      let pix = pth.pix;
+      if (!pth.closed) {
+        // an Verzweigungen kurz vor der Mitte aufhören: sonst fächern die Stiche dort sternförmig auf –
+        // die Kreuzung deckt die Reste-Füllung
+        const trim = (list) => {
+          const e = list[0], ex = e % W, ey = (e / W) | 0, lim = (0.8 * F[e]) / res;
+          let k = 0;
+          while (k < list.length - 2 && Math.hypot((list[k] % W) - ex, ((list[k] / W) | 0) - ey) < lim) k++;
+          return list.slice(k);
+        };
+        if (!pth.freeA) pix = trim(pix);
+        if (!pth.freeB) pix = trim(pix.slice().reverse()).reverse();
+        if (pix.length < 2) continue;
+      }
+      const pts = [];
+      for (const q of pix) pts.push(x0 + ((q % W) + 0.5) * res, y0 + (((q / W) | 0) + 0.5) * res);
+      // glätten (gleitender Mittelwert über ±3 Punkte, Enden fest)
+      const n = pts.length / 2, sm = new Float64Array(2 * n);
+      for (let i = 0; i < n; i++) {
+        let sx = 0, sy = 0, c = 0;
+        for (let d = -3; d <= 3; d++) {
+          let j = i + d;
+          if (pth.closed) j = (j + n) % n;
+          else if (j < 0 || j >= n) continue;
+          sx += pts[2 * j]; sy += pts[2 * j + 1]; c++;
+        }
+        sm[2 * i] = !pth.closed && (i === 0 || i === n - 1) ? pts[2 * i] : sx / c;
+        sm[2 * i + 1] = !pth.closed && (i === 0 || i === n - 1) ? pts[2 * i + 1] : sy / c;
+      }
+      const rails = columnRails(Array.from(sm), pth.closed, pth.freeA, pth.freeB, fd, o);
+      if (!rails) continue;
+      // sehr kurze Stücke (kürzer als ihre Breite) würden gefächert wie ein Stern – die Reste-Füllung deckt sie
+      const ws = [];
+      for (let i = 0; i < rails.N; i++) ws.push(Math.hypot(rails.O[2 * i] - rails.I[2 * i], rails.O[2 * i + 1] - rails.I[2 * i + 1]));
+      ws.sort((a, b) => a - b);
+      if (!rails.closed && rails.N * (o.satinPitch / 2) < 1.2 * ws[ws.length >> 1]) continue;
+      items.push(columnItem(pen, rails, o));
+      done.add(lab[pix[0]]);
+      cover(rails, mask0, fd, 1.5 * o.satinPitch);
+    }
+    // Reste, die keine Säule erreicht (Ecken an Verzweigungen, runde Knicke): darunter als Füllstich
+    const rest = leftover(mask0, fd);
+    if (rest.length) fillByWidth(pen, { rings: rest }, { ...o, underlay: false, edgeRun: false, thin: 0 });
+    runLoops(pen, items, null);
+    return sp.satin.filter((x) => !done.has(x.id)).flatMap((x) => x.rs);
+  }
+
+  /** Von einer Satinbahn gedeckte Rasterpunkte in mask (Wert 1) auf 2 setzen (nur dicht genug gestickte Stellen). */
+  function cover(rails, mask, fd, maxGap) {
+    const { O, I, N, closed } = rails;
+    const { W, H, x0, y0, res } = fd;
+    for (let i = 0; i < N - (closed ? 0 : 1); i++) {
+      const j = (i + 1) % N;
+      // gefächerte Stellen (Knicke): Stiche liegen am Rand zu weit auseinander und decken dort nicht
+      if (Math.hypot(O[2 * j] - O[2 * i], O[2 * j + 1] - O[2 * i + 1]) > maxGap || Math.hypot(I[2 * j] - I[2 * i], I[2 * j + 1] - I[2 * i + 1]) > maxGap) continue;
+      const q = [O[2 * i], O[2 * i + 1], O[2 * j], O[2 * j + 1], I[2 * j], I[2 * j + 1], I[2 * i], I[2 * i + 1]];
+      let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+      for (let k = 0; k < 8; k += 2) { ax = Math.min(ax, q[k]); bx = Math.max(bx, q[k]); ay = Math.min(ay, q[k + 1]); by = Math.max(by, q[k + 1]); }
+      const i0 = Math.max(0, Math.floor((ax - x0) / res - 0.5)), i1 = Math.min(W - 1, Math.ceil((bx - x0) / res - 0.5));
+      const j0 = Math.max(0, Math.floor((ay - y0) / res - 0.5)), j1 = Math.min(H - 1, Math.ceil((by - y0) / res - 0.5));
+      for (let r = j0; r <= j1; r++) for (let c = i0; c <= i1; c++) {
+        const p = r * W + c;
+        if (mask[p] === 1 && inRing(q, x0 + (c + 0.5) * res, y0 + (r + 0.5) * res)) mask[p] = 2;
+      }
+    }
+  }
+
+  /** Ungedeckte Reste (mask === 1) als Polygone, etwas vergrößert; Splitter unter 0,8 mm² entfallen. */
+  function leftover(mask, fd) {
+    const { W, H, res } = fd;
+    const grow = Math.max(1, Math.round(0.15 / res));
+    const F = new Float32Array(W * H).fill(-1);
+    for (let q = 0; q < W * H; q++) {
+      if (mask[q] !== 1) continue;
+      const i = q % W, j = (q / W) | 0;
+      for (let dj = -grow; dj <= grow; dj++) for (let di = -grow; di <= grow; di++) {
+        const r = (j + dj) * W + i + di;
+        if (r >= 0 && r < W * H && mask[r]) F[r] = 1; // nur innerhalb der Fläche wachsen
+      }
+    }
+    const rings = isoRings({ ...fd, F }, 0, 1, 1)[0];
+    if (!rings.length) return [];
+    return components(rings).filter((c) => c.area >= 0.8 && c.width >= 0.3).flatMap((c) => c.rings.map((k) => rings[k]));
+  }
+
+  /**
+   * Fläche einer Farbe (Füllstich, gespiegelt, Konturfüllung): mit o.satinMax schmale, längliche
+   * Teilflächen als Satinsäule, den Rest wie eingestellt.
+   */
+  function areaWithSatin(pen, l, o) {
+    const body = (lay) => {
+      if (o.type === 'fill' && !o.border) fillByWidth(pen, lay, o);
+      else if (o.type === 'mirror' && !o.border) mirrorFill(pen, lay.rings, o);
+      else areaLayer(pen, lay, o);
+    };
+    if (!(o.satinMax > 0)) { body(l); return; }
+    const comps = (l.an && l.an.comps) || components(l.rings);
+    const sp = splitSatin(l.rings, comps, o);
+    if (!sp.satin.length) { body(l); return; }
+    if (sp.rest.length) body({ rings: sp.rest });
+    const left = satinColumns(pen, sp, o);
+    if (left.length) fillByWidth(pen, { rings: left }, o);
+  }
+
+  /* ---------------- Aufnäher-Rand ---------------- */
+
+  /**
+   * Außenkontur des ganzen Motivs (Vereinigung aller Flächen), um gap mm nach außen versetzt; Lücken und
+   * Einbuchtungen bis 2 × bridge mm werden geschlossen (erst um gap + bridge erweitert, dann um bridge
+   * zurück). Nur die äußersten Ringe – Löcher und Inseln darin gehören nicht zum Rand; Splitter unter
+   * 1 mm² entfallen.
+   */
+  function patchRings(sets, gap, bridge = 0) {
+    const fd0 = distanceField(null, sets.filter((rs) => rs && rs.length), gap + bridge + 1);
+    if (!fd0) return [];
+    let all = isoRings(fd0, -(gap + bridge), 1, 1)[0];
+    if (bridge > 0 && all.length) {
+      const fd1 = distanceField(all, null, 1);
+      all = fd1 ? isoRings(fd1, bridge, 1, 1)[0] : all;
+    }
+    const info = all.map((r) => {
+      let a = 0;
+      const n = r.length / 2;
+      for (let k = 0; k < n; k++) { const j = (k + 1) % n; a += r[2 * k] * r[2 * j + 1] - r[2 * j] * r[2 * k + 1]; }
+      return Math.abs(a) / 2;
+    });
+    return all.filter((r, k) => info[k] >= 1 && !all.some((q, j) => j !== k && info[j] > info[k] && inRing(q, r[0], r[1])));
+  }
+
+  /**
+   * Aufnäher-Rand als Satin: die Bahn liegt außen an der Randlinie (Breite satinW) und reicht 0,3 mm
+   * nach innen über die Motivkante – danach wird an der Außenkante ausgeschnitten.
+   */
+  function patchSatin(pen, rings, o) {
+    const fd = distanceField(rings, null, o.satinW + 1);
+    if (!fd) return;
+    const w = o.satinW, h = o.satinPitch / 2;
+    const win = Math.min(1.5, Math.max(0.25, w / 2));
+    const items = [];
+    for (const r of rings) {
+      const rails = satinRails(r, fd, h, win, () => [-(w - 0.3) - o.pull / 2, 0.3 + o.pull / 2]);
+      if (rails) items.push(satinItem(pen, rails, o));
+    }
+    runLoops(pen, items, null);
+  }
+
   /* ---------------- Stickparameter je Farbe ---------------- */
 
   const clamp = (v, lo, hi, def) => {
@@ -850,18 +1880,20 @@ const Embroidery = (() => {
    * - Zugausgleich (Wilcom-Tabelle): Baumwolle/Drill 0,20, T-Shirt 0,35, Fleece 0,40 mm; Polo 0,35–0,40;
    *   Leder geringer
    * - Unterlage: Baumwolle wenig, Strick/Polo/Fleece/Frottee kräftig (Kantenlauf + Fläche), Leder sparsam
+   * - Satinsäule: schmale Teile bis 6 mm (Webware) bzw. 5 mm (dehnbare, flauschige Stoffe, Leder) –
+   *   übliche Obergrenze 7 mm, darüber werden die Stiche lang und bleiben hängen
    */
   const FABRICS = {
-    woven: { name: 'Webware (Baumwolle, Twill, Jeans)', spacing: 0.22, len: 4, pull: 0.2, underlay: 'normal' },
-    knit: { name: 'Strick / Jersey (T-Shirt)', spacing: 0.25, len: 4, pull: 0.35, underlay: 'strong' },
-    pique: { name: 'Piqué (Polo-Shirt)', spacing: 0.25, len: 4, pull: 0.35, underlay: 'strong' },
-    fleece: { name: 'Fleece / Sweat', spacing: 0.26, len: 4, pull: 0.4, underlay: 'strong' },
+    woven: { name: 'Webware (Baumwolle, Twill, Jeans)', spacing: 0.22, len: 4, pull: 0.2, underlay: 'normal', satin: 6 },
+    knit: { name: 'Strick / Jersey (T-Shirt)', spacing: 0.25, len: 4, pull: 0.35, underlay: 'strong', satin: 5 },
+    pique: { name: 'Piqué (Polo-Shirt)', spacing: 0.25, len: 4, pull: 0.35, underlay: 'strong', satin: 5 },
+    fleece: { name: 'Fleece / Sweat', spacing: 0.26, len: 4, pull: 0.4, underlay: 'strong', satin: 5 },
     pile: {
-      name: 'Frottee / Handtuch', spacing: 0.2, len: 4, pull: 0.4, underlay: 'strong',
+      name: 'Frottee / Handtuch', spacing: 0.2, len: 4, pull: 0.4, underlay: 'strong', satin: 5,
       note: 'Frottee: wasserlösliche Folie (Topping) obenauf, damit die Schlaufen nicht durchstechen',
     },
     leather: {
-      name: 'Leder / Kunstleder', spacing: 0.33, len: 4.5, pull: 0.1, underlay: 'light',
+      name: 'Leder / Kunstleder', spacing: 0.33, len: 4.5, pull: 0.1, underlay: 'light', satin: 5,
       note: 'Leder: weniger Einstiche gegen Perforation, spitze Nadel (70) verwenden',
     },
   };
@@ -925,7 +1957,7 @@ const Embroidery = (() => {
       const outer = it.depth % 2 === 0 ? k : it.parent;
       if (outer < 0) return;
       let c = comps.get(outer);
-      if (!c) comps.set(outer, (c = { rings: [], area: 0, per: 0 }));
+      if (!c) comps.set(outer, (c = { rings: [], area: 0, per: 0, outer }));
       c.rings.push(k);
       c.area += k === outer ? it.area : -it.area;
       c.per += it.len;
@@ -963,7 +1995,18 @@ const Embroidery = (() => {
    */
   function autoParams(an, fabric, prevAngle, kind) {
     const f = FABRICS[fabric] || FABRICS.woven;
-    if (kind === 'run') return { params: { type: 'run', len: 2.5 }, why: ['Umrisslinie als Steppstich'] };
+    const pitch = Math.round(Math.min(0.8, Math.max(0.3, f.spacing * 1.8)) * 20) / 20;
+    if (kind === 'run') return { params: { type: 'run', len: 2.5, satinW: 1.5, pull: f.pull, satinPitch: pitch, satinUnder: 'auto' }, why: ['Umrisslinie als Steppstich – als Satinstich kräftiger, mit Stichen quer zur Linie'] };
+    if (kind === 'patch') {
+      return {
+        params: { type: 'satin', satinW: 3, gap: 0, bridge: 3, len: 2.5, pull: f.pull, satinPitch: pitch, satinUnder: 'auto' },
+        why: [
+          'Aufnäher-Rand: 3 mm Satinstich um das ganze Motiv, als Letztes gestickt',
+          'Nach dem Sticken knapp außen an der Satinkante ausschneiden (oder heiß abschneiden)',
+          `Unterlage ${'automatisch nach Breite'}, Dichte ${mm(pitch, 2)} Spitze zu Spitze`,
+        ],
+      };
+    }
     if (kind === 'line') {
       return {
         params: { type: 'run', len: 2, min: 0.5, tol: 0.1 },
@@ -979,7 +2022,7 @@ const Embroidery = (() => {
       why.push(`fast nur schmale Linien (im Mittel ${mm(an.width, 2)}) – Füllstich deckt hier nicht, deshalb Kontur als Steppstich`);
       return { params: { type: 'run', len: 2 }, why };
     }
-    const params = { type: 'fill', spacing: f.spacing, len: f.len, pull: f.pull, underlay: f.underlay, thin: THIN_MM };
+    const params = { type: 'fill', spacing: f.spacing, len: f.len, pull: f.pull, underlay: f.underlay, thin: THIN_MM, border: 0, satinMax: f.satin, satinUnder: 'auto', satinPitch: pitch };
     // Winkel: wenigste Blöcke, Diagonalen bevorzugt, anders als die Fläche darunter
     let best = 45, bs = Infinity;
     const minB = an ? Math.min(...ANGLES.map((a) => an.blocks[a] || 0)) : 0;
@@ -1002,6 +2045,9 @@ const Embroidery = (() => {
       const thin = an.comps.filter((c) => c.width < THIN_MM).length;
       const narrow = an.comps.filter((c) => c.width >= THIN_MM && c.width < 5).length;
       if (thin) why.push(`${thin} schmale ${thin === 1 ? 'Stelle' : 'Stellen'} unter ${mm(THIN_MM)} als Kontur (Steppstich)`);
+      // Satinsäule: Vorauswahl über die mittlere Breite (entschieden wird beim Sticken über die größte Breite)
+      const sat = an.comps.filter((c) => c.width >= THIN_MM && c.width <= f.satin && c.per / 2 >= 2.5 * Math.max(0.5, c.width)).length;
+      if (sat) why.push(`schmale, längliche Teile bis ${mm(f.satin, 0)} Breite als Satinsäule – Stiche quer von Rand zu Rand, glänzt und deckt besser als Füllstich (hier bis zu ${sat} ${sat === 1 ? 'Teil' : 'Teile'})`);
       if (narrow && f.underlay !== 'none') why.push('schmale Teilflächen bekommen weniger Unterlage');
     }
     return { params, why };
@@ -1014,8 +2060,8 @@ const Embroidery = (() => {
 
   /** Parameter einer Ebene → interne Optionen. */
   function layerOpts(g, p, kind) {
-    const type = ['fill', 'run', 'triple', 'off'].includes(p.type) && !(kind === 'line' && p.type === 'fill')
-      ? p.type : kind === 'run' || kind === 'line' ? 'run' : 'fill';
+    const ok = kind === 'line' ? ['run', 'triple', 'off'] : kind === 'patch' ? ['satin', 'run', 'triple', 'off'] : kind === 'run' ? ['fill', 'mirror', 'contour', 'run', 'triple', 'satin', 'off'] : ['fill', 'mirror', 'contour', 'run', 'triple', 'off'];
+    const type = ok.includes(p.type) ? p.type : kind === 'patch' ? 'satin' : kind === 'run' || kind === 'line' ? 'run' : 'fill';
     const spacing = clamp(p.spacing, 0.1, 5, 0.22);
     const len = clamp(p.len, 1, 12, type === 'fill' ? 3.5 : 2.5);
     const ul = p.underlay === true ? UNDERLAY.normal : UNDERLAY[p.underlay] || null;
@@ -1037,14 +2083,26 @@ const Embroidery = (() => {
       maxLen: Math.max(len, 3),
       minLen: clamp(p.min, 0.1, 3, 0.5),
       tol: clamp(p.tol, 0.02, 1, 0.1),
+      border: clamp(p.border, 0, 10, 0), // Satinkante (mm), 0 = keine
+      satinMax: clamp(p.satinMax, 0, 10, 0), // schmale Teilflächen bis zu dieser Breite als Satinsäule
+      satinUnder: ['auto', 'none', 'center', 'edge', 'zigzag', 'edgezig'].includes(p.satinUnder) ? p.satinUnder : 'auto',
+      order: p.order === 'out' ? 'out' : 'in', // Konturfüllung: von außen nach innen bzw. aus der Mitte
+      satinW: clamp(p.satinW, 0.5, 10, 1.5),
+      gap: clamp(p.gap, 0, 10, 0), // Aufnäher-Rand: Abstand zum Motiv
+      bridge: clamp(p.bridge, 0, 20, 3), // Aufnäher-Rand: Lücken bis zur doppelten Weite schließen // Breite des Satinstichs (Umrisslinie, Motivkontur)
+      // Zickzack von Spitze zu Spitze auf einer Seite: üblich 0,4 mm (Ink/Stitch), lockerer bei lockerem Stoff
+      satinPitch: clamp(p.satinPitch, 0.25, 1, Math.min(0.8, Math.max(0.3, spacing * 1.8))),
     };
   }
 
   /**
    * Stichmuster planen.
    * layers: [{ rings (mm), hex, kind: 'fill' | 'run' | 'line' (offene Linien), p?: { type, angle, spacing, len, underlay, pull } }]
-   *   – Reihenfolge = Stickreihenfolge; type: 'fill' Füllstich, 'run' Steppstich (Kontur),
-   *     'triple' Dreifachstich, 'off' nicht sticken; underlay: 'none' | 'light' | 'normal' | 'strong'
+   *   – Reihenfolge = Stickreihenfolge; type: 'fill' Füllstich, 'mirror' Füllstich gespiegelt an der
+   *     Mittelachse des Motivs (rechts 180° − angle), 'contour' Konturfüllung (Reihen parallel zum Rand,
+   *     order 'in' von außen bzw. 'out' aus der Mitte), 'run' Steppstich (Kontur), 'triple' Dreifachstich, 'satin' Satinstich (nur Umrisslinie/
+   *     Motivkontur, Breite satinW), 'off' nicht sticken; underlay: 'none' | 'light' | 'normal' | 'strong';
+   *     border: Satinkante in mm zu Füllstich und Konturfüllung (0 = keine)
    * opts: Vorgaben für Ebenen ohne p ({ spacing, len, angle, underlay, pull }) und trimMm
    * Ergebnis: { ops: [{x, y, c, l}] in 0,1 mm (Mitte = 0), threads, layers: [{hex, stitches}], stats, bounds }
    */
@@ -1057,11 +2115,29 @@ const Embroidery = (() => {
       maxLen: 3.5,
     };
     const defaults = { spacing: 0.22, len: 4, angle: 45, underlay: 'normal', pull: 0.2, ...opts };
+    // Mitte des ganzen Motivs: Spiegelachse der gespiegelten Füllung, Beginn der Konturfüllung „aus der Mitte“
+    let mx0 = Infinity, mx1 = -Infinity, my0 = Infinity, my1 = -Infinity;
+    for (const l of layers) for (const r of l.rings || []) for (let k = 0; k < r.length; k += 2) {
+      if (r[k] < mx0) mx0 = r[k];
+      if (r[k] > mx1) mx1 = r[k];
+      if (r[k + 1] < my0) my0 = r[k + 1];
+      if (r[k + 1] > my1) my1 = r[k + 1];
+    }
+    g.axisX = Number.isFinite(mx0) ? (mx0 + mx1) / 2 : 0;
+    g.axisY = Number.isFinite(my0) ? (my0 + my1) / 2 : 0;
     const pen = makePen(g);
     const threads = [];
+    // Fortschritt (opts.onProgress(Anteil, Name, Aufwand gesamt)): grob geschätzter Aufwand je Ebene
+    const opt = layers.map((l) => (l.rings && l.rings.length ? layerOpts(g, l.p || defaults, l.kind) : null));
+    const cost = layers.map((l, i) => planCost(l, opt[i]));
+    const total = cost.reduce((a, b) => a + b, 0);
+    let doneCost = 0;
+    const report = (name) => { if (opts.onProgress && total > 0) opts.onProgress(doneCost / total, name, total); };
     layers.forEach((l, i) => {
+      report(l.name || '');
+      doneCost += cost[i];
       if (!l.rings || !l.rings.length) return;
-      const o = layerOpts(g, l.p || defaults, l.kind);
+      const o = opt[i];
       if (o.type === 'off') return;
       const before = pen.save();
       // gleiche Garnfarbe wie zuvor (z. B. schwarze Fläche + Umrisslinie): ohne Farbwechsel weiter –
@@ -1071,7 +2147,9 @@ const Embroidery = (() => {
       pen.layer = i;
       const mark = pen.ops.length;
       if (l.kind === 'line') lineLayer(pen, l.rings, o, o.type === 'triple');
-      else if (o.type === 'fill') fillByWidth(pen, l, o);
+      else if (o.type === 'fill' || o.type === 'mirror' || o.type === 'contour') areaWithSatin(pen, l, o);
+      else if (o.type === 'satin' && l.kind === 'patch') patchSatin(pen, l.rings, o);
+      else if (o.type === 'satin') satinLineLayer(pen, l.rings, o);
       else runLayer(pen, l.rings, o, null, o.type === 'triple');
       if (pen.ops.length === mark) { pen.restore(before); return; } // nichts gestickt
       if (!same) threads.push({ hex: l.hex, rgb: hexRgb(l.hex), name: l.name || '' });
@@ -1080,6 +2158,28 @@ const Embroidery = (() => {
     const pat = finalize(pen.ops, threads, layers.length);
     pat.layers = layers.map((l, i) => ({ hex: l.hex, rgb: hexRgb(l.hex), stitches: pat.perLayer[i] }));
     return pat;
+  }
+
+  /**
+   * Geschätzter Aufwand einer Ebene für die Fortschrittsanzeige (Einheiten ≈ Flächen von 50 mm²):
+   * Abstandsfelder (Satin, Konturfüllung, Kante) kosten ein Mehrfaches des einfachen Füllstichs.
+   */
+  function planCost(l, o) {
+    if (!o || o.type === 'off') return 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0;
+    for (const r of l.rings) for (let k = 0; k < r.length; k += 2) {
+      n++;
+      if (r[k] < x0) x0 = r[k];
+      if (r[k] > x1) x1 = r[k];
+      if (r[k + 1] < y0) y0 = r[k + 1];
+      if (r[k + 1] > y1) y1 = r[k + 1];
+    }
+    const area = l.an ? l.an.area : 0, box = Math.max(0, (x1 - x0) * (y1 - y0));
+    let c = 0.2 + n / 5000 + area / 50;
+    if (o.type === 'contour') c += (area / 50) * 2;
+    if (o.border > 0 || o.satinMax > 0) c += box / 400; // Abstandsfeld über die ganze Ebene
+    if (o.type === 'satin') c += box / 200;
+    return c;
   }
 
   /**
@@ -1633,7 +2733,7 @@ const Embroidery = (() => {
   }
 
   return {
-    pathToRings, scaleRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, draw, pecIndices,
+    pathToRings, scaleRings, patchRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, draw, pecIndices,
     CMD: { STITCH, JUMP, TRIM, COLOR, END },
   };
 })();

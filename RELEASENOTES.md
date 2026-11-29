@@ -5,6 +5,30 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## Unveröffentlicht
+
+### Neu
+- **Konturen nachsticken mit Stichen entlang der Kontur** (Dialog „Je Farbe einstellen…“):
+  - **Satinkante** (0,5–5 mm) zu jeder Farbfläche: Satinstich am Rand und um Löcher, die Stiche stehen
+    überall quer zur Kontur und drehen in Kurven mit. Die Fläche darunter wird entsprechend kleiner, an
+    schmalen Stellen reicht die Kante bis zur Mitte.
+  - **Konturfüllung** als neue Stichart: Die Stichreihen laufen parallel zum Rand von außen nach innen
+    statt in einem festen Winkel. Mit Satinkante kombinierbar.
+  - **Satinstich** für Umrisslinie und Motivkontur, mit einstellbarer Breite.
+  - **Füllstich gespiegelt** (z. B. für Wappen): links der Mittelachse im Stichwinkel, rechts
+    spiegelbildlich, jede Hälfte von der Mitte aus.
+  - Konturfüllung wahlweise **aus der Mitte nach außen**.
+- **Satinsäule automatisch:** Schmale, längliche Teile wie Schrift, Linien und Bänder (bis 6 mm, auf
+  dehnbaren Stoffen 5 mm) werden jetzt als Satinsäule gestickt, quer von Rand zu Rand entlang der
+  Mittellinie, auch an Verzweigungen und in Ringen. Breite Flächen bleiben Füllstich.
+- **Mehr Einstellungen für Satin:** Dichte, Unterlage (Mittellauf, Kantenlauf, Zickzack oder automatisch
+  nach Breite); Stiche über 7 mm werden versetzt geteilt, Satin damit bis 8 mm breit.
+- **Aufnäher-Rand:** Satinstich um das ganze Motiv als letzte Farbe (Abschnitt „Stickdatei“), mit Breite,
+  Abstand und „Lücken schließen“ für einen durchgehenden Rand um getrennte Teile.
+- **Fortschrittsbalken für die Stichplanung:** Dauert sie länger, zeigt der Balken oben die gerade geplante
+  Farbe und die Restzeit; „Abbrechen“ beendet auch die Stichplanung.
+- Flächen ohne schmale Teile werden gestickt wie bisher.
+
 ## 1.23.2 – 29.11.2026
 
 ### Verbessert
