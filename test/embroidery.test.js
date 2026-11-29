@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Stickdateien (PES, DST, EXP): Rücklesen mit eigenen Lesern und pyembroidery, Grenzwerte der
+ * Stickdateien (PES, DST, EXP, JEF, VP3): Rücklesen mit eigenen Lesern und pyembroidery, Grenzwerte der
  * Formate, Vergleich mit den Referenzdateien. Aufruf: npm test
  */
 const test = require('node:test');
@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { E, CMD, MOTIFS, FIXTURES, motifFiles, motifPattern, normalize, readDst, readExp, readInf, readPes } = require('./embroidery-helpers');
+const { E, CMD, MOTIFS, FIXTURES, motifFiles, motifPattern, normalize, readDst, readExp, readInf, readPes, readJef, readVp3, JEF_DATE } = require('./embroidery-helpers');
 
 const { STITCH, JUMP, TRIM, COLOR, END } = CMD;
 const KEYS = Object.keys(MOTIFS);
@@ -158,6 +158,99 @@ test('INF: Umlaute werden umschrieben, nur ASCII im Namen', () => {
   assert.ok(r.threads.every((t) => /^[\x20-\x7e]*$/.test(t.name + t.chart)), 'nur ASCII in Name und Garnkarte');
 });
 
+/* ---------------- JEF (Janome) ---------------- */
+
+for (const key of KEYS) {
+  test(`${key}: JEF rücklesen und Kopf prüfen`, () => {
+    const { pat, jef } = files[key];
+    const r = readJef(jef); // wirft bei unbekannten Befehlen
+    sameSeq(normalize(r.ops), expected(pat, 'jef'), 'JEF');
+    assert.ok(r.end > 0, 'kein Ende (80 10)');
+    assert.equal(r.trailing, 0, 'Daten nach dem Ende');
+    const h = r.header;
+    const codes = E.jefIndices(pat.threads);
+    assert.equal(h.stitchAt, 0x74 + 8 * codes.length, 'Beginn der Stiche');
+    assert.equal(h.flags, 0x14);
+    assert.equal(h.date, JEF_DATE);
+    assert.equal(h.nColors, pat.threads.length, 'Zahl der Farben');
+    assert.equal(h.nColors, pat.ops.filter((p) => p.c === COLOR).length + 1, 'Farben ≠ Farbblöcke');
+    assert.deepEqual(r.codes, [...codes], 'Garnnummern');
+    assert.ok(codes.every((c) => c >= 1 && c <= E.JEF_THREADS.length), 'Garnnummer außerhalb 1–78');
+    assert.ok(r.kinds.every((k) => k === 0x0d), 'Garnart je Farbe');
+    assert.equal(h.points, r.units, 'Stichzahl im Kopf ≠ 2-Byte-Einheiten bis einschließlich Ende');
+    const [bx0, by0, bx1, by1] = pat.bounds;
+    assert.deepEqual(h.ext, [-bx0, -by0, bx1, by1], 'Ausdehnung');
+    // Rahmen: kleinster, in den das Motiv um die Mitte passt
+    const half = [Math.max(-bx0, bx1), Math.max(-by0, by1)];
+    const sizes = { 1: [500, 500], 0: [1100, 1100], 3: [1260, 1100], 2: [1400, 2000], 4: [2000, 2000] };
+    assert.ok(2 * half[0] <= sizes[h.hoop][0] && 2 * half[1] <= sizes[h.hoop][1] || h.hoop === 4, `Rahmen ${h.hoop} zu klein`);
+    h.edges.forEach((e, k) => {
+      const [w, hh] = [[1100, 1100], [500, 500], [1400, 2000], [1400, 2000]][k];
+      const want = [w / 2 + bx0, hh / 2 + by0, w / 2 - bx1, hh / 2 - by1];
+      assert.deepEqual(e, want.some((v) => v < 0) ? [-1, -1, -1, -1] : want, `Randabstand Rahmen ${k}`);
+    });
+  });
+}
+
+test('JEF: Garne – gleiche Farben dasselbe Garn, verschiedene Farben verschiedene Garne', () => {
+  const t = (hex) => ({ hex, rgb: [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)) });
+  const codes = E.jefIndices([t('#000000'), t('#ff0000'), t('#000000'), t('#050505')]);
+  assert.equal(codes[0], 1, 'Schwarz = Janome 002 (Nummer 1)');
+  assert.equal(codes[1], 10, 'Rot = Janome 225 (Nummer 10)');
+  assert.equal(codes[2], codes[0]);
+  assert.notEqual(codes[3], codes[0], 'fast Schwarz bekommt ein anderes Garn');
+});
+
+test('JEF: Datum im Kopf aus der aktuellen Zeit, wenn keins angegeben ist', () => {
+  const pat = { ops: [{ c: JUMP, x: 0, y: 0 }, { c: STITCH, x: 0, y: 0 }, { c: STITCH, x: 10, y: 0 }, { c: END }], bounds: [0, 0, 10, 0], threads: [{ hex: '#000000', rgb: [0, 0, 0] }] };
+  const d = readJef(new Uint8Array(E.toJef(pat))).header.date;
+  assert.match(d, /^20\d{12}$/);
+  assert.equal(d.slice(0, 4), String(new Date().getFullYear()));
+});
+
+/* ---------------- VP3 (Husqvarna Viking / Pfaff) ---------------- */
+
+for (const key of KEYS) {
+  test(`${key}: VP3 rücklesen – Blocklängen, Farben, Lage der Farbblöcke`, () => {
+    const { pat, vp3 } = files[key];
+    const r = readVp3(vp3); // prüft Blocklängen und Startpunkte der Farbblöcke
+    sameSeq(normalize(r.ops), expected(pat, 'vp3'), 'VP3');
+    assert.equal(r.magic, '%vsm%\0');
+    assert.equal(r.trailing, 0, 'Daten nach dem Dateiblock');
+    assert.equal(r.head[1], pat.threads.length, 'Farbblöcke im Kopf');
+    assert.equal(r.head[4], 1, 'ein Motiv');
+    assert.equal(r.threads.length, pat.threads.length, 'Farbblöcke');
+    r.threads.forEach((t, i) => {
+      assert.deepEqual(t.rgb, [...pat.threads[i].rgb], `Farbblock ${i}: Farbe`);
+      assert.equal(t.name, pat.threads[i].name.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss') || pat.threads[i].hex, `Farbblock ${i}: Name`);
+    });
+    const [bx0, by0, bx1, by1] = pat.bounds;
+    assert.deepEqual(r.ext, [bx1 * 100, -by0 * 100, bx0 * 100, -by1 * 100], 'Ausdehnung (1/1000 mm, y nach oben)');
+    assert.deepEqual(r.size, [bx1 - bx0, by1 - by0], 'Größe');
+    // Garnnummer und Marke leer (nicht der Ersatzname für Dateinamen)
+    assert.ok(r.threads.every((t) => t.catalog === '' && t.brand === ''), 'Garnnummer/Marke nicht leer');
+    // Farbblöcke beginnen mit einem Stich: Sprünge am Anfang stehen als Startpunkt im Blockkopf
+    // (80 01 nähen manche Maschinen als langen Stich)
+    assert.ok(r.firstOps.every((c) => c === STITCH), `Farbblock beginnt nicht mit einem Stich: ${r.firstOps}`);
+    assert.deepEqual(r.starts[0], [...stitchPositions(pat.ops)[0].split(',').map(Number)], 'Start des ersten Farbblocks = erster Stich');
+    // kein doppelter Schnitt hintereinander
+    assert.ok(!r.ops.some((p, i) => p.c === TRIM && r.ops[i + 1]?.c === TRIM), 'doppelter Fadenschnitt');
+  });
+}
+
+test('VP3: leeres Muster und mehr als 255 Farbblöcke werden abgewiesen', () => {
+  assert.throws(() => E.toVp3({ ops: [{ c: END }], bounds: [0, 0, 0, 0], threads: [] }), /leer/);
+  assert.throws(() => E.toJef({ ops: [{ c: END }], bounds: [0, 0, 0, 0], threads: [] }), /leer/);
+  const ops = [], threads = [];
+  for (let k = 0; k < 256; k++) {
+    if (k) ops.push({ c: COLOR });
+    ops.push({ c: JUMP, x: k, y: 0 }, { c: STITCH, x: k, y: 0 }, { c: STITCH, x: k, y: 10 });
+    threads.push({ hex: '#000000', rgb: [k % 256, 0, 0] });
+  }
+  ops.push({ c: END });
+  assert.throws(() => E.toVp3({ ops, bounds: [0, 0, 255, 10], threads }), /255/);
+});
+
 /* ---------------- PES / PEC ---------------- */
 
 for (const key of KEYS) {
@@ -222,6 +315,8 @@ test('lange Sprünge und Stiche werden in allen Formaten zerlegt und kommen gena
   sameSeq(normalize(readDst(new Uint8Array(E.toDst(pat, 'grenze'))).ops), want, 'DST');
   sameSeq(normalize(readExp(new Uint8Array(E.toExp(pat))).ops), want, 'EXP');
   sameSeq(normalize(readPes(new Uint8Array(E.toPes(pat, 'grenze'))).pec.ops), expected(pat, 'pes'), 'PEC');
+  sameSeq(normalize(readJef(new Uint8Array(E.toJef(pat, { date: JEF_DATE }))).ops), want, 'JEF');
+  sameSeq(normalize(readVp3(new Uint8Array(E.toVp3(pat))).ops), want, 'VP3');
 });
 
 test('PES: über 65535 Stiche ohne Sprung werden auf mehrere Stichgruppen verteilt', () => {
@@ -262,6 +357,8 @@ test('ungültige Koordinaten (NaN) führen in allen Formaten zu einem Fehler sta
   assert.throws(() => E.toDst(pat, 'x'), /ungültige Koordinaten/);
   assert.throws(() => E.toExp(pat), /ungültige Koordinaten/);
   assert.throws(() => E.toPes(pat, 'x'), /ungültige Koordinaten/);
+  assert.throws(() => E.toJef(pat), /ungültige Koordinaten/);
+  assert.throws(() => E.toVp3(pat), /ungültige Koordinaten/);
 });
 
 test('Sprünge über 24 mm werden auch bei großer Schnittlänge geschnitten (DST: höchstens 2 Sprünge ohne Schnitt)', () => {
@@ -314,7 +411,7 @@ test('EXP: Stich bis 12,7 mm je Achse in einem Schritt, 0x80 nie als Stichbyte',
 /* ---------------- Referenzdateien ---------------- */
 
 for (const key of KEYS) {
-  for (const ext of ['pes', 'dst', 'exp', 'inf']) {
+  for (const ext of ['pes', 'dst', 'exp', 'inf', 'jef', 'vp3']) {
     test(`${key}.${ext} entspricht der Referenzdatei`, () => {
       const file = path.join(FIXTURES, `${key}.${ext}`);
       assert.ok(fs.existsSync(file), `${file} fehlt – npm run test:fixtures`);
@@ -340,14 +437,14 @@ function findPython() {
   return null;
 }
 
-test('pyembroidery liest PES, DST, EXP und INF wie geplant', (t) => {
+test('pyembroidery liest PES, DST, EXP, INF, JEF und VP3 wie geplant', (t) => {
   const py = findPython();
   if (!py) {
     if (process.env.REQUIRE_PYEMBROIDERY) assert.fail('pyembroidery fehlt (pip install pyembroidery)');
     t.skip('pyembroidery nicht installiert – pip install pyembroidery');
     return;
   }
-  const paths = KEYS.flatMap((k) => ['pes', 'dst', 'exp', 'inf'].map((e) => path.join(FIXTURES, `${k}.${e}`)));
+  const paths = KEYS.flatMap((k) => ['pes', 'dst', 'exp', 'inf', 'jef', 'vp3'].map((e) => path.join(FIXTURES, `${k}.${e}`)));
   const out = JSON.parse(execFileSync(py, [path.join(__dirname, 'pyembroidery_dump.py'), ...paths], { maxBuffer: 1 << 28 }).toString());
   const C = { STITCH, JUMP, TRIM, COLOR, END };
   for (const p of paths) {
@@ -361,7 +458,27 @@ test('pyembroidery liest PES, DST, EXP und INF wie geplant', (t) => {
     }
     const unknown = r.ops.filter((o) => !(o.c in C));
     assert.equal(unknown.length, 0, `${path.basename(p)}: unbekannte Befehle ${[...new Set(unknown.map((o) => o.c))]}`);
-    sameSeq(normalize(r.ops.map((o) => ({ ...o, c: C[o.c] }))), expected(files[key].pat, ext), `pyembroidery ${path.basename(p)}`);
-    if (ext === 'pes') assert.equal(r.threads, files[key].pat.threads.length, `${path.basename(p)}: Zahl der Garne`);
+    const pat = files[key].pat;
+    let got = r.ops.map((o) => ({ ...o, c: C[o.c] }));
+    let want = pat.ops;
+    if (ext === 'jef') {
+      // pyembroidery erkennt JEF-Schnitte nur an der Sprunglänge (über 3 mm) – Schnitte hier nicht vergleichen
+      got = got.filter((o) => o.c !== TRIM);
+      want = [...want].filter((o) => o.c !== TRIM);
+    }
+    // pyembroidery liest VP3-Sprünge mitten im Block als (lange) Stiche, den Startpunkt eines Farbblocks als
+    // Sprung – hier nur die Lagen vergleichen (Art der Bewegung prüft readVp3)
+    if (ext === 'vp3') {
+      const asStitch = (o) => (o.c === JUMP ? { ...o, c: STITCH } : o);
+      want = [...want].map(asStitch);
+      got = got.map(asStitch);
+    }
+    sameSeq(normalize(got), expected({ ops: want }, ext), `pyembroidery ${path.basename(p)}`);
+    if (ext === 'pes' || ext === 'jef' || ext === 'vp3') assert.equal(r.threads, pat.threads.length, `${path.basename(p)}: Zahl der Garne`);
+    if (ext === 'vp3') assert.deepEqual(r.colors.map((c) => c.slice(0, 3)), [...pat.threads].map((t) => [...t.rgb]), `${path.basename(p)}: Farben`);
+    if (ext === 'jef') {
+      const codes = E.jefIndices(pat.threads);
+      assert.deepEqual(r.colors.map((c) => c.slice(0, 3)), [...codes].map((k) => [...E.JEF_THREADS[k - 1][0].match(/../g)].map((h) => parseInt(h, 16))), `${path.basename(p)}: Janome-Garne`);
+    }
   }
 });

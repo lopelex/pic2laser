@@ -2,7 +2,7 @@
 
 Electron-App, die Bilder in Schwarz-Weiß-SVGs (und optional PNG/JPG/BMP) für die Lasergravur mit LightBurn umwandelt.
 
-Aktuelle Version: **1.23.2**. Bedienung Schritt für Schritt (Lasern und Sticken): [HANDBUCH.md](HANDBUCH.md). Ausführliche Beschreibung aller Funktionen: [FUNCTION.md](FUNCTION.md),
+Aktuelle Version: **1.24.0**. Bedienung Schritt für Schritt (Lasern und Sticken): [HANDBUCH.md](HANDBUCH.md). Ausführliche Beschreibung aller Funktionen: [FUNCTION.md](FUNCTION.md),
 bekannte und behobene Fehler: [BUGS.md](BUGS.md).
 
 ## Starten
@@ -87,7 +87,7 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **Ausgabegröße in mm**: SVGs enthalten `width/height` in mm, Rasterbilder die DPI –
   LightBurn importiert alles direkt in der richtigen Größe.
 - **Export** als SVG, PNG, JPG und/oder 1-Bit-BMP (Strg+E)
-- **Stickdateien** PES (Brother), DST (Tajima) und EXP (Melco, z. B. für Melco DesignShop, mit INF-Datei für die Farben) direkt für die Stickmaschine: Flächen als Füllstich mit
+- **Stickdateien** PES (Brother), DST (Tajima), EXP (Melco, z. B. für Melco DesignShop, mit INF-Datei für die Farben), JEF (Janome, Elna) und VP3 (Husqvarna Viking, Pfaff) direkt für die Stickmaschine: Flächen als Füllstich mit
   Unterlage und Zugausgleich, Umrisslinie als Steppstich, Wege innerhalb der Flächen statt Fadenschnitten;
   Stickparameter je Farbe automatisch aus Stoff und Form (Winkel, Unterlage, schmale Stellen als Kontur),
   im Dialog „Je Farbe einstellen…“ mit Stichvorschau von Hand anpassbar; Stichzahl und passender Stickrahmen
@@ -202,7 +202,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/sine.js` – Modus Wellen: lädt das WebAssembly-Modul und rechnet Einstellungen in Pixel um
 - `wasm/sine/` – Rust-Quelltext der Sinuswellen (→ `src/renderer/wasm/sine-wasm.js`, eingebettet als Base64)
 - `src/renderer/encoders.js` – SVG-, PNG-, JPG- und BMP-Ausgabe mit DPI-Angaben
-- `src/renderer/embroidery.js` – Stickdateien: Füll- und Steppstich aus den Vektorpfaden, PES-, DST- und EXP-Ausgabe
+- `src/renderer/embroidery.js` – Stickdateien: Füll- und Steppstich aus den Vektorpfaden, PES-, DST-, EXP-, JEF- und VP3-Ausgabe
 - `src/renderer/app.js` – Oberfläche, Presets, Vorschau, Zoom, Export, Historie
 - `src/renderer/index.html`, `styles.css` – Oberfläche
 - `models/` – mitgelieferte ONNX-Modelle
@@ -215,7 +215,7 @@ Rust. Nach Änderungen in `wasm/sine` neu bauen mit `npm run build:wasm` (brauch
 
 ## Tests
 
-`npm test` prüft die Stickdateien PES, DST und EXP an drei Prüfmotiven: Die Dateien werden mit eigenen,
+`npm test` prüft die Stickdateien PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
 für Byte den Referenzdateien in `test/fixtures/` entspricht. Ist `pyembroidery` installiert

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Schreibt die Referenzdateien der Prüfmotive (test/fixtures/*.pes|dst|exp) und die Checkliste
+ * Schreibt die Referenzdateien der Prüfmotive (test/fixtures/*.pes|dst|exp|inf|jef|vp3) und die Checkliste
  * für den Test in Stickprogrammen und auf der Maschine. Aufruf: npm run test:fixtures
  *
  * Nur nach einer gewollten Änderung an den Stichen oder Dateiformaten ausführen – der Test
@@ -16,13 +16,14 @@ const rows = [];
 for (const key of Object.keys(MOTIFS)) {
   const m = MOTIFS[key];
   const f = motifFiles(key);
-  for (const ext of ['pes', 'dst', 'exp', 'inf']) fs.writeFileSync(path.join(FIXTURES, `${key}.${ext}`), f[ext]);
+  for (const ext of ['pes', 'dst', 'exp', 'inf', 'jef', 'vp3']) fs.writeFileSync(path.join(FIXTURES, `${key}.${ext}`), f[ext]);
   const codes = E.pecIndices(f.pat.threads);
+  const jef = E.jefIndices(f.pat.threads);
   const fmt = (v) => v.toFixed(1).replace('.', ',');
   rows.push({
     key, m, st: f.pat.stats,
     size: `${fmt(f.pat.widthMm)} × ${fmt(f.pat.heightMm)} mm`,
-    colors: f.pat.threads.map((t, i) => `${t.name || t.hex} (${t.hex}, Brother-Nr. ${codes[i]})`).join(' → '),
+    colors: f.pat.threads.map((t, i) => `${t.name || t.hex} (${t.hex}, Brother-Nr. ${codes[i]}, Janome ${E.JEF_THREADS[jef[i] - 1][2]} ${E.JEF_THREADS[jef[i] - 1][1]})`).join(' → '),
   });
 }
 
@@ -54,12 +55,15 @@ schneiden am Ende ohnehin.
 | EXP | Melco DesignShop | | |
 | EXP + INF | Melco DesignShop 12 (Farben) | | |
 | EXP | Wilcom TrueSizer oder Embird | | |
+| JEF | Janome Artistic Digitizer, Embird oder Wilcom TrueSizer | | |
+| VP3 | Husqvarna Viking / Pfaff mySewnet oder Premier+, Embird | | |
 
 Je Datei prüfen:
 - [ ] Öffnet ohne Warnung oder Fehlermeldung
 - [ ] Größe wie in der Tabelle, Motiv nicht gespiegelt oder gedreht (Wellenlinie unten, kleines Quadrat rechts oben)
 - [ ] Stichzahl ungefähr wie in der Tabelle
-- [ ] Farbwechsel an den richtigen Stellen (PES: Farben wie in der Tabelle; DST/EXP: nur die Wechsel)
+- [ ] Farbwechsel an den richtigen Stellen (PES/JEF: Garne wie in der Tabelle; VP3: genaue Farben (Hex-Werte)
+  mit Namen Rot/Blau/Schwarz; DST/EXP: nur die Wechsel)
 - [ ] DesignShop 12 mit \`.inf\` im selben Ordner: Farben genau wie in der Tabelle (Hex-Werte), Namen
   Rot/Blau/Schwarz – auch für die DST, solange die \`.inf\` daneben liegt
 - [ ] Fadenschnitte vor den langen Sprüngen (Programm zeigt Schnitt-Symbole bzw. zählt sie)
@@ -93,12 +97,18 @@ Am besten \`pruefmotiv\` auf Webware mit Vlies, sonst \`einfach\`.
 | DST | | | |
 | EXP | Melco EMT16X | | |
 | DST | Melco EMT16X | | |
+| JEF | Janome / Elna | | |
+| VP3 | Husqvarna Viking / Pfaff | | |
 
 - [ ] Datei wird von der Maschine angenommen, Größe auf dem Display stimmt
 - [ ] Hält an jedem Farbwechsel an
 - [ ] Schneidet vor den langen Sprüngen (keine Verbindungsfäden zum kleinen Quadrat)
 - [ ] Flächen decken, keine Lücken zwischen Rot und Blau, Streifen und Welle sauber gestickt
 - [ ] Rahmen sitzt um das Motiv (kein Versatz durch falsch gelesene Schritte)
+- [ ] JEF: Janome kennt keinen Schnittbefehl – Pic2Laser schreibt den Schnitt als drei Sprünge ohne Bewegung
+  vor dem Weg. Schneidet die Maschine dort nicht, in ihren Einstellungen das automatische Abschneiden von
+  Sprüngen einschalten (der Weg zum kleinen Quadrat ist über 30 mm lang).
+- [ ] VP3: Schnitt ist ein eigener Befehl; der Weg danach ein Sprung ohne Einstich.
 - [ ] Melco: \`sprung\` und \`pruefmotiv\` je einmal als EXP und als DST – schneidet beides vor den langen
   Sprüngen? Wenn nur DST schneidet: melden, dann schreibt Pic2Laser EXP-Schnitte ebenfalls als Sprungfolge.
 `;
