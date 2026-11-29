@@ -5,6 +5,15 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.23.2 – 29.11.2026
+
+### Verbessert
+- **Stichplanung im Hintergrund:** Die Stiche für PES/DST/EXP werden jetzt in einem eigenen Worker geplant
+  (Polygone, Formanalyse, Automatik je Farbe und Stiche). Die Oberfläche bleibt dabei bedienbar – beim
+  Einschalten von PES hing sie bei großen Bildern bisher bis zu 1,5 Sekunden, jetzt unter 0,1 Sekunden.
+- Gleiche Anfragen (Vorschau, Herausziehen, Export) teilen sich eine Planung; ändert sich eine
+  Stickeinstellung, bricht die neue Planung die alte ab. Die Stiche selbst sind unverändert.
+
 ## 1.23.1 – 28.11.2026
 
 ### Behoben

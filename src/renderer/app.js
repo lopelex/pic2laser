@@ -2391,82 +2391,132 @@ function embSource({ mode, colors, fillPath, stroke = null, outline, outlineOnly
   return layers.length ? { layers, mmPerPx } : null;
 }
 
-/** Polygone (mm) und Formanalyse je Ebene – hängen nur am Ergebnis, einmal gerechnet. */
-function embGeometry(r) {
-  const e = r.emb;
-  if (!e.rings) {
-    e.rings = e.layers.map((l) => Embroidery.scaleRings(
-      Embroidery.pathToRings(l.d, 0.3 / e.mmPerPx, l.kind === 'line'), e.mmPerPx, -l.pad * e.mmPerPx, -l.pad * e.mmPerPx,
-    ));
-    e.an = e.layers.map((l, i) => (l.kind === 'fill' ? Embroidery.analyze(e.rings[i]) : null));
-  }
-  return e;
-}
-
-/**
- * Stickgeometrie in Motivgröße: „Breite (mm)“ gilt bei Stickdateien für das gestickte Motiv, nicht für das
- * Bild mit Rand und Hintergrund. Ergebnis { rings, an, f } (f = Faktor gegenüber der Bildgröße).
+/*
+ * Stichplanung im Worker (stitch-worker.js): Polygone, Formanalyse, Automatik und Stiche. Die Geometrie
+ * eines Ergebnisses geht nur einmal hinüber und bleibt dort zwischengespeichert. Gleiche Anfragen teilen
+ * sich eine Planung; eine neue Planung bricht die laufende ab (Worker neu gestartet).
  */
-function embScaled(r, s = state.settings) {
-  const e = embGeometry(r);
-  const target = Number(s.widthMm) || 0;
-  if (e.scaled && e.scaled.target === target) return e.scaled;
-  let x0 = Infinity, x1 = -Infinity;
-  for (const rs of e.rings) for (const ring of rs) for (let k = 0; k < ring.length; k += 2) {
-    if (ring[k] < x0) x0 = ring[k];
-    if (ring[k] > x1) x1 = ring[k];
-  }
-  const f = target > 0 && x1 > x0 ? target / (x1 - x0) : 1;
-  const rings = f === 1 ? e.rings : e.rings.map((rs) => Embroidery.scaleRings(rs, f));
-  const an = f === 1 ? e.an : e.layers.map((l, i) => (l.kind === 'fill' ? Embroidery.analyze(rings[i]) : null));
-  e.scaled = { target, f, rings, an };
-  return e.scaled;
-}
-
-/**
- * Stickparameter je Ebene: Automatik aus Stoff und Form (Winkel abhängig von der Fläche darunter),
- * darüber die von Hand gesetzten Werte (s.embLayers[key]).
- * Ergebnis: [{ key, name, hex, kind, auto: {params, why}, manual, params }]
- */
-function embLayerParams(r, s = state.settings) {
-  const e = embGeometry(r);
-  const sc = embScaled(r, s);
-  const manualAll = s.embLayers || {};
-  let prevAngle = null;
-  return e.layers.map((l, i) => {
-    const auto = Embroidery.autoParams(sc.an[i], s.embFabric, prevAngle, l.kind);
-    const manual = manualAll[l.key] || {};
-    const params = { ...auto.params, ...manual };
-    if (params.type === 'fill') prevAngle = Number(params.angle);
-    return { key: l.key, name: l.name, hex: l.hex, kind: l.kind, auto, manual, params };
-  });
-}
+const stitchPlanner = { worker: null, sent: new Set(), job: null, seq: 0 };
 
 const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {}, s.widthMm]);
 
-/** Geplante Stiche des Ergebnisses (zwischengespeichert je Stoff, Schnittlänge, Handeinstellungen und Breite). */
-function stitchPattern(r, s = state.settings) {
-  if (!r || !r.emb) return null;
-  const key = embKey(s);
-  if (r.embCache && r.embCache.key === key) return r.embCache.pat;
-  const e = embGeometry(r);
-  const sc = embScaled(r, s);
-  const lp = embLayerParams(r, s);
-  const pat = Embroidery.plan(e.layers.map((l, i) => ({
-    rings: sc.rings[i], an: sc.an[i], hex: l.hex, kind: l.kind, name: l.name, p: lp[i].params, own: !!l.own,
-  })), { trimMm: s.embTrimMm });
-  pat.widthMm = (pat.bounds[2] - pat.bounds[0]) / 10;
-  pat.heightMm = (pat.bounds[3] - pat.bounds[1]) / 10;
-  r.embCache = { key, pat };
+function stitchCancelled() {
+  const err = new Error('cancelled');
+  err.cancelled = true;
+  return err;
+}
+
+/** Laufende Stichplanung abbrechen (Worker beenden – die Planung selbst lässt sich nicht unterbrechen). */
+function cancelStitchPlan() {
+  const sp = stitchPlanner;
+  if (!sp.job) return;
+  sp.worker.terminate();
+  sp.worker = null;
+  sp.sent = new Set();
+  const job = sp.job;
+  sp.job = null;
+  job.reject(stitchCancelled());
+}
+
+/** Stiche aus dem Worker: Int32Array (x, y, Befehl, Ebene) → pat.ops wie bei Embroidery.plan. */
+function unpackStitches(pat) {
+  const a = pat.packed;
+  const ops = new Array(a.length / 4);
+  for (let i = 0, k = 0; i < ops.length; i++, k += 4) {
+    ops[i] = a[k + 3] < 0 ? { x: a[k], y: a[k + 1], c: a[k + 2] } : { x: a[k], y: a[k + 1], c: a[k + 2], l: a[k + 3] };
+  }
+  delete pat.packed;
+  pat.ops = ops;
   return pat;
+}
+
+/**
+ * Geplante Stiche des Ergebnisses (Promise; null ohne Stickdaten), zwischengespeichert je Stoff,
+ * Schnittlänge, Handeinstellungen und Breite in r.embCache = { key, pat, autos, f }.
+ * Wird die Planung von einer neueren abgelöst, endet das Promise mit err.cancelled.
+ */
+function planStitches(r, s = state.settings) {
+  if (!r || !r.emb) return Promise.resolve(null);
+  const key = embKey(s);
+  if (r.embCache && r.embCache.key === key) return Promise.resolve(r.embCache.pat);
+  const sp = stitchPlanner;
+  if (sp.job && sp.job.r === r && sp.job.key === key) return sp.job.promise;
+  cancelStitchPlan();
+  const e = r.emb;
+  if (!e.geoId) e.geoId = ++sp.seq;
+  const manualAll = s.embLayers || {};
+  const msg = {
+    geoId: e.geoId,
+    target: Number(s.widthMm) || 0,
+    fabric: s.embFabric,
+    manual: e.layers.map((l) => manualAll[l.key] || null),
+    trimMm: s.embTrimMm,
+  };
+  const job = { r, key };
+  job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
+  job.promise.catch(() => {}); // abgebrochen und von niemandem erwartet: keine Fehlermeldung
+  sp.job = job;
+  if (!sp.worker) sp.worker = new Worker('stitch-worker.js');
+  const w = sp.worker;
+  const post = (withGeo) => {
+    if (withGeo) {
+      msg.geo = { layers: e.layers.map(({ d, kind, pad, hex, name, own }) => ({ d, kind, pad, hex, name, own })), mmPerPx: e.mmPerPx };
+      sp.sent.add(e.geoId);
+    }
+    w.postMessage(msg);
+    delete msg.geo;
+  };
+  w.onmessage = (ev) => {
+    if (sp.job !== job) return;
+    const d = ev.data;
+    if (!d.ok && d.needGeo) { post(true); return; }
+    sp.job = null;
+    if (!d.ok) { job.reject(new Error(d.error)); return; }
+    const pat = unpackStitches(d.result.pat);
+    pat.widthMm = (pat.bounds[2] - pat.bounds[0]) / 10;
+    pat.heightMm = (pat.bounds[3] - pat.bounds[1]) / 10;
+    r.embCache = { key, pat, autos: d.result.autos, f: d.result.f };
+    job.resolve(pat);
+  };
+  w.onerror = (ev) => {
+    ev.preventDefault();
+    if (sp.worker === w) { sp.worker = null; sp.sent = new Set(); }
+    w.terminate();
+    if (sp.job !== job) return;
+    sp.job = null;
+    job.reject(new Error(ev.message || 'Fehler bei der Stichplanung'));
+  };
+  post(!sp.sent.has(e.geoId));
+  return job.promise;
+}
+
+/** Zuletzt geplante Stiche, wenn sie zu den Einstellungen passen (sonst null) – ohne neu zu planen. */
+function plannedStitches(r, s = state.settings) {
+  return r && r.embCache && r.embCache.key === embKey(s) ? r.embCache.pat : null;
+}
+
+/**
+ * Stickparameter je Ebene: Automatik aus Stoff und Form (aus der letzten Planung), darüber die von Hand
+ * gesetzten Werte (s.embLayers[key]). null, solange noch nichts geplant ist.
+ * Ergebnis: [{ key, name, hex, kind, auto: {params, why}, manual, params }]
+ */
+function embLayerParams(r, s = state.settings) {
+  const c = r && r.emb && r.embCache;
+  if (!c) return null;
+  const manualAll = s.embLayers || {};
+  return r.emb.layers.map((l, i) => {
+    const auto = c.autos[i];
+    const manual = manualAll[l.key] || {};
+    return { key: l.key, name: l.name, hex: l.hex, kind: l.kind, auto, manual, params: { ...auto.params, ...manual } };
+  });
 }
 
 const EMB_MAX_MM = 400; // größere Motive passen in keinen Stickrahmen (und sprengen PES-Sprünge)
 
 /** PES/DST/EXP-Dateien des Ergebnisses (leer, wenn nicht gewählt oder nichts zu sticken). */
-function embroideryFiles(r, s) {
+async function embroideryFiles(r, s) {
   if (!embFormats(s) || !r.emb) return [];
-  const pat = stitchPattern(r, s);
+  const pat = await planStitches(r, s);
   if (!pat || !pat.stats.stitches || Math.max(pat.widthMm, pat.heightMm) > EMB_MAX_MM) return [];
   const files = [];
   if (s.fmtPes) files.push({ ext: 'pes', data: Embroidery.toPes(pat, baseName()) });
@@ -2477,27 +2527,30 @@ function embroideryFiles(r, s) {
   return files;
 }
 
-/** Hinweis, warum keine Stickdatei entsteht (oder null). */
-function embroideryProblem(r, s) {
-  if (!embFormats(s)) return null;
+/**
+ * Hinweis, warum keine Stickdatei entsteht (oder null). pat: die geplanten Stiche – ohne pat nur die
+ * Gründe, die ohne Planung feststehen (falscher Modus, leeres Ergebnis).
+ */
+function embroideryProblem(r, s, pat = null) {
+  if (!embFormats(s) || !r) return null;
   if (!r.emb) {
     return EMB_MODES.includes(r.mode) || r.merge
       ? 'Keine Stickdatei – das Ergebnis ist leer.'
       : 'PES/DST/EXP gibt es nur in den Modi Fläche, Linien, Wellen und Farben.';
   }
-  const pat = stitchPattern(r, s);
-  if (!pat || !pat.stats.stitches) return 'Keine Stickdatei – die Flächen sind zu klein für Stiche.';
+  if (!pat) return null;
+  if (!pat.stats.stitches) return 'Keine Stickdatei – die Flächen sind zu klein für Stiche.';
   if (Math.max(pat.widthMm, pat.heightMm) > EMB_MAX_MM) return `Keine Stickdatei – das Motiv ist größer als ${EMB_MAX_MM} mm. Breite unter „Ausgabegröße“ verringern.`;
   return null;
 }
 
 /** Stiche als Vorschaubild (Fadenfarben, gleicher Maßstab wie das Ergebnis, höchstens 2400 px). */
 async function stitchPreviewBlob(r, s) {
-  const pat = stitchPattern(r, s);
+  const pat = await planStitches(r, s);
   if (!pat || !pat.stats.stitches) return null;
   const [x0, y0, x1, y1] = pat.bounds;
   const margin = 12;
-  const scale = Math.min(0.1 / (r.emb.mmPerPx * embScaled(r, s).f), 2400 / Math.max(1, x1 - x0), 2400 / Math.max(1, y1 - y0)); // px je 0,1 mm
+  const scale = Math.min(0.1 / (r.emb.mmPerPx * r.embCache.f), 2400 / Math.max(1, x1 - x0), 2400 / Math.max(1, y1 - y0)); // px je 0,1 mm
   const c = new OffscreenCanvas(Math.ceil((x1 - x0) * scale) + 2 * margin, Math.ceil((y1 - y0) * scale) + 2 * margin);
   Embroidery.draw(c.getContext('2d'), pat, scale, margin - x0 * scale, margin - y0 * scale);
   return c.convertToBlob({ type: 'image/png' });
@@ -2512,13 +2565,12 @@ function renderEmbInfo(r = state.result) {
   const el = $('#emb-info');
   const s = state.settings;
   if (!r || !embFormats(s)) { el.textContent = ''; return; }
-  const key = embKey(s);
-  const pat = r.embCache && r.embCache.key === key ? r.embCache.pat : null;
+  const pat = plannedStitches(r, s);
   if (!pat) {
     el.textContent = r.emb ? 'Stiche werden geplant …' : (embroideryProblem(r, s) || '');
     return;
   }
-  const problem = embroideryProblem(r, s);
+  const problem = embroideryProblem(r, s, pat);
   // Vereinigen: Rasterbild-Ebenen (Foto, abgeschwächte Ebene) lassen sich nicht sticken
   const skipped = r.embSkipped && r.embSkipped.length
     ? ` Ohne ${r.embSkipped.map((n) => `„${n}“`).join(', ')} – Rasterbilder lassen sich nicht sticken.`
@@ -2632,11 +2684,15 @@ function renderEmbDialog() {
   const r = state.result;
   if (!r || !r.emb) { $('#emb-dialog').close(); return; }
   const lp = embLayerParams(r);
-  embDlg.sel = Math.min(embDlg.sel, lp.length - 1);
-  const key = embKey(state.settings);
-  const pat = r.embCache && r.embCache.key === key ? r.embCache.pat : null;
-  renderEmbLayerList(lp, pat);
-  renderEmbEdit(lp);
+  if (lp) { // sonst erst nach der Planung (scheduleEmbDialog)
+    embDlg.sel = Math.min(embDlg.sel, lp.length - 1);
+    renderEmbLayerList(lp, plannedStitches(r));
+    renderEmbEdit(lp);
+  } else {
+    $('#emb-layers').replaceChildren();
+    $('#emb-edit').replaceChildren();
+    embDlg.sig = '';
+  }
   scheduleEmbDialog(0);
 }
 
@@ -2716,13 +2772,23 @@ function embSliderHtml([k, label, min, max, step, , title]) {
 function scheduleEmbDialog(delay = 120) {
   clearTimeout(embDlg.timer);
   $('#emb-busy').hidden = false;
-  embDlg.timer = setTimeout(() => {
+  embDlg.timer = setTimeout(async () => {
     const r = state.result;
     if (!$('#emb-dialog').open || !r || !r.emb) return;
-    const pat = stitchPattern(r);
+    let pat;
+    try {
+      pat = await planStitches(r);
+    } catch (err) {
+      if (err.cancelled) return; // neuere Planung läuft, die zeichnet
+      $('#emb-busy').hidden = true;
+      $('#emb-stats').textContent = `Stichplanung fehlgeschlagen: ${cleanError(err)}`;
+      return;
+    }
+    if (!$('#emb-dialog').open || r !== state.result || pat !== plannedStitches(r)) return; // inzwischen geändert
     $('#emb-busy').hidden = true;
     embDlg.pat = pat;
     const lp = embLayerParams(r);
+    embDlg.sel = Math.min(embDlg.sel, lp.length - 1);
     renderEmbLayerList(lp, pat);
     renderEmbEdit(lp);
     drawEmbCanvas();
@@ -3928,7 +3994,7 @@ function scheduleDragPrepare(delay = 250) {
       dragReady = r === state.result;
       if (r === state.result) renderResultInfo(files.map((f) => f.ext));
     } catch (err) {
-      console.error(err);
+      if (!err.cancelled) console.error(err); // abgebrochen: die neuere Planung bereitet erneut vor
     }
   }, delay);
 }
@@ -3939,7 +4005,7 @@ function scheduleDragPrepare(delay = 250) {
  */
 async function handoverFiles(r, s, embroidery = false, lightburn = false) {
   const files = [];
-  const emb = embroidery ? embroideryFiles(r, s) : [];
+  const emb = embroidery ? await embroideryFiles(r, s) : [];
   // LightBurn: jede Ebene in eigener LightBurn-Farbe (sonst landen gleiche/ähnliche Farben in einer Ebene)
   if (s.fmtSvg || (!laserFormats(s) && !emb.length)) files.push({ ext: 'svg', data: lightburn ? lightBurnSvg(r) : r.svg });
   files.push(...(await buildRasterFiles(r, { png: s.fmtPng, jpg: s.fmtJpg, bmp: s.fmtBmp })));
@@ -4135,7 +4201,16 @@ async function exportCurrent() {
     return toast('Das Ergebnis wird an die geänderten Einstellungen angepasst – bitte danach noch einmal exportieren.');
   }
   // PES/DST/EXP nicht möglich (falscher Modus, leer, zu groß): melden, die übrigen Formate trotzdem speichern
-  const embProblem = embroideryProblem(r, s);
+  let pat = null;
+  if (embFormats(s) && r.emb) {
+    try {
+      pat = await planStitches(r, s);
+    } catch (err) {
+      if (err.cancelled) return toast('Die Stickeinstellungen wurden geändert – bitte noch einmal exportieren.');
+      return toast(`Export fehlgeschlagen: ${cleanError(err)}`, true);
+    }
+  }
+  const embProblem = embroideryProblem(r, s, pat);
   if (embProblem && !laserFormats(s)) return toast(embProblem, true);
 
   let written;
@@ -4143,7 +4218,7 @@ async function exportCurrent() {
     const files = [];
     if (s.fmtSvg) files.push({ ext: 'svg', data: r.svg });
     files.push(...(await buildRasterFiles(r, { png: s.fmtPng, jpg: s.fmtJpg, bmp: s.fmtBmp })));
-    files.push(...embroideryFiles(r, s));
+    files.push(...(await embroideryFiles(r, s)));
     written = await window.api.exportFiles({ baseName: baseName(), files });
   } catch (err) {
     return toast(`Export fehlgeschlagen: ${cleanError(err)}`, true);
@@ -4514,6 +4589,7 @@ async function showPreview(r) {
         return;
       }
     } catch (err) {
+      if (err.cancelled) return; // neuere Planung läuft – deren Vorschau folgt
       console.error(err);
     }
   }
