@@ -5,6 +5,14 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.24.1 – 29.11.2026
+
+### Verbessert
+- **Einführungstour:** neuer Schritt **„Satinstich“** mit Skizze zu Satinsäule, Satinkante und Aufnäher-Rand;
+  der Schritt „Sticken“ zeigt alle fünf Stickformate (PES, DST, EXP, JEF, VP3) und erwähnt die automatische
+  Satinsäule, der Dialog-Schritt nennt die neuen Sticharten und Satin-Regler. Die Tour hat jetzt 17 Schritte.
+- **Handbuch:** „Aufnäher-Rand (Satin)“ im Abschnitt „Stickdatei“, Satinsäule im Modus Fläche.
+
 ## 1.24.0 – 29.11.2026
 
 ### Neu
