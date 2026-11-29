@@ -432,7 +432,7 @@ Fotogravur oder Strichzeichnung.
 | Modus | Stickerei |
 |---|---|
 | **Fläche** | jede Fläche als Füllstich (Tatami) mit Unterlage; haarfeine Teile als Kontur im Steppstich |
-| **Linien** | Linien als schmale Füllstich-Flächen bzw. Kontur – mit „Ruhige Linien“ und „Linien verstärken“ entstehen gleichmäßige ca. 1 mm breite Linien mit wenigen Sprüngen |
+| **Linien** | Linien als Satinsäule (sehr feine als Kontur, breite Flächen als Füllstich) – mit „Ruhige Linien“ und „Linien verstärken“ entstehen gleichmäßige ca. 1 mm breite Linien mit wenigen Sprüngen |
 | **Wellen** | jede Welle als Steppstich oder Dreifachstich; höchstens etwa 1 Welle/mm, sonst wird sie zum Zickzack |
 | **Farben** | je Farbe ein Garn in der Reihenfolge der Ebenenliste (unten zuerst) |
 
@@ -475,18 +475,62 @@ der Vorlage erhalten.
 - **Stichwinkel** aus 30/45/60/120/135/150° – mit den wenigsten Sprüngen, möglichst quer zur Fläche darunter.
 - **Unterlage** quer zum Deckstich; bei schmalen Flächen weniger (unter 1,5 mm keine).
 - **Schmale Stellen** unter 0,35 mm werden als Kontur im Steppstich gestickt.
+- **Satinsäule:** Schmale, längliche Teile wie Schrift, Linien und Bänder (bis 6 mm breit, auf dehnbaren und
+  flauschigen Stoffen und Leder bis 5 mm) werden als Satinsäule gestickt: Die Stiche gehen quer von Rand zu
+  Rand und folgen der Mittellinie, auch durch Kurven, Verzweigungen (T, Y) und Ringe (O). Gemessen wird die
+  Breite der Striche, Verdickungen an Kreuzungen zählen nicht. Nur gleichmäßig breite Formen werden Satin –
+  Haare, Körper oder Flecken in Fotos bleiben Füllstich, ebenso breite Flächen. Kreuzungen, Ecken und runde
+  Knicke, die keine Säule dicht genug deckt, werden darunter mit Füllstich gedeckt.
+- **Fortschritt:** Dauert die Planung länger als etwa eine Sekunde, zeigt der Balken oben „Stiche planen“ mit
+  der gerade geplanten Farbe und der Restzeit; **Abbrechen** (Esc) bricht sie ab.
 - **Wege** innerhalb einer Fläche werden unter dem späteren Deckstich mitgestickt; getrennte Flächen werden
   per Sprung erreicht, ab „Faden schneiden ab“ mit Vernähen und Fadenschnitt.
 - Je Fläche erst Unterlage, dann Deckstich; Motiv in der Datei zentriert.
 
-### 7.6 Größe beim Sticken
+### 7.6 Konturen nachsticken: Satin, Konturfüllung, gespiegelte Füllung, Aufnäher-Rand
+
+Im Dialog **Je Farbe einstellen…** lässt sich jede Farbe so sticken, dass die Stiche der Kontur folgen:
+
+- **Schmale Teile als Satinsäule bis** (Regler, 0 = aus): Grenze für die automatische Satinsäule (siehe 7.5).
+- **Satinkante** (Regler, 0,5–8 mm): Ein Satinstich läuft am Rand entlang, außen und um Löcher. Die Stiche
+  stehen überall **quer zur Kontur** und drehen in Kurven mit. Die Kante deckt die Reihenenden des
+  Füllstichs ab und gibt einen sauberen, leicht erhabenen Rand, wie bei Aufnähern und Logos. Die Fläche
+  darunter wird um die Kantenbreite kleiner. An schmalen Stellen reicht die Kante von beiden Seiten bis zur
+  Mitte. Üblich sind 1,5–3 mm.
+- **Konturfüllung** (Stichart): Die Stichreihen laufen **parallel zum Rand**, wie Höhenlinien von außen nach
+  innen, statt in einem festen Winkel. Das wirkt bei runden und organischen Formen weicher und betont die
+  Form. Mit Satinkante kombinierbar.
+  Unter **Richtung** wahlweise **aus der Mitte nach außen**: Die Füllung beginnt innen und endet mit der
+  Reihe am Rand, der Stoff wird zum Rand hin glatt gezogen.
+- **Füllstich gespiegelt (z. B. Wappen)** (Stichart): Links der senkrechten Mittelachse des ganzen Motivs
+  laufen die Reihen im eingestellten Stichwinkel, rechts spiegelbildlich (z. B. 45° / 135°). Jede Hälfte
+  beginnt an der Mittelachse. Mit Satinkante kombinierbar.
+- **Satinstich** für **Umrisslinie** und **Motivkontur**: statt eines dünnen Steppstichs eine Satinlinie mit
+  einstellbarer **Breite**, quer zur Linie gestickt.
+- Für jeden Satin (Säule, Kante, Linie, Rand) einstellbar:
+  - **Satindichte**: Abstand der Stiche auf einer Seite, üblich 0,35–0,45 mm.
+  - **Satin-Unterlage**: automatisch nach Breite (unter 1 mm keine, bis 3 mm Mittellauf, bis 4,5 mm
+    Kantenlauf, darüber Kantenlauf + Zickzack), oder fest Mittellauf, Kantenlauf, Zickzack, beides oder keine.
+  - Stiche über **7 mm** werden versetzt geteilt, damit nichts hängen bleibt.
+  - In engen Innenbögen wird jeder zweite Stich gekürzt.
+
+**Aufnäher-Rand:** Im Abschnitt **Stickdatei** über **Aufnäher-Rand (Satin)** mit Garnfarbe einschalten. Dann
+läuft als letzte Farbe ein Satinstich um das ganze Motiv. Das ist der typische Rand für Wappen und Patches,
+danach wird knapp außen an der Kante ausgeschnitten. Im Dialog stehen **Breite** (Vorgabe 3 mm),
+**Abstand zum Motiv**, **Lücken schließen bis**, Zugausgleich, Dichte und Unterlage. Mit „Lücken schließen“
+läuft der Rand als eine ruhige Linie um getrennte Teile, z. B. Wappen und Schriftzug darunter.
+
+Die Automatik nimmt für Flächen Füllstich ohne Kante und für schmale Teile die Satinsäule. Satin, Satinkante
+und Konturfüllung brauchen mehr Rechenzeit (etwa 0,1–0,5 s je Farbe).
+
+### 7.7 Größe beim Sticken
 
 Die **Breite (mm)** gilt für das **gestickte Motiv** ohne Rand und Hintergrund – die Stiche werden genau auf
 diese Breite gebracht (der Zugausgleich kann bis ca. 0,6 mm dazugeben). Die Höhe ergibt sich aus dem Motiv
 und steht unter „Stickdatei“. SVG und Rasterbilder behalten die Bildbreite. Übliche Maße: Brustlogo
 75–100 mm, Mütze ca. 55 mm, Sweatshirt-Front bis etwa 240 mm. Höchstens 400 mm.
 
-### 7.7 Stickformate
+### 7.8 Stickformate
 
 | Format | Für | Farben |
 |---|---|---|
@@ -496,10 +540,10 @@ und steht unter „Stickdatei“. SVG und Rasterbilder behalten die Bildbreite. 
 | **SVG** (Modus Farben) | Ink/Stitch, Hatch, Wilcom, Embrilliance StitchArtist | Ebenen je Farbe in Stickreihenfolge – Sticharten dort zuweisen |
 
 **Hinweise:** Melco-Maschinen: für Fadenschnitte in DST „Jump Count For Trim“ auf 3 lassen. Schmale Linien
-und kleine Schrift (unter ca. 1 mm) werden als Füllstich gestickt – dafür ist Satinstich im Stickprogramm
-besser. Statt einer Datei erscheint ein Hinweis bei Foto/Relief, leerem Ergebnis oder Motiven über 400 mm.
+und Schrift werden automatisch als Satinsäule gestickt. Sehr feine Striche unter ca. 0,5 mm werden zum
+Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei erscheint ein Hinweis bei Foto/Relief, leerem Ergebnis oder Motiven über 400 mm.
 
-### 7.8 Stick-Presets
+### 7.9 Stick-Presets
 
 - **Nach Stoff:** T-Shirt/Jersey (90 mm), Polo/Piqué (80 mm), Fleece/Sweatshirt (100 mm),
   Handtuch/Frottee (100 mm), Jeans/Canvas/Tasche (100 mm), Leder-Patch (70 mm), Schriftzug/Silhouette einfarbig.
@@ -599,10 +643,13 @@ besser. Statt einer Datei erscheint ein Hinweis bei Foto/Relief, leerem Ergebnis
   zoomt beim Anklicken einer Farbe sanft auf deren Stiche (die Einstellung wird gemerkt) – praktisch bei
   kleinen Flächen wie Augen oder Schrift. Darunter Stichzahl und weitere Kennzahlen.
 - **Rechts – gewählte Farbe:** Begründung der Automatik und alle Werte:
-  - **Stichart:** Füllstich, Kontur als Steppstich, Kontur als Dreifachstich oder nicht sticken
+  - **Stichart:** Füllstich, **Füllstich gespiegelt**, **Konturfüllung** (mit **Richtung**), Kontur als
+    Steppstich, Kontur als Dreifachstich oder nicht sticken; bei Umrisslinie und Motivkontur Steppstich,
+    Dreifachstich oder **Satinstich** mit **Breite**; beim Aufnäher-Rand zusätzlich Abstand und Lücken schließen
     (Wellen: Steppstich/Dreifachstich mit **Längster/Kürzester Stich** und **Genauigkeit**),
-  - **Stichwinkel, Reihenabstand** (auch als Linien/mm), **Stichlänge, Zugausgleich, Unterlage,
-    Schmale Stellen als Kontur.**
+  - **Stichwinkel** (nicht bei Konturfüllung), **Reihenabstand** (auch als Linien/mm), **Stichlänge,
+    Zugausgleich, Unterlage, Schmale Stellen als Kontur, Satinkante, Schmale Teile als Satinsäule,
+    Satindichte, Satin-Unterlage.**
   - **Automatik für diese Farbe** nimmt die Handänderungen zurück, **Auf alle Farben übertragen**
     kopiert sie. Doppelklick auf einen Regler = Automatikwert.
 - **Unten:** **Alle Farben auf Automatik** und **Fertig**.

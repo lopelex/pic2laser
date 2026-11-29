@@ -38,6 +38,8 @@ const DEFAULTS = Object.freeze({
   embTrimMm: 3, // längere Sprünge mit Fadenschnitt
   embLayers: {}, // je Bild: { [Ebenen-Schlüssel]: { type, angle, spacing, len, pull, underlay, thin } } – von Hand gesetzt
   embPreview: false, // Stiche statt Flächen in der Vorschau
+  embPatch: false, // Aufnäher-Rand: Satin um das ganze Motiv als letzte Ebene
+  embPatchHex: '#000000',
   // Freistellen
   bgRemove: 'none',
   maskThreshold: 0.5,
@@ -2404,24 +2406,35 @@ function embSource({ mode, colors, fillPath, stroke = null, outline, outlineOnly
  */
 const stitchPlanner = { worker: null, sent: new Set(), job: null, seq: 0 };
 
-const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {}, s.widthMm]);
+const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {}, s.widthMm, !!s.embPatch, s.embPatch ? s.embPatchHex : '']);
 
-function stitchCancelled() {
+/** Ebenen der Stickdatei: aus dem Ergebnis, dazu wahlweise der Aufnäher-Rand (entsteht erst im Worker). */
+function embLayerList(r, s = state.settings) {
+  const ls = r.emb.layers;
+  // Rand nur um Flächen und Linien mit Breite – reine Wellen (offene Linien) haben keine Außenkontur
+  return s.embPatch && ls.some((l) => l.kind !== 'line') ? [...ls, { key: 'patch', name: 'Aufnäher-Rand', hex: s.embPatchHex || '#000000', kind: 'patch', d: '', pad: 0 }] : ls;
+}
+
+function stitchCancelled(user = false) {
   const err = new Error('cancelled');
   err.cancelled = true;
+  err.user = user; // „Abbrechen“ gedrückt – keine neuere Planung folgt
   return err;
 }
 
 /** Laufende Stichplanung abbrechen (Worker beenden – die Planung selbst lässt sich nicht unterbrechen). */
-function cancelStitchPlan() {
+function cancelStitchPlan(user = false) {
   const sp = stitchPlanner;
   if (!sp.job) return;
+  sp.userCancelled = user;
   sp.worker.terminate();
   sp.worker = null;
   sp.sent = new Set();
   const job = sp.job;
   sp.job = null;
-  job.reject(stitchCancelled());
+  StitchProgress.stop(job, false);
+  job.reject(stitchCancelled(user));
+  if (user) renderEmbInfo();
 }
 
 /** Stiche aus dem Worker: Int32Array (x, y, Befehl, Ebene) → pat.ops wie bei Embroidery.plan. */
@@ -2448,6 +2461,7 @@ function planStitches(r, s = state.settings) {
   const sp = stitchPlanner;
   if (sp.job && sp.job.r === r && sp.job.key === key) return sp.job.promise;
   cancelStitchPlan();
+  stitchPlanner.userCancelled = false;
   const e = r.emb;
   if (!e.geoId) e.geoId = ++sp.seq;
   const manualAll = s.embLayers || {};
@@ -2455,7 +2469,8 @@ function planStitches(r, s = state.settings) {
     geoId: e.geoId,
     target: Number(s.widthMm) || 0,
     fabric: s.embFabric,
-    manual: e.layers.map((l) => manualAll[l.key] || null),
+    manual: embLayerList(r, s).map((l) => manualAll[l.key] || null),
+    patch: s.embPatch ? { hex: s.embPatchHex || '#000000' } : null,
     trimMm: s.embTrimMm,
   };
   const job = { r, key };
@@ -2475,8 +2490,10 @@ function planStitches(r, s = state.settings) {
   w.onmessage = (ev) => {
     if (sp.job !== job) return;
     const d = ev.data;
+    if (d.progress) { StitchProgress.update(job, d.progress); return; }
     if (!d.ok && d.needGeo) { post(true); return; }
     sp.job = null;
+    StitchProgress.stop(job, d.ok);
     if (!d.ok) { job.reject(new Error(d.error)); return; }
     const pat = unpackStitches(d.result.pat);
     pat.widthMm = (pat.bounds[2] - pat.bounds[0]) / 10;
@@ -2490,11 +2507,56 @@ function planStitches(r, s = state.settings) {
     w.terminate();
     if (sp.job !== job) return;
     sp.job = null;
+    StitchProgress.stop(job, false);
     job.reject(new Error(ev.message || 'Fehler bei der Stichplanung'));
   };
   post(!sp.sent.has(e.geoId));
+  StitchProgress.start(job);
   return job.promise;
 }
+
+/**
+ * Fortschrittsbalken oben für die Stichplanung: Anteil aus dem Worker (je Farbe nach geschätztem Aufwand),
+ * Restzeit aus der gelernten Dauer je Aufwandseinheit, sobald genug Fortschritt da ist aus dem bisherigen
+ * Tempo. Erst nach 0,7 s sichtbar (kurze Planungen ohne Balken); eine laufende Bildberechnung hat Vorrang.
+ */
+const StitchProgress = {
+  job: null, t0: 0, frac: 0, name: '', units: 0, timer: null, shown: false,
+  start(job) {
+    this.stop(this.job, false);
+    Object.assign(this, { job, t0: performance.now(), frac: 0, name: '', units: 0, shown: false });
+    this.timer = setInterval(() => this.render(), 250);
+  },
+  update(job, p) {
+    if (job !== this.job) return;
+    this.frac = Math.max(this.frac, Number(p.frac) || 0);
+    this.name = p.name || '';
+    if (p.units) this.units = p.units;
+    this.render();
+  },
+  stop(job, ok) {
+    if (!job || job !== this.job) return;
+    clearInterval(this.timer);
+    this.timer = null;
+    if (ok && this.units) Timing.learn('stitch', this.units, performance.now() - this.t0);
+    if (this.shown && !Run.cur && !Run.downloading) hideProgress();
+    this.job = null;
+    this.shown = false;
+  },
+  render() {
+    if (!this.job || Run.cur || Run.downloading) return;
+    const el = performance.now() - this.t0;
+    const est = this.units ? Timing.est('stitch', this.units, 40) : 0;
+    if (!this.shown && (el < 700 || (est && est < 1000 && el < 1500))) return; // kurze Planung: kein Balken
+    let rem;
+    if (this.frac > 0.1) rem = el / this.frac - el;
+    else if (est) rem = Math.max(est - el, est * 0.1);
+    const name = this.name ? ` – ${this.name}` : '';
+    const frac = rem != null ? Math.min(0.97, el / (el + rem)) : null;
+    showProgress(`Stiche planen${name} · ${rem != null ? fmtDuration(rem) : '…'}`, frac);
+    this.shown = true;
+  },
+};
 
 /** Zuletzt geplante Stiche, wenn sie zu den Einstellungen passen (sonst null) – ohne neu zu planen. */
 function plannedStitches(r, s = state.settings) {
@@ -2510,8 +2572,8 @@ function embLayerParams(r, s = state.settings) {
   const c = r && r.emb && r.embCache;
   if (!c) return null;
   const manualAll = s.embLayers || {};
-  return r.emb.layers.map((l, i) => {
-    const auto = c.autos[i];
+  return embLayerList(r, s).map((l, i) => {
+    const auto = c.autos[i] || { params: {}, why: [] }; // Ebene neu (z. B. Aufnäher-Rand), Planung läuft noch
     const manual = manualAll[l.key] || {};
     return { key: l.key, name: l.name, hex: l.hex, kind: l.kind, auto, manual, params: { ...auto.params, ...manual } };
   });
@@ -2575,7 +2637,9 @@ function renderEmbInfo(r = state.result) {
   if (!r || !embFormats(s)) { el.textContent = ''; return; }
   const pat = plannedStitches(r, s);
   if (!pat) {
-    el.textContent = r.emb ? 'Stiche werden geplant …' : (embroideryProblem(r, s) || '');
+    el.textContent = r.emb
+      ? (stitchPlanner.userCancelled ? 'Stichplanung abgebrochen – Vorschau oder Export plant neu.' : 'Stiche werden geplant …')
+      : (embroideryProblem(r, s) || '');
     return;
   }
   const problem = embroideryProblem(r, s, pat);
@@ -2632,19 +2696,38 @@ function scheduleEmbRefresh() {
 /* ---- Dialog: Stickparameter je Farbe ---- */
 
 const embDlg = { sel: 0, view: null, timer: null, sig: '', dpr: 1 };
-const EMB_TYPES_FILL = [['fill', 'Füllstich'], ['run', 'Kontur – Steppstich'], ['triple', 'Kontur – Dreifachstich'], ['off', 'Nicht sticken']];
-const EMB_TYPES_RUN = [['run', 'Steppstich'], ['triple', 'Dreifachstich'], ['off', 'Nicht sticken']];
+const EMB_TYPES_FILL = [['fill', 'Füllstich'], ['mirror', 'Füllstich gespiegelt (z. B. Wappen)'], ['contour', 'Konturfüllung (Reihen folgen dem Rand)'], ['run', 'Kontur – Steppstich'], ['triple', 'Kontur – Dreifachstich'], ['off', 'Nicht sticken']];
+const EMB_TYPES_RUN = [['run', 'Steppstich'], ['triple', 'Dreifachstich'], ['satin', 'Satinstich (quer zur Linie)'], ['off', 'Nicht sticken']];
+const EMB_TYPES_LINE = [['run', 'Steppstich'], ['triple', 'Dreifachstich'], ['off', 'Nicht sticken']];
+const EMB_TYPES_PATCH = [['satin', 'Satinstich'], ['run', 'Steppstich'], ['triple', 'Dreifachstich'], ['off', 'Nicht sticken']];
+// Sticharten je Ebenenart (für „Auf alle Farben übertragen“)
+const EMB_TYPES_OK = { fill: EMB_TYPES_FILL, run: EMB_TYPES_RUN, line: EMB_TYPES_LINE, patch: EMB_TYPES_PATCH };
+const EMB_SATIN_UNDER = [['auto', 'Automatisch (nach Breite)'], ['none', 'Keine'], ['center', 'Mittellauf'], ['edge', 'Kantenlauf'], ['zigzag', 'Zickzack'], ['edgezig', 'Kantenlauf + Zickzack']];
+const EMB_SATIN_UNDER_TITLE = 'Unterlage unter dem Satinstich: Mittellauf für schmale Bahnen, Kantenlauf hält die Ränder sauber, Zickzack gibt breiten Bahnen Höhe. Automatisch: unter 1 mm keine, bis 3 mm Mittellauf, bis 4,5 mm Kantenlauf, darüber Kantenlauf + Zickzack.';
+const EMB_ORDERS = [['in', 'Von außen nach innen'], ['out', 'Aus der Mitte nach außen']];
 const EMB_UNDERLAYS = [['none', 'Aus'], ['light', 'Leicht'], ['normal', 'Normal'], ['strong', 'Kräftig (mit Kantenlauf)']];
-const EMB_TYPE_NAMES = { fill: 'Füllstich', run: 'Kontur (Steppstich)', triple: 'Kontur (Dreifachstich)', off: 'nicht sticken' };
+const EMB_TYPE_NAMES = { fill: 'Füllstich', mirror: 'Füllstich gespiegelt', contour: 'Konturfüllung', run: 'Kontur (Steppstich)', triple: 'Kontur (Dreifachstich)', satin: 'Satinstich', off: 'nicht sticken' };
 // Regler im Dialog: [Parameter, Beschriftung, min, max, Schritt, Format, Hinweis]
 const EMB_SLIDERS = {
   fill: [
-    ['angle', 'Stichwinkel', 0, 175, 5, (v) => `${Math.round(v)}°`, 'Richtung der Stichreihen (0° = waagrecht)'],
+    ['angle', 'Stichwinkel', 0, 175, 5, (v) => `${Math.round(v)}°`, 'Richtung der Stichreihen (0° = waagrecht); gespiegelt: Winkel der linken Hälfte, rechts spiegelbildlich'],
     ['spacing', 'Reihenabstand', 0.15, 0.6, 0.01, (v) => `${fmtMm2(v)} · ${(1 / Number(v)).toFixed(1).replace('.', ',')}/mm`, 'Tatsächlicher Abstand benachbarter Stichreihen – kleiner = dichter. Üblich 0,20–0,25 mm (PE-Design: 4,5 Linien/mm = 0,22 mm; Ink/Stitch 0,25 mm). Wilcom misst zwischen zwei Hinreihen: dessen 0,40 mm entsprechen hier 0,20 mm.'],
     ['len', 'Stichlänge', 2, 7, 0.5, (v) => fmtMm1(v), 'Längster Stich im Füllstich, üblich 3–4 mm'],
     ['pull', 'Zugausgleich', 0, 0.6, 0.05, (v) => (Number(v) ? fmtMm2(v) : 'aus'), 'Reihen werden an beiden Enden so weit verlängert – gleicht das Zusammenziehen des Stoffs aus'],
     ['thin', 'Schmale Stellen als Kontur', 0, 2, 0.1, (v) => (Number(v) ? `unter ${fmtMm1(v)}` : 'aus'), 'Teilflächen schmaler als dieser Wert werden als Kontur im Steppstich gestickt (Füllstich deckt dort nicht)'],
+    ['border', 'Satinkante', 0, 8, 0.5, (v) => (Number(v) ? fmtMm1(v) : 'aus'), 'Satinstich entlang des Rands, die Stiche stehen überall quer zur Kontur und drehen in Kurven mit. Deckt die Reihenenden ab und gibt eine saubere Kante. Die Fläche darunter wird um die Kantenbreite kleiner; an schmalen Stellen reicht die Kante bis zur Mitte.'],
   ],
+  satin: [
+    ['satinW', 'Breite', 0.5, 8, 0.5, (v) => fmtMm1(v), 'Breite des Satinstichs – die Stiche stehen überall quer zur Linie; über 7 mm werden sie versetzt geteilt'],
+    ['pull', 'Zugausgleich', 0, 0.6, 0.05, (v) => (Number(v) ? fmtMm2(v) : 'aus'), 'Die Stiche werden an beiden Seiten zusammen so viel breiter – gleicht das Zusammenziehen des Stoffs aus'],
+  ],
+  // Satin allgemein (Satinsäule, Satinkante, Satinstich, Aufnäher-Rand)
+  satinExtra: [
+    ['satinPitch', 'Satindichte', 0.25, 1, 0.05, (v) => `${fmtMm2(v)} Spitze–Spitze`, 'Abstand der Satinstiche auf einer Seite – kleiner = dichter und glänzender, größer = lockerer für dünne Stoffe. Üblich 0,35–0,45 mm.'],
+  ],
+  satinMax: ['satinMax', 'Schmale Teile als Satinsäule bis', 0, 8, 0.5, (v) => (Number(v) ? fmtMm1(v) : 'aus'), 'Schmale, längliche Teilflächen (Schrift, Linien, Ränder) bis zu dieser Breite werden als Satinsäule gestickt: Stiche quer von Rand zu Rand, entlang der Mittellinie. Breitere bekommen den Füllstich. Üblich bis 5–7 mm.'],
+  bridge: ['bridge', 'Lücken schließen bis', 0, 10, 0.5, (v) => (Number(v) ? fmtMm1(2 * v) : 'aus'), 'Lücken und Einbuchtungen bis zu dieser Weite werden überbrückt – der Rand läuft dann als eine ruhige Linie um alle Teile (z. B. Wappen und Schriftzug darunter)'],
+  gap: ['gap', 'Abstand zum Motiv', 0, 5, 0.5, (v) => (Number(v) ? fmtMm1(v) : 'direkt am Motiv'), 'Wie weit die Randlinie außen um das Motiv läuft; der Satin liegt außen daran und reicht 0,3 mm nach innen'],
   run: [['len', 'Stichlänge', 1, 4, 0.5, (v) => fmtMm1(v), 'Länge der Steppstiche – kürzer folgt Rundungen genauer']],
   line: [
     ['len', 'Längster Stich', 1, 4, 0.5, (v) => fmtMm1(v), 'Gerade Stücke der Wellen werden in Stiche höchstens dieser Länge geteilt'],
@@ -2659,7 +2742,7 @@ const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<':
 function openEmbDialog() {
   const r = state.result;
   if (!r || !r.emb) return toast(embroideryProblem(r, state.settings) || 'Kein Ergebnis zum Sticken.', true);
-  embDlg.sel = Math.max(0, Math.min(embDlg.sel, r.emb.layers.length - 1));
+  embDlg.sel = Math.max(0, Math.min(embDlg.sel, embLayerList(r).length - 1));
   embDlg.view = null; // beim ersten Zeichnen einpassen
   embDlg.sig = '';
   $('#emb-dialog').showModal();
@@ -2683,6 +2766,10 @@ function embLayerSummary(lp, pat, i) {
   const p = lp.params;
   let t = lp.kind === 'line' && p.type !== 'off' ? (p.type === 'triple' ? 'Dreifachstich' : 'Steppstich') : EMB_TYPE_NAMES[p.type] || p.type;
   if (p.type === 'fill') t += ` ${Math.round(p.angle)}° · ${fmtMm2(p.spacing)}`;
+  if (p.type === 'mirror') t += ` ${Math.round(p.angle)}°/${Math.round(180 - p.angle)}° · ${fmtMm2(p.spacing)}`;
+  if (p.type === 'contour') t += `${p.order === 'out' ? ' aus der Mitte' : ''} · ${fmtMm2(p.spacing)}`;
+  if ((p.type === 'fill' || p.type === 'mirror' || p.type === 'contour') && Number(p.border)) t += ` · Satinkante ${fmtMm1(p.border)}`;
+  if (p.type === 'satin') t += ` ${fmtMm1(p.satinW)}`;
   if (pat && p.type !== 'off' && pat.layers && pat.layers[i]) t += ` · ${fmtInt(pat.layers[i].stitches)} Stiche`;
   return t;
 }
@@ -2728,21 +2815,29 @@ function renderEmbEdit(lp) {
   const l = lp[embDlg.sel];
   if (!l) { box.replaceChildren(); return; }
   const p = l.params;
-  const group = p.type === 'fill' ? 'fill' : p.type === 'off' ? 'off' : 'run';
-  const sig = `${embDlg.sel}|${l.key}|${group}|${l.kind}`;
+  const group = p.type === 'fill' || p.type === 'mirror' || p.type === 'contour' ? 'fill' : p.type === 'off' ? 'off' : p.type === 'satin' ? 'satin' : 'run';
+  const sig = `${embDlg.sel}|${l.key}|${p.type}|${l.kind}`;
+  const defs = (group === 'fill' ? [...EMB_SLIDERS.fill, EMB_SLIDERS.satinMax, ...EMB_SLIDERS.satinExtra]
+    : group === 'satin' ? [...(l.kind === 'patch' ? [EMB_SLIDERS.gap, EMB_SLIDERS.bridge] : []), ...EMB_SLIDERS.satin, ...EMB_SLIDERS.satinExtra]
+      : l.kind === 'line' ? EMB_SLIDERS.line : EMB_SLIDERS.run);
+  const underSel = `<label class="field" title="${escHtml(EMB_SATIN_UNDER_TITLE)}"><span>Satin-Unterlage <i data-m="satinUnder"></i></span><select data-p="satinUnder">${EMB_SATIN_UNDER.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
   const why = `<b>Automatik:</b><ul>${l.auto.why.map((w) => `<li>${escHtml(w)}</li>`).join('')}</ul>`;
   if (sig !== embDlg.sig) {
     embDlg.sig = sig;
-    const types = l.kind === 'fill' ? EMB_TYPES_FILL : EMB_TYPES_RUN;
+    const types = EMB_TYPES_OK[l.kind] || EMB_TYPES_RUN;
     let html = `<div class="emb-edit-head"><span class="emb-swatch" style="background:${escHtml(l.hex)}"></span><b>${embDlg.sel + 1} ${escHtml(l.name)}</b></div>`
       + `<div class="emb-why">${why}</div>`
       + `<label class="field"><span>Stichart <i data-m="type"></i></span><select data-p="type">${types.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
     if (group === 'fill') {
-      html += EMB_SLIDERS.fill.slice(0, 4).map(embSliderHtml).join('');
+      // Konturfüllung: Reihen folgen dem Rand, einen Stichwinkel gibt es dort nicht
+      if (p.type === 'contour') html += `<label class="field" title="Aus der Mitte: die Füllung beginnt innen und endet mit der Reihe am Rand – der Stoff wird zum Rand hin glatt gezogen."><span>Richtung <i data-m="order"></i></span><select data-p="order">${EMB_ORDERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+      html += defs.slice(p.type === 'contour' ? 1 : 0, 4).map(embSliderHtml).join('');
       html += `<label class="field" title="Lockere Stichlage unter dem Deckstich: hält den Stoff, gibt dem Deckstich Halt. Schmale Teilflächen bekommen automatisch weniger."><span>Unterlage <i data-m="underlay"></i></span><select data-p="underlay">${EMB_UNDERLAYS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
-      html += embSliderHtml(EMB_SLIDERS.fill[4]);
-    } else if (group === 'run') {
-      html += (l.kind === 'line' ? EMB_SLIDERS.line : EMB_SLIDERS.run).map(embSliderHtml).join('');
+      html += defs.slice(4).map(embSliderHtml).join('') + underSel;
+    } else if (group === 'satin') {
+      html += defs.map(embSliderHtml).join('') + underSel;
+    } else if (group !== 'off') {
+      html += defs.map(embSliderHtml).join('');
     }
     html += `<div class="emb-edit-actions">
         <button class="btn btn-small" id="emb-auto-one" title="Alle Handeinstellungen dieser Farbe verwerfen">Automatik für diese Farbe</button>
@@ -2760,7 +2855,7 @@ function renderEmbEdit(lp) {
     if (document.activeElement !== el && v !== undefined) el.value = v;
     const out = box.querySelector(`output[data-o="${k}"]`);
     if (out) {
-      const def = (group === 'fill' ? EMB_SLIDERS.fill : l.kind === 'line' ? EMB_SLIDERS.line : EMB_SLIDERS.run).find((d) => d[0] === k);
+      const def = defs.find((d) => d[0] === k);
       out.textContent = def ? def[5](el.value) : el.value;
       out.classList.toggle('manual', k in l.manual);
     }
@@ -2973,10 +3068,11 @@ function bindEmbDialog() {
     } else if (e.target.id === 'emb-copy-all') {
       const all = { ...(state.settings.embLayers || {}) };
       for (const o of lp) {
-        if (o.key === l.key) continue;
+        if (o.key === l.key || o.kind === 'patch' || l.kind === 'patch') continue;
         // nur passende Werte übertragen (Umrisslinie kennt keinen Füllstich)
         const patch = { ...l.manual };
-        if (o.kind === 'run') for (const k of Object.keys(patch)) if (k !== 'len' && !(k === 'type' && patch.type !== 'fill')) delete patch[k];
+        if (o.kind === 'run') for (const k of Object.keys(patch)) if (!['len', 'type', 'satinW'].includes(k)) delete patch[k];
+        if (patch.type && !(EMB_TYPES_OK[o.kind] || []).some(([v]) => v === patch.type)) delete patch.type;
         if (Object.keys(patch).length) all[o.key] = { ...(all[o.key] || {}), ...patch };
       }
       setSetting('embLayers', all);
@@ -4125,6 +4221,7 @@ async function cancelAll() {
   AI.abort(); // Kachel-Schleifen (Vergrößern, Restaurieren) steigen vor der nächsten Kachel aus
   // Oberfläche sofort zurücksetzen (vor dem Warten auf den Main-Prozess)
   Run.stop();
+  cancelStitchPlan(true); // Stichplanung im Worker abbrechen (Balken verschwindet mit)
   downloadStarts.clear();
   Run.downloading = false;
   hideProgress();
@@ -4216,6 +4313,7 @@ async function exportCurrent() {
     try {
       pat = await planStitches(r, s);
     } catch (err) {
+      if (err.user) return; // abgebrochen – „Berechnung abgebrochen“ steht schon da
       if (err.cancelled) return toast('Die Stickeinstellungen wurden geändert – bitte noch einmal exportieren.');
       return toast(`Export fehlgeschlagen: ${cleanError(err)}`, true);
     }
