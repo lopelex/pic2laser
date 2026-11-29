@@ -11,9 +11,9 @@ einmal je Format und Programm/Maschine und erneut, wenn sich die Referenzdateien
 
 | Motiv | Inhalt | Größe | Stiche | Farben | Fadenschnitte |
 |---|---|---|---|---|---|
-| `pruefmotiv` – Prüfmotiv (3 Farben, ca. 83 × 70 mm) | Rotes Quadrat mit rundem Loch, kleines rotes Quadrat weit rechts (Sprung mit Fadenschnitt), schmaler roter Streifen (Kontur im Steppstich), blauer Kreis, schwarze Wellenlinie unten und schwarzer Rahmen (gleiche Farbe wie die Welle – kein Farbwechsel dazwischen). | 83,0 × 70,0 mm | 3304 | 3: Rot (#d01c1c, Brother-Nr. 5) → Blau (#1c3cd0, Brother-Nr. 2) → Schwarz (#000000, Brother-Nr. 20) | 6 |
-| `sprung` – Langer Sprung (1 Farbe, ca. 170 × 10 mm) | Zwei Quadrate 10 × 10 mm mit 150 mm Abstand: der Sprung muss in Teilschritte zerlegt und vorher abgeschnitten werden. | 170,2 × 10,4 mm | 604 | 1: Schwarz (#000000, Brother-Nr. 20) | 2 |
-| `einfach` – Einfaches Quadrat (1 Farbe, 20 × 20 mm) | Ein schwarzes Quadrat – kleinster Test, ob die Maschine die Datei überhaupt annimmt. | 20,2 × 20,2 mm | 880 | 1: Schwarz (#000000, Brother-Nr. 20) | 1 |
+| `pruefmotiv` – Prüfmotiv (3 Farben, ca. 83 × 70 mm) | Rotes Quadrat mit rundem Loch, kleines rotes Quadrat weit rechts (Sprung mit Fadenschnitt), schmaler roter Streifen (Kontur im Steppstich), blauer Kreis, schwarze Wellenlinie unten und schwarzer Rahmen (gleiche Farbe wie die Welle – kein Farbwechsel dazwischen). | 83,0 × 70,0 mm | 3304 | 3: Rot (#d01c1c, Brother-Nr. 5, Janome 235 Burnt Orange) → Blau (#1c3cd0, Brother-Nr. 2, Janome 222 Ocean Blue) → Schwarz (#000000, Brother-Nr. 20, Janome 002 Black) | 6 |
+| `sprung` – Langer Sprung (1 Farbe, ca. 170 × 10 mm) | Zwei Quadrate 10 × 10 mm mit 150 mm Abstand: der Sprung muss in Teilschritte zerlegt und vorher abgeschnitten werden. | 170,2 × 10,4 mm | 604 | 1: Schwarz (#000000, Brother-Nr. 20, Janome 002 Black) | 2 |
+| `einfach` – Einfaches Quadrat (1 Farbe, 20 × 20 mm) | Ein schwarzes Quadrat – kleinster Test, ob die Maschine die Datei überhaupt annimmt. | 20,2 × 20,2 mm | 880 | 1: Schwarz (#000000, Brother-Nr. 20, Janome 002 Black) | 1 |
 
 Stichzahlen weichen in Programmen leicht ab (manche zählen Sprünge und Schnitte mit). Größe ±0,5 mm.
 Der Fadenschnitt am Ende fehlt in PES (das Format kennt ihn nur vor einem Sprung) – Brother-Maschinen
@@ -28,12 +28,15 @@ schneiden am Ende ohnehin.
 | EXP | Melco DesignShop | | |
 | EXP + INF | Melco DesignShop 12 (Farben) | | |
 | EXP | Wilcom TrueSizer oder Embird | | |
+| JEF | Janome Artistic Digitizer, Embird oder Wilcom TrueSizer | | |
+| VP3 | Husqvarna Viking / Pfaff mySewnet oder Premier+, Embird | | |
 
 Je Datei prüfen:
 - [ ] Öffnet ohne Warnung oder Fehlermeldung
 - [ ] Größe wie in der Tabelle, Motiv nicht gespiegelt oder gedreht (Wellenlinie unten, kleines Quadrat rechts oben)
 - [ ] Stichzahl ungefähr wie in der Tabelle
-- [ ] Farbwechsel an den richtigen Stellen (PES: Farben wie in der Tabelle; DST/EXP: nur die Wechsel)
+- [ ] Farbwechsel an den richtigen Stellen (PES/JEF: Garne wie in der Tabelle; VP3: genaue Farben (Hex-Werte)
+  mit Namen Rot/Blau/Schwarz; DST/EXP: nur die Wechsel)
 - [ ] DesignShop 12 mit `.inf` im selben Ordner: Farben genau wie in der Tabelle (Hex-Werte), Namen
   Rot/Blau/Schwarz – auch für die DST, solange die `.inf` daneben liegt
 - [ ] Fadenschnitte vor den langen Sprüngen (Programm zeigt Schnitt-Symbole bzw. zählt sie)
@@ -67,11 +70,17 @@ Am besten `pruefmotiv` auf Webware mit Vlies, sonst `einfach`.
 | DST | | | |
 | EXP | Melco EMT16X | | |
 | DST | Melco EMT16X | | |
+| JEF | Janome / Elna | | |
+| VP3 | Husqvarna Viking / Pfaff | | |
 
 - [ ] Datei wird von der Maschine angenommen, Größe auf dem Display stimmt
 - [ ] Hält an jedem Farbwechsel an
 - [ ] Schneidet vor den langen Sprüngen (keine Verbindungsfäden zum kleinen Quadrat)
 - [ ] Flächen decken, keine Lücken zwischen Rot und Blau, Streifen und Welle sauber gestickt
 - [ ] Rahmen sitzt um das Motiv (kein Versatz durch falsch gelesene Schritte)
+- [ ] JEF: Janome kennt keinen Schnittbefehl – Pic2Laser schreibt den Schnitt als drei Sprünge ohne Bewegung
+  vor dem Weg. Schneidet die Maschine dort nicht, in ihren Einstellungen das automatische Abschneiden von
+  Sprüngen einschalten (der Weg zum kleinen Quadrat ist über 30 mm lang).
+- [ ] VP3: Schnitt ist ein eigener Befehl; der Weg danach ein Sprung ohne Einstich.
 - [ ] Melco: `sprung` und `pruefmotiv` je einmal als EXP und als DST – schneidet beides vor den langen
   Sprüngen? Wenn nur DST schneidet: melden, dann schreibt Pic2Laser EXP-Schnitte ebenfalls als Sprungfolge.

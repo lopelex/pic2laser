@@ -16,6 +16,8 @@
  *  - DST (Tajima): Industriestandard, ohne Farbinformation (Farben an der Maschine zuordnen)
  *  - EXP (Melco): Stichformat von Melco (DesignShop, Melco-Maschinen), ebenfalls ohne Farben
  *  - INF: Farben zu EXP/DST (gleicher Dateiname), liest z. B. Melco DesignShop ab Version 12
+ *  - JEF (Janome, Elna): mit Janome-Garnnummern
+ *  - VP3 (Husqvarna Viking, Pfaff): mit den genauen Garnfarben
  * Koordinaten in den Dateien: 0,1 mm, Mitte des Motivs = Nullpunkt.
  */
 const Embroidery = (() => {
@@ -1337,6 +1339,219 @@ const Embroidery = (() => {
     return new Uint8Array([...u32(1), ...u32(8), ...u32(4 + body.length), ...u32(recs.length), ...body]).buffer;
   }
 
+  /* ---- JEF (Janome) ---- */
+
+  // Janome-Standardgarne in der Reihenfolge der JEF-Farbnummern 1–78 (0 = Stopp ohne Farbwechsel)
+  const JEF_THREADS = [
+    ['000000', 'Black', '002'], ['ffffff', 'White', '001'], ['ffff17', 'Yellow', '204'], ['ff6600', 'Orange', '203'],
+    ['2f5933', 'Olive Green', '219'], ['237336', 'Green', '226'], ['65c2c8', 'Sky', '217'], ['ab5a96', 'Purple', '208'],
+    ['f669a0', 'Pink', '201'], ['ff0000', 'Red', '225'], ['b1704e', 'Brown', '214'], ['0b2f84', 'Blue', '207'],
+    ['e4c35d', 'Gold', '003'], ['481a05', 'Dark Brown', '205'], ['ac9cc7', 'Pale Violet', '209'], ['fcf294', 'Pale Yellow', '210'],
+    ['f999b7', 'Pale Pink', '211'], ['fab381', 'Peach', '212'], ['c9a480', 'Beige', '213'], ['970533', 'Wine Red', '215'],
+    ['a0b8cc', 'Pale Sky', '216'], ['7fc21c', 'Yellow Green', '218'], ['e5e5e5', 'Silver Gray', '220'], ['889b9b', 'Gray', '221'],
+    ['98d6bd', 'Pale Aqua', '227'], ['b2e1e3', 'Baby Blue', '228'], ['368ba0', 'Powder Blue', '229'], ['4f83ab', 'Bright Blue', '230'],
+    ['386a91', 'Slate Blue', '231'], ['071650', 'Navy Blue', '232'], ['f999a2', 'Salmon Pink', '233'], ['f9676b', 'Coral', '234'],
+    ['e3311f', 'Burnt Orange', '235'], ['e2a188', 'Cinnamon', '236'], ['b59474', 'Umber', '237'], ['e4cf99', 'Blond', '238'],
+    ['ffcb00', 'Sunflower', '239'], ['e1add4', 'Orchid Pink', '240'], ['c3007e', 'Peony Purple', '241'], ['80004b', 'Burgundy', '242'],
+    ['540571', 'Royal Purple', '243'], ['b10525', 'Cardinal Red', '244'], ['cae0c0', 'Opal Green', '245'], ['899856', 'Moss Green', '246'],
+    ['5c941a', 'Meadow Green', '247'], ['003114', 'Dark Green', '248'], ['5dae94', 'Aquamarine', '249'], ['4cbf8f', 'Emerald Green', '250'],
+    ['007772', 'Peacock Green', '251'], ['595b61', 'Dark Gray', '252'], ['fffff2', 'Ivory White', '253'], ['b15818', 'Hazel', '254'],
+    ['cb8a07', 'Toast', '255'], ['986c80', 'Salmon', '256'], ['98692d', 'Cocoa Brown', '257'], ['4d3419', 'Sienna', '258'],
+    ['4c330b', 'Sepia', '259'], ['33200a', 'Dark Sepia', '260'], ['523a97', 'Violet Blue', '261'], ['0d217e', 'Blue Ink', '262'],
+    ['1e77ac', 'Sola Blue', '263'], ['b2dd53', 'Green Dust', '264'], ['f33689', 'Crimson', '265'], ['de649e', 'Floral Pink', '266'],
+    ['984161', 'Wine', '267'], ['4c5612', 'Olive Drab', '268'], ['4c881f', 'Meadow', '269'], ['e4de79', 'Mustard', '270'],
+    ['cb8a1a', 'Yellow Ocher', '271'], ['cba21c', 'Old Gold', '272'], ['ff9805', 'Honey Dew', '273'], ['fcb257', 'Tangerine', '274'],
+    ['ffe505', 'Canary Yellow', '275'], ['f0331f', 'Vermilion', '202'], ['1a842d', 'Bright Green', '206'], ['386cae', 'Ocean Blue', '222'],
+    ['e3c4b4', 'Beige Gray', '223'], ['e3ac81', 'Bamboo', '224'],
+  ];
+  const JEF_RGB = JEF_THREADS.map(([h]) => hexRgb(`#${h}`));
+
+  /** JEF-Farbnummer (1–78) je Farbblock: nächstliegendes Janome-Garn, verschiedene Farben verschiedene Garne. */
+  function jefIndices(threads) {
+    return paletteIndices(threads, JEF_RGB);
+  }
+
+  // Janome-Rahmen: Nummer im Kopf, Breite × Höhe (0,1 mm), kleinster passender zuerst
+  const JEF_HOOPS = [[1, 500, 500], [0, 1100, 1100], [3, 1260, 1100], [2, 1400, 2000], [4, 2000, 2000]];
+
+  /**
+   * JEF: Kopf 116 Byte (Stichbeginn, Datum, Farben, Stichzahl, Rahmen, Ausdehnung), Garnnummern, dann
+   * je Stich 2 Byte (x, y; 0,1 mm, y nach oben, -127…127). Befehle: 0x80 0x02 dx dy = Sprung,
+   * 0x80 0x01 0 0 = Farbwechsel, 0x80 0x10 = Ende. JEF kennt keinen Schnittbefehl: der Schnitt wird wie
+   * bei Janome-Software als drei Sprünge ohne Bewegung geschrieben (Maschinen und Programme schneiden
+   * dort bzw. vor längeren Sprüngen). opts.date: 14 Ziffern JJJJMMTTHHMMSS (sonst jetzt).
+   */
+  function toJef(pat, opts = {}) {
+    checkPattern(pat);
+    if (!pat.ops.some((p) => p.c === STITCH)) throw new Error('Stickmuster ist leer');
+    const codes = jefIndices(pat.threads);
+    const body = [];
+    let x = 0, y = 0;
+    for (const p of pat.ops) {
+      if (p.c === STITCH || p.c === JUMP) {
+        for (const [dx, dy] of splitMove(p.x - x, p.y - y, 127)) {
+          if (p.c === JUMP) body.push(0x80, 0x02);
+          body.push(dx & 0xff, -dy & 0xff);
+        }
+        x = p.x;
+        y = p.y;
+      } else if (p.c === TRIM) {
+        for (let k = 0; k < 3; k++) body.push(0x80, 0x02, 0, 0);
+      } else if (p.c === COLOR) {
+        body.push(0x80, 0x01, 0, 0);
+      }
+    }
+    body.push(0x80, 0x10);
+    const [bx0, by0, bx1, by1] = pat.bounds;
+    // Ausdehnung vom Nullpunkt (Rahmenmitte): links, oben, rechts, unten
+    const ext = [-bx0, -by0, bx1, by1].map((v) => Math.max(0, v));
+    const halfW = Math.max(ext[0], ext[2]), halfH = Math.max(ext[1], ext[3]);
+    const hoop = (JEF_HOOPS.find(([, w, h]) => 2 * halfW <= w && 2 * halfH <= h) || JEF_HOOPS[JEF_HOOPS.length - 1])[0];
+    const date = String(opts.date || jefDate(new Date())).replace(/\D/g, '').padEnd(14, '0').slice(0, 14);
+    const b = makeBuf();
+    b.u32(0x74 + codes.length * 8); // Beginn der Stiche
+    b.u32(0x14);
+    b.str(date);
+    b.u8(0);
+    b.u8(0);
+    b.u32(codes.length);
+    b.u32(body.length / 2); // Stiche und Befehle in 2-Byte-Einheiten
+    b.u32(hoop);
+    for (const v of ext) b.u32(v);
+    // Abstand zum Rand der Rahmen 110 × 110, 50 × 50, 140 × 200 und eigener Rahmen (wie 140 × 200); -1 = passt nicht
+    for (const [w, h] of [[1100, 1100], [500, 500], [1400, 2000], [1400, 2000]]) {
+      const edge = [w / 2 - ext[0], h / 2 - ext[1], w / 2 - ext[2], h / 2 - ext[3]];
+      for (const v of edge.some((e) => e < 0) ? [-1, -1, -1, -1] : edge) b.u32(v);
+    }
+    for (const c of codes) b.u32(c);
+    for (let k = 0; k < codes.length; k++) b.u32(0x0d);
+    b.bytes(body);
+    return b.done();
+  }
+
+  const jefDate = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((v, i) => String(v).padStart(i ? 2 : 4, '0')).join('');
+
+  /* ---- VP3 (Husqvarna Viking / Pfaff) ---- */
+
+  /**
+   * VP3: verschachtelte Blöcke (Kennung 00 0x 00, Länge bis zum Blockende, 32 Bit big-endian), Lagen in
+   * 1/1000 mm mit y nach oben. Je Farbblock die genaue RGB-Farbe mit Name, dann die Stiche als 2 Byte
+   * (x, y; 0,1 mm, y nach unten). Befehle: 0x80 0x01 dx dy (je 16 Bit) 0x80 0x02 = Sprung (Weg ohne Einstich),
+   * 0x80 0x03 = Fadenschnitt. Jeder Farbblock beginnt an seinem ersten Stich: Sprünge am Blockanfang stehen
+   * nicht als 80 01 in den Stichen (manche Leser nähen das als langen Stich), sondern als Startpunkt im Blockkopf.
+   */
+  function toVp3(pat) {
+    checkPattern(pat);
+    if (!pat.ops.some((p) => p.c === STITCH)) throw new Error('Stickmuster ist leer');
+    // Farbblöcke: Befehle zwischen den Farbwechseln mit Startpunkt
+    const blocks = [{ x: 0, y: 0, ops: [] }];
+    let x = 0, y = 0;
+    for (const p of pat.ops) {
+      if (p.c === COLOR) blocks.push({ x, y, ops: [] });
+      else if (p.c !== END) blocks[blocks.length - 1].ops.push(p);
+      if (p.c === STITCH || p.c === JUMP) { x = p.x; y = p.y; }
+    }
+    // Sprünge am Blockanfang (auch nach einem Schnitt) in den Startpunkt verlegen
+    for (const blk of blocks) {
+      let k = 0, trims = 0;
+      while (k < blk.ops.length && (blk.ops[k].c === JUMP || blk.ops[k].c === TRIM)) {
+        if (blk.ops[k].c === JUMP) { blk.x = blk.ops[k].x; blk.y = blk.ops[k].y; } else trims++;
+        k++;
+      }
+      blk.ops = blk.ops.slice(k);
+      if (trims && blk.ops.length) blk.ops.unshift({ c: TRIM }); // Schnitt vor dem ersten Stich behalten
+    }
+    if (blocks.length > 255) throw new Error('VP3: höchstens 255 Farbblöcke möglich');
+    const [bx0, by0, bx1, by1] = pat.bounds;
+    const cx = Math.round((bx0 + bx1) / 2), cy = Math.round((by0 + by1) / 2);
+    const b = makeBuf();
+    const be16 = (v) => { b.u8(v >> 8); b.u8(v); };
+    const be32 = (v) => { b.u8(v >>> 24); b.u8(v >> 16); b.u8(v >> 8); b.u8(v); };
+    const str16 = (s) => { be16(s.length * 2); for (const ch of s) be16(ch.charCodeAt(0)); };
+    const str8 = (s) => { const a = s ? asciiName(s, 200) : ''; be16(a.length); b.str(a); }; // leer bleibt leer
+    const open = (id) => { b.bytes([0, id, 0]); const at = b.pos; be32(0); return at; };
+    const close = (at) => patchBe32(b, at, b.pos - at - 4); // Länge bis zum Blockende
+    const PRODUCER = 'Produced by     Software Ltd';
+    b.str('%vsm%');
+    b.u8(0);
+    str16(PRODUCER);
+    const fileAt = open(2);
+    str16('');
+    be32(bx1 * 100);
+    be32(-by0 * 100);
+    be32(bx0 * 100);
+    be32(-by1 * 100);
+    be32(pat.ops.filter((p) => p.c === STITCH || p.c === JUMP).length);
+    b.bytes([0, blocks.length, 12, 0, 1]); // 1 Motiv
+    const designAt = open(3);
+    be32(cx * 100);
+    be32(-cy * 100);
+    b.bytes([0, 0, 0]);
+    const w = bx1 - bx0, h = by1 - by0;
+    be32(-Math.round(w / 2) * 100);
+    be32(Math.round(w / 2) * 100);
+    be32(-Math.round(h / 2) * 100);
+    be32(Math.round(h / 2) * 100);
+    be32(w * 100);
+    be32(h * 100);
+    str16('');
+    b.bytes([0x64, 0x64]);
+    be32(4096); be32(0); be32(0); be32(4096);
+    b.str('xxPP');
+    b.bytes([1, 0]);
+    str16(PRODUCER);
+    be16(blocks.length);
+    blocks.forEach((blk, i) => {
+      const t = pat.threads[i] || pat.threads[pat.threads.length - 1] || { hex: '#000000', rgb: [0, 0, 0] };
+      const blockAt = open(5);
+      be32((blk.x - cx) * 100);
+      be32(-(blk.y - cy) * 100);
+      // Garn: eine Farbe ohne Verlauf, RGB, Rayon 40er
+      b.bytes([1, 0, ...t.rgb, 0, 0, 0, 5, 0x28]);
+      str8('');
+      str8(t.name || t.hex);
+      str8('');
+      let ex = blk.x, ey = blk.y;
+      for (const p of blk.ops) if (p.c === STITCH || p.c === JUMP) { ex = p.x; ey = p.y; }
+      be32((ex - blk.x) * 100);
+      be32(-(ey - blk.y) * 100);
+      const stitchAt = open(1);
+      b.bytes([0x0a, 0xf6, 0x00]);
+      let px = blk.x, py = blk.y, trimmed = false;
+      for (const p of blk.ops) {
+        if (p.c === STITCH) {
+          for (const [dx, dy] of splitMove(p.x - px, p.y - py, 127)) b.bytes([dx & 0xff, dy & 0xff]);
+          trimmed = false;
+        } else if (p.c === JUMP) {
+          for (const [dx, dy] of splitMove(p.x - px, p.y - py, 32767)) {
+            b.bytes([0x80, 0x01]);
+            be16(dx & 0xffff);
+            be16(dy & 0xffff);
+            b.bytes([0x80, 0x02]);
+          }
+        } else if (p.c === TRIM) {
+          if (!trimmed) b.bytes([0x80, 0x03]);
+          trimmed = true;
+          continue;
+        } else continue;
+        px = p.x;
+        py = p.y;
+      }
+      close(stitchAt);
+      b.u8(0);
+      close(blockAt);
+    });
+    close(designAt);
+    close(fileAt);
+    return b.done();
+  }
+
+  /** 32 Bit big-endian an einer früheren Stelle nachtragen. */
+  function patchBe32(b, at, v) {
+    b.put32(at, ((v & 255) << 24) | (((v >> 8) & 255) << 16) | (((v >> 16) & 255) << 8) | ((v >>> 24) & 255));
+  }
+
   /* ---- PES / PEC (Brother) ---- */
 
   // Brother-Standardfarben (PEC-Palette, Index 1–64)
@@ -1362,14 +1577,22 @@ const Embroidery = (() => {
    * Brother-Garn, gleiche Farben dasselbe.
    */
   function pecIndices(threads) {
-    const free = PEC_RGB.map((_, k) => k + 1);
+    return paletteIndices(threads, PEC_RGB);
+  }
+
+  /**
+   * Garnnummer (1 … Länge der Palette) je Farbblock: jede verschiedene Farbe bekommt das nächste noch
+   * freie Garn der Palette, gleiche Farben dasselbe (PES: Brother, JEF: Janome).
+   */
+  function paletteIndices(threads, palette) {
+    const free = palette.map((_, k) => k + 1);
     const byHex = new Map();
     return threads.map((t) => {
       const key = t.rgb.join(',');
       if (byHex.has(key)) return byHex.get(key);
       let best = free[0], bd = Infinity;
-      for (const k of free.length ? free : PEC_RGB.map((_, j) => j + 1)) {
-        const d = redmean(t.rgb, PEC_RGB[k - 1]);
+      for (const k of free.length ? free : palette.map((_, j) => j + 1)) {
+        const d = redmean(t.rgb, palette[k - 1]);
         if (d < bd) { bd = d; best = k; }
       }
       const at = free.indexOf(best);
@@ -1633,7 +1856,7 @@ const Embroidery = (() => {
   }
 
   return {
-    pathToRings, scaleRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, draw, pecIndices,
+    pathToRings, scaleRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, toJef, toVp3, draw, pecIndices, jefIndices, JEF_THREADS,
     CMD: { STITCH, JUMP, TRIM, COLOR, END },
   };
 })();

@@ -2,7 +2,7 @@
 
 /**
  * Hilfen für die Tests der Stickdateien: lädt embroidery.js (Browser-Skript) in Node, baut die
- * Prüfmotive und liest PES, DST und EXP mit eigenen, vom Schreiber unabhängigen Lesern wieder ein.
+ * Prüfmotive und liest PES, DST, EXP, JEF und VP3 mit eigenen, vom Schreiber unabhängigen Lesern wieder ein.
  */
 const fs = require('fs');
 const path = require('path');
@@ -77,7 +77,10 @@ function motifPattern(m, fabric = 'woven') {
   return pat;
 }
 
-/** Alle drei Dateien eines Motivs. */
+/** Festes Datum im JEF-Kopf, damit die Referenzdateien gleich bleiben. */
+const JEF_DATE = '20260101000000';
+
+/** Alle Dateien eines Motivs. */
 function motifFiles(key) {
   const pat = motifPattern(MOTIFS[key]);
   return {
@@ -86,6 +89,8 @@ function motifFiles(key) {
     dst: new Uint8Array(E.toDst(pat, key)),
     exp: new Uint8Array(E.toExp(pat)),
     inf: new Uint8Array(E.toInf(pat)),
+    jef: new Uint8Array(E.toJef(pat, { date: JEF_DATE })),
+    vp3: new Uint8Array(E.toVp3(pat)),
   };
 }
 
@@ -284,4 +289,130 @@ function readPes(buf) {
   return { magic, pecAt, hoop, sections, sectionCount, pec: readPec(buf, pecAt) };
 }
 
-module.exports = { E, CMD: E.CMD, MOTIFS, FIXTURES, motifPattern, motifFiles, normalize, readDst, readExp, readInf, readPes, readPec };
+
+/**
+ * JEF lesen: Kopf (116 Byte), Garnnummern, Stiche (2 Byte; 0x80 0x02 Sprung, 0x80 0x01 Farbwechsel,
+ * 0x80 0x10 Ende). Drei Sprünge ohne Bewegung in Folge = Fadenschnitt.
+ */
+function readJef(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const i32 = (o) => dv.getInt32(o, true);
+  const stitchAt = i32(0), nColors = i32(24);
+  const header = {
+    stitchAt, flags: i32(4), date: Buffer.from(buf.subarray(8, 22)).toString('latin1'), nColors, points: i32(28), hoop: i32(32),
+    ext: [i32(36), i32(40), i32(44), i32(48)],
+    edges: [0, 1, 2, 3].map((k) => [0, 1, 2, 3].map((j) => i32(52 + k * 16 + j * 4))),
+  };
+  const codes = [], kinds = [];
+  for (let k = 0; k < nColors; k++) codes.push(i32(116 + k * 4));
+  for (let k = 0; k < nColors; k++) kinds.push(i32(116 + nColors * 4 + k * 4));
+  const raw = [];
+  let x = 0, y = 0, i = stitchAt, end = -1;
+  while (i + 1 < buf.length) {
+    if (buf[i] !== 0x80) {
+      x += s8(buf[i]);
+      y -= s8(buf[i + 1]);
+      raw.push({ c: STITCH, x, y });
+      i += 2;
+      continue;
+    }
+    const c = buf[i + 1];
+    if (c === 0x10) { end = i; i += 2; break; }
+    const dx = s8(buf[i + 2]), dy = s8(buf[i + 3]);
+    i += 4;
+    if (c === 0x02) {
+      x += dx;
+      y -= dy;
+      raw.push({ c: JUMP, x, y, zero: !dx && !dy });
+    } else if (c === 0x01) {
+      if (dx || dy) throw new Error(`JEF: Farbwechsel mit Bewegung bei Byte ${i - 4}`);
+      raw.push({ c: COLOR });
+    } else throw new Error(`JEF: unbekannter Befehl 0x80 0x${c.toString(16)} bei Byte ${i - 4}`);
+  }
+  const ops = [];
+  for (let k = 0; k < raw.length; k++) {
+    if (raw[k].zero && raw[k + 1]?.zero && raw[k + 2]?.zero) { ops.push({ c: TRIM }); k += 2; } else ops.push(raw[k]);
+  }
+  return { header, codes, kinds, ops, end, trailing: buf.length - i, units: (end + 2 - stitchAt) / 2 };
+}
+
+/**
+ * VP3 lesen: prüft jede Blocklänge (Block endet genau am Ende des übergeordneten Blocks), Farben,
+ * Lagen der Farbblöcke und Stiche (0x80 0x01 x16 y16 0x80 0x02 = Sprung, 0x80 0x03 = Schnitt).
+ */
+function readVp3(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let i = 0;
+  const u8 = () => buf[i++];
+  const u16 = () => { const v = dv.getUint16(i, false); i += 2; return v; };
+  const i32 = () => { const v = dv.getInt32(i, false); i += 4; return v; };
+  const str16 = () => { const n = u16(); let s = ''; for (let k = 0; k < n; k += 2) s += String.fromCharCode(dv.getUint16(i + k, false)); i += n; return s; };
+  const str8 = () => { const n = u16(); const s = Buffer.from(buf.subarray(i, i + n)).toString('latin1'); i += n; return s; };
+  const block = (id) => {
+    const tag = [u8(), u8(), u8()];
+    if (tag[0] !== 0 || tag[1] !== id || tag[2] !== 0) throw new Error(`VP3: Block 00 ${id} 00 erwartet bei Byte ${i - 3}, gefunden ${tag}`);
+    const len = dv.getUint32(i, false);
+    i += 4;
+    return i + len; // Blockende
+  };
+  const magic = Buffer.from(buf.subarray(0, 6)).toString('latin1');
+  i = 6;
+  const producer = str16();
+  const fileEnd = block(2);
+  str16();
+  const ext = [i32(), i32(), i32(), i32()]; // rechts, -oben, links, -unten (1/1000 mm)
+  const count = i32();
+  const head = [u8(), u8(), u8(), u8(), u8()]; // 0, Farbblöcke, 12, 0, Motive
+  const designEnd = block(3);
+  const cx = i32() / 100, cy = -i32() / 100;
+  i += 3 + 16;
+  const size = [i32() / 100, i32() / 100];
+  str16();
+  i += 2 + 16 + 6;
+  str16();
+  const nBlocks = u16();
+  const ops = [], threads = [], starts = [], firstOps = [];
+  let x = 0, y = 0;
+  for (let k = 0; k < nBlocks; k++) {
+    const blockEnd = block(5);
+    const sx = i32() / 100 + cx, sy = -i32() / 100 + cy;
+    starts.push([sx, sy]);
+    if (k) ops.push({ c: COLOR });
+    // Startpunkt des Farbblocks: Weg ohne Einstich dorthin
+    if (sx !== x || sy !== y) { x = sx; y = sy; ops.push({ c: JUMP, x, y }); }
+    const nCol = u8(); u8();
+    const rgb = [u8(), u8(), u8()];
+    i += 3 * (nCol - 1) + 3; // weitere Farben, Teile, Länge
+    const type = [u8(), u8()];
+    const catalog = str8(), name = str8(), brand = str8();
+    threads.push({ rgb, type, catalog, name, brand });
+    const shift = [i32() / 100, -i32() / 100];
+    const stitchEnd = block(1);
+    const magic2 = [u8(), u8(), u8()];
+    if (magic2.join() !== '10,246,0') throw new Error('VP3: Stichblock ohne 0A F6 00');
+    const bx = x, by = y;
+    const opsBefore = ops.length;
+    while (i < stitchEnd) {
+      const a = u8(), c = u8();
+      if (a !== 0x80) { x += s8(a); y += s8(c); ops.push({ c: STITCH, x, y }); continue; }
+      if (c === 0x01) {
+        x += dv.getInt16(i, false);
+        y += dv.getInt16(i + 2, false);
+        i += 4;
+        if (u8() !== 0x80 || u8() !== 0x02) throw new Error('VP3: Sprung ohne 80 02');
+        ops.push({ c: JUMP, x, y });
+      } else if (c === 0x03) ops.push({ c: TRIM });
+      else throw new Error(`VP3: unbekannter Befehl 0x80 0x${c.toString(16)}`);
+    }
+    if (i !== stitchEnd) throw new Error('VP3: Stichblock-Länge falsch');
+    firstOps.push(ops[opsBefore]?.c);
+    if (shift[0] !== x - bx || shift[1] !== y - by) throw new Error(`VP3: Verschiebung des Farbblocks ${k} falsch`);
+    if (u8() !== 0) throw new Error('VP3: Farbblock ohne 0-Byte am Ende');
+    if (i !== blockEnd) throw new Error(`VP3: Länge des Farbblocks ${k} falsch`);
+  }
+  if (i !== designEnd) throw new Error('VP3: Länge des Motivblocks falsch');
+  if (i !== fileEnd) throw new Error('VP3: Länge des Dateiblocks falsch');
+  return { magic, producer, ext, count, head, center: [cx, cy], size, threads, starts, firstOps, ops, trailing: buf.length - i };
+}
+
+module.exports = { E, CMD: E.CMD, MOTIFS, FIXTURES, JEF_DATE, motifPattern, motifFiles, normalize, readDst, readExp, readInf, readPes, readPec, readJef, readVp3 };

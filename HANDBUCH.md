@@ -27,8 +27,8 @@ Pic2Laser macht aus Fotos, Logos, Zeichnungen und Scans fertige Vorlagen
 
 - **zum Lasern:** SVG-Vektoren und Rasterbilder (PNG, JPG, BMP) in der richtigen Größe in mm und mit DPI –
   direkt für LightBurn;
-- **zum Sticken:** Stickdateien PES (Brother, Babylock, Bernette), DST (Tajima, fast jede Maschine) und
-  EXP (Melco) samt Stichplanung, oder SVG-Ebenen für Stickprogramme.
+- **zum Sticken:** Stickdateien PES (Brother, Babylock, Bernette), DST (Tajima, fast jede Maschine),
+  EXP (Melco), JEF (Janome, Elna) und VP3 (Husqvarna Viking, Pfaff) samt Stichplanung, oder SVG-Ebenen für Stickprogramme.
 
 Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner nicht.
 
@@ -38,7 +38,7 @@ Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner
 |---|---|---|
 | **Werkzeug** | Der Laser brennt Linien, Flächen oder Graustufen ins Material. | Die Stickmaschine näht das Motiv mit Garn auf Stoff. |
 | **Modi** | alle sechs: Fläche, Linien, Foto, Wellen, Farben, Relief | Fläche, Linien, Wellen, Farben – Foto und Relief sind gesperrt (Graustufen und Punktraster lassen sich nicht sticken) |
-| **Ergebnis** | SVG, PNG, JPG, BMP für LightBurn | PES, DST, EXP (+ INF) mit fertig geplanten Stichen, dazu SVG-Ebenen für Stickprogramme |
+| **Ergebnis** | SVG, PNG, JPG, BMP für LightBurn | PES, DST, EXP (+ INF), JEF, VP3 mit fertig geplanten Stichen, dazu SVG-Ebenen für Stickprogramme |
 | **Feinheit** | sehr fein, bis zum Laserpunkt (ca. 0,1 mm); Fotos und Graustufen möglich | Details ab ca. 1 mm; feinere Linien und kleine Schrift gehen verloren |
 | **Farben** | optional eine Ebene je Farbe (z. B. andere Leistung je Ebene) | jede Farbe ist ein Garnwechsel – möglichst wenige Farben, am besten auf Brother-Garne gerastet |
 | **Größe** | Breite/Höhe gilt für das ganze Bild | Breite gilt nur für das gestickte Motiv ohne Rand und Hintergrund |
@@ -122,7 +122,7 @@ verarbeitet wird:
    Motivkontur und Umrisslinie, je als eine Checkbox; die zugehörigen Regler erscheinen, sobald sie
    eingeschaltet ist. Ob „Formen verbessern“ auch für die Schrift gilt, legt „Reihenfolge zu „Schrift &
    Logos““ im Bereich **Formen verbessern** fest.
-6. **Ausgabe** – Ausgabegröße, Exportformate und (mit PES/DST/EXP) Stickdatei.
+6. **Ausgabe** – Ausgabegröße, Exportformate und (mit einem Stickformat) Stickdatei.
 
 Ein Klick auf die Kopfzeile eines Bereichs klappt ihn auf oder zu (der Zustand wird gemerkt; Vorbereitung ist
 anfangs eingeklappt). Der Icon-Knopf **⇕** oben rechts (scrollt nicht mit) klappt
@@ -178,7 +178,7 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
 |---|---|---|
 | Modi | alle sechs | Fläche, Linien, Wellen, Farben (Foto und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf Foto oder Relief, wechselt er auf Fläche) |
 | Vorlagen | 51 Vorlagen, gegliedert nach Eingangsbild | 29 Vorlagen nach Stoff, Stil und Farbanzahl |
-| Typische Formate | SVG, PNG, JPG, BMP | PES, DST, EXP (+ INF), SVG-Ebenen |
+| Typische Formate | SVG, PNG, JPG, BMP | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
 
 - **Preset wählen:** Auswahlliste – stellt alle Regler für die Aufgabe ein; jede Vorlage hat eine kurze
   Beschreibung. Die **Exportformate** bleiben dabei erhalten (Ausnahme: Stick-Vorlagen setzen PES).
@@ -187,7 +187,7 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
   Klick auf die Diskette bricht ab). Ein gleichnamiges Preset wird überschrieben.
   Der **Papierkorb** rechts neben der Diskette löscht das gewählte eigene Preset (bei Vorlagen ausgegraut).
   Ein eigenes Preset erscheint in der Liste, in der es gespeichert wurde (*Lasern* oder *Sticken*). Presets
-  aus älteren Versionen stehen unter *Sticken*, wenn PES, DST oder EXP gewählt ist und der Modus eine
+  aus älteren Versionen stehen unter *Sticken*, wenn ein Stickformat (PES, DST, EXP, JEF, VP3) gewählt ist und der Modus eine
   Stickdatei liefert, sonst unter *Lasern*.
 - **Zurücksetzen** (Icon-Knopf mit kreisförmigem Pfeil): alle Einstellungen auf Standard, die Exportformate
   bleiben.
@@ -422,7 +422,8 @@ Fotogravur oder Strichzeichnung.
    nach **Stil** (Linien/Tusche/Skizze, Fläche & Wellen) oder nach **Farbanzahl** (4–16 Farben). Die
    Vorlagen setzen Modus, Breite, PES und – bei den Stoff-Vorlagen – den Stoff.
 3. Oder selbst: Modus **Fläche, Linien, Wellen** oder **Farben** wählen und unter **Exportformate**
-   **PES**, **DST** und/oder **EXP** ankreuzen.
+   das Format der Maschine ankreuzen: **PES** (Brother, Babylock, Bernette), **DST** (fast jede Maschine),
+   **EXP** (Melco), **JEF** (Janome, Elna) oder **VP3** (Husqvarna Viking, Pfaff).
 4. Im Abschnitt **Stickdatei** den **Stoff** wählen und die Werte prüfen, bei Bedarf **Je Farbe einstellen…**.
 5. Mit **Stiche in der Vorschau zeigen** kontrollieren, dann **Exportieren** oder herausziehen.
 
@@ -447,7 +448,7 @@ Fotogravur oder Strichzeichnung.
 
 ### 7.4 Abschnitt „Stickdatei“
 
-Erscheint, sobald PES, DST oder EXP gewählt ist.
+Erscheint, sobald PES, DST, EXP, JEF oder VP3 gewählt ist.
 
 - **Stoff:** Webware (Baumwolle, Twill, Jeans) · Strick/Jersey (T-Shirt) · Piqué (Polo) · Fleece/Sweat ·
   Frottee/Handtuch · Leder/Kunstleder. Bestimmt die Grundwerte der Automatik:
@@ -518,7 +519,7 @@ besser. Statt einer Datei erscheint ein Hinweis bei Foto/Relief, leerem Ergebnis
   Formate, die entstehen (z. B. „SVG + PES + EXP + INF“). Geschrieben wird **alles oder nichts** – schlägt
   eine Datei fehl, bleiben vorhandene Dateien unverändert. Jeder Export landet in der Historie.
 - **Herausziehen:** mit gedrückter Strg-Taste (Mac: Cmd) das Ergebnisbild in LightBurn, den Explorer/Finder oder ein Stickprogramm
-  ziehen – es kommen alle gewählten Formate mit (auch PES/DST/EXP).
+  ziehen – es kommen alle gewählten Formate mit (auch die Stickdateien).
 - **An LightBurn** (Strg/Cmd+L): fügt das Ergebnis in der Mitte der Arbeitsfläche des offenen
   LightBurn-Projekts ein (ohne Stickformate). LightBurn muss laufen; Meldungen, wenn es nicht erreichbar
   ist oder gerade ein Dialog offen ist.

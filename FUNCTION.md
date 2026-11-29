@@ -118,7 +118,7 @@ Alle KI-Funktionen laufen lokal und offline.
     („Linien glätten“ in mm) und mit gleichmäßiger Breite (Median je Strich) neu gezeichnet –
     vor „Linien verstärken“ bzw. der Linienstärke.
 - **Ausgabegröße:** Breite oder Höhe in mm (Seitenverhältnis bleibt erhalten); Weiß optional
-  transparent. Für die **Stickdateien** (PES, DST, EXP) gilt die Breite für das gestickte Motiv ohne Rand
+  transparent. Für die **Stickdateien** (PES, DST, EXP, JEF, VP3) gilt die Breite für das gestickte Motiv ohne Rand
   und Hintergrund – die Stiche werden auf genau diese Breite gebracht (Zugausgleich kann bis ca. 0,6 mm
   dazugeben); SVG und Rasterbilder behalten die Bildbreite. Die Größe der Stickdatei steht unter
   „Stickdatei“, die Höhe ergibt sich aus dem Motiv.
@@ -249,7 +249,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     Modus beim Umschalten auf Foto oder Relief, wechselt er auf Fläche. Wird ein solcher Modus z. B. aus
     der Historie geladen, springt die Liste zurück auf *Lasern*.
   - Eigene Presets erscheinen in der Liste, in der sie gespeichert wurden (`use` in `presets.json`). Ältere
-    Presets ohne diese Angabe: unter *Sticken*, wenn PES, DST oder EXP gewählt ist und der Modus eine
+    Presets ohne diese Angabe: unter *Sticken*, wenn ein Stickformat (PES, DST, EXP, JEF, VP3) gewählt ist und der Modus eine
     Stickdatei liefert, sonst unter *Lasern*.
 - **Stickerei-Vorlagen** (Farbflächen auf Brother-Garne, PES-Export, Stoff und Motivbreite):
   T-Shirt/Jersey (90 mm, Überlappung 0,4 mm), Polo/Piqué (80 mm, kleinste Fläche 3 mm²),
@@ -291,9 +291,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Name „Nr. Farbname (#rrggbb)“) mit gefülltem Pfad in der Farbe, Reihenfolge von unten nach oben.
   LightBurn legt je Farbe eine Ebene an; Stickprogramme (Ink/Stitch, Hatch, Wilcom, Embrilliance
   StitchArtist) übernehmen Farben und Reihenfolge – dort werden die Sticharten zugewiesen.
-- **Stickdateien PES, DST und EXP** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken, Melco)“; Modi Fläche, Linien,
+- **Stickdateien PES, DST, EXP, JEF und VP3** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken)“,
+  „JEF (Sticken)“, „VP3 (Sticken)“; Hersteller und Maschinen stehen im Tooltip; Modi Fläche, Linien,
   Wellen und Farben, auch mit Umrisslinie und beim Vereinigen zweier Vektor-Ergebnisse; in den Modi Foto
-  und Relief sind PES/DST/EXP ausgegraut und werden nicht exportiert):
+  und Relief sind die Stickformate ausgegraut und werden nicht exportiert):
   - Flächen als **Füllstich (Tatami)**: Reihen im Stichwinkel, Einstiche je Reihe um ¼ der Stichlänge
     versetzt, Reihenenden um den Zugausgleich verlängert. Darunter eine **Unterlage** quer zur
     Stichrichtung (Reihenabstand 4 × Deckstich, mind. 1,2 mm; 0,4 mm vom Rand eingezogen).
@@ -321,7 +322,16 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - **INF** (immer zusammen mit EXP, gleicher Dateiname): Farbliste je Farbblock mit genauer Farbe (RGB),
     Name (ASCII, Umlaute umschrieben), Nadel 1, 2, … und Garnkarte „RGB“. Melco DesignShop ab Version 12
     liest sie zu EXP und DST mit gleichem Namen und zeigt die Farben statt Standardfarben.
-  - Abschnitt „Stickdatei“ (nur mit PES/DST/EXP): **Stoff**, Faden schneiden ab, „Je Farbe einstellen…“;
+  - **JEF** (Janome, Elna): Kopf mit Datum, Farbzahl, Stichzahl, kleinstem passenden Janome-Rahmen
+    (50 × 50, 110 × 110, 126 × 110, 140 × 200, 200 × 200 mm) und Randabständen; je Farbe das nächstliegende
+    noch freie Janome-Garn (Nummern 1–78, wie bei PES). Stiche 2 Byte, Sprung und Farbwechsel als
+    Steuerbefehle. JEF kennt keinen Schnittbefehl: der Schnitt steht als drei Sprünge ohne Bewegung vor dem
+    Weg (wie in Janome-Software); Janome-Maschinen schneiden außerdem lange Sprünge selbst ab.
+  - **VP3** (Husqvarna Viking, Pfaff): Blockformat mit genauer RGB-Farbe und Farbname je Farbblock (kein
+    Garn-Ersatz), Lagen in 1/1000 mm. Sprünge als Weg ohne Einstich (16 Bit, bis 327 mm in einem Schritt),
+    Fadenschnitt als eigener Befehl. Jeder Farbblock beginnt am ersten Stich (der Weg dorthin steht als
+    Startpunkt im Blockkopf, nicht als langer Stich). Höchstens 255 Farbblöcke.
+  - Abschnitt „Stickdatei“ (nur mit einem Stickformat): **Stoff**, Faden schneiden ab, „Je Farbe einstellen…“;
     Anzeige von Stichzahl, Farben, Fadenschnitten, Größe und passendem Rahmen (100 × 100 / 130 × 180 mm).
     „Stiche in der Vorschau zeigen“ zeichnet die geplanten Stiche in Fadenfarbe. Diese Einstellungen
     ändern nur die Stickdatei (keine Neuberechnung) und bleiben wie die Exportformate beim Anwenden einer
@@ -363,11 +373,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Grenzen: schmale Linien und kleine Schrift (unter ca. 1 mm) werden ebenfalls als Füllstich gestickt –
     dafür ist Satinstich im Stickprogramm besser.
 - **Drag & Drop:** Ergebnisbild mit gedrückter Strg-Taste (Mac: Cmd) herausziehen – direkt in LightBurn, Finder oder
-  Explorer. Mitgezogen werden die gewählten Exportformate (auch PES/DST/EXP).
+  Explorer. Mitgezogen werden die gewählten Exportformate (auch die Stickdateien).
 - **An LightBurn senden** (Strg/Cmd+L): fügt das Ergebnis direkt ins offene LightBurn-Projekt ein
   (Mitte der Arbeitsfläche) – über die UDP-Schnittstelle von LightBurn (`PING`, dann `IMPORT:<pfad>`
   an `127.0.0.1:19840`, Antwort auf Port 19841). Gesendet werden die gewählten Exportformate wie beim
-  Herausziehen (ohne PES/DST/EXP); der Dateiname enthält nur ASCII-Zeichen. Meldungen, wenn LightBurn nicht läuft, gerade
+  Herausziehen (ohne Stickdateien); der Dateiname enthält nur ASCII-Zeichen. Meldungen, wenn LightBurn nicht läuft, gerade
   ein Dialog offen ist oder der Import fehlschlägt. Ist Port 19841 von einem anderen Programm belegt,
   wird ohne Bestätigung gesendet. Wird wie der Export in der Historie festgehalten.
 - **Optimiertes Original herausziehen:** Mit gedrückter Strg-Taste (Mac: Cmd) das Bild im
@@ -580,7 +590,7 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ ai.js             Vor-/Nachbereitung aller KI-Modelle, ruft window.api.models.run
  ├─ restore.js        Altes Foto restaurieren
  ├─ encoders.js       SVG/PNG/JPG/BMP mit mm/DPI
- ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Steppstich, PES-, DST- und EXP-Ausgabe, Stichvorschau
+ ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Steppstich, PES-, DST-, EXP-, JEF- und VP3-Ausgabe, Stichvorschau
  └─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
 ```
 

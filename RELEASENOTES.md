@@ -5,6 +5,22 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.24.0 – 29.11.2026
+
+### Neu
+- **Zwei weitere Stickformate:** **JEF** für Janome- und Elna-Maschinen und **VP3** für Husqvarna Viking
+  und Pfaff – unter „Exportformate“ als „JEF (Sticken)“ und „VP3 (Sticken)“. Die Stiche sind dieselben wie
+  in PES, DST und EXP.
+  - **JEF** speichert je Farbe das nächstliegende Janome-Garn und wählt den kleinsten passenden
+    Janome-Rahmen. Fadenschnitte stehen wie in Janome-Software als drei Sprünge ohne Bewegung vor dem Weg.
+  - **VP3** speichert die genauen Farben mit ihren Namen (kein Garn-Ersatz) und Fadenschnitte als eigenen
+    Befehl.
+- Die Stickformate heißen unter „Exportformate“ einheitlich „Format (Sticken)“, auch EXP (bisher
+  „EXP (Sticken, Melco)“). Für welche Maschinen ein Format gedacht ist, zeigt der Tooltip.
+- Tests und Prüfmotive für beide Formate: eigene Leser im Test und pyembroidery lesen die Dateien zurück;
+  die Checkliste in `test/fixtures/` hat Zeilen für Janome- und Husqvarna/Pfaff-Programme und -Maschinen.
+  Der Probestick auf einer echten Janome- bzw. Husqvarna/Pfaff-Maschine steht noch aus.
+
 ## 1.23.2 – 29.11.2026
 
 ### Verbessert
