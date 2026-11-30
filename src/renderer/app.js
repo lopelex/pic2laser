@@ -5422,7 +5422,14 @@ function bindView() {
       if (touches.size === 2 && state.source) {
         drag = null; // kein Verschieben mit einem Finger mehr
         suppressClick = true; // zweiter Finger setzt keinen Klickpunkt
-        pinch = { scroller, zoom: state.zoom, ...pinchInfo() };
+        // Bildpunkt unter der Fingermitte (Anteil an der Bildgröße) – bleibt während der Geste unter den Fingern
+        const info = pinchInfo();
+        const r = scroller.querySelector('img').getBoundingClientRect();
+        pinch = {
+          scroller, zoom: state.zoom, dist: info.dist,
+          fx: r.width ? (info.x - r.left) / r.width : 0.5,
+          fy: r.height ? (info.y - r.top) / r.height : 0.5,
+        };
       }
     });
   }
@@ -5433,11 +5440,11 @@ function bindView() {
     const now = pinchInfo();
     if (!pinch.dist) return;
     setZoomValue(pinch.zoom * (now.dist / pinch.dist), { scroller: pinch.scroller, x: now.x, y: now.y });
-    // Mitte zwischen den Fingern mitbewegen
-    pinch.scroller.scrollLeft -= now.x - pinch.x;
-    pinch.scroller.scrollTop -= now.y - pinch.y;
-    pinch.x = now.x;
-    pinch.y = now.y;
+    // Absolut statt schrittweise: den Bildpunkt vom Gestenbeginn wieder genau unter die Fingermitte legen.
+    // Schrittweises Verschieben läuft weg – Scrollpositionen werden je Schritt auf ganze Pixel gerundet.
+    const r = pinch.scroller.querySelector('img').getBoundingClientRect();
+    pinch.scroller.scrollLeft += r.left + pinch.fx * r.width - now.x;
+    pinch.scroller.scrollTop += r.top + pinch.fy * r.height - now.y;
   });
   const touchEnd = (e) => {
     if (!touches.has(e.pointerId)) return;
@@ -5812,14 +5819,28 @@ function addSliderSteppers(root = document) {
       b.tabIndex = -1;
       let delay = null, repeat = null;
       const stop = () => { clearTimeout(delay); clearInterval(repeat); delay = repeat = null; };
+      let touchTap = false; // Finger: Schritt erst beim Loslassen – Scrollen (pointercancel) verstellt nichts
       b.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
-        e.preventDefault();
         stop();
+        if (e.pointerType === 'touch') {
+          touchTap = true;
+          delay = setTimeout(() => {
+            touchTap = false; // gedrückt gehalten: wiederholen wie mit der Maus
+            if (stepSlider(input, dir)) repeat = setInterval(() => { if (!stepSlider(input, dir)) stop(); }, 60);
+          }, 400);
+          return;
+        }
+        e.preventDefault();
         if (!stepSlider(input, dir)) return;
         delay = setTimeout(() => { repeat = setInterval(() => { if (!stepSlider(input, dir)) stop(); }, 60); }, 400);
       });
-      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+      b.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' && touchTap) stepSlider(input, dir);
+        touchTap = false;
+        stop();
+      });
+      for (const ev of ['pointerleave', 'pointercancel']) b.addEventListener(ev, () => { touchTap = false; stop(); });
       // Klicks nicht an das Label weiterreichen, Doppelklick setzt den Regler nicht zurück
       b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
       b.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -5833,7 +5854,55 @@ function addSliderSteppers(root = document) {
   }
 }
 
+/**
+ * Regler mit dem Finger: Der Browser verstellt einen Regler schon beim Antippen – beim Scrollen durch die
+ * Einstellungen also ständig aus Versehen. Auf Touch-Geräten nimmt der Regler deshalb selbst keine Berührung
+ * an (styles.css: pointer-events: none, Zeile mit touch-action: pan-y). Hier wird nur ein waagrechtes Ziehen
+ * zum Verstellen: relativ zur Startposition (kein Springen an die Fingerposition). Senkrecht scrollt,
+ * bloßes Antippen tut nichts.
+ */
+function bindTouchSliders() {
+  const COARSE = window.matchMedia('(pointer: coarse)');
+  const SLOP = 8; // px, bis entschieden ist: verstellen oder scrollen
+  let t = null; // { id, input, row, x, y, start, active }
+  document.addEventListener('pointerdown', (e) => {
+    if (!COARSE.matches || t) return;
+    const row = e.target.closest?.('.slider-row');
+    if (!row || e.target.closest('.step-btn')) return;
+    const input = row.querySelector('input[type=range]');
+    if (!input || input.disabled) return;
+    t = { id: e.pointerId, input, row, x: e.clientX, y: e.clientY, start: Number(input.value), active: false };
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (!t || e.pointerId !== t.id) return;
+    const dx = e.clientX - t.x, dy = e.clientY - t.y;
+    if (!t.active) {
+      if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) { t = null; return; } // scrollen
+      if (Math.abs(dx) <= SLOP) return;
+      t.active = true;
+      t.row.classList.add('touch-drag');
+      t.x = e.clientX; // ab hier zählen – kein Sprung um die Schwelle
+    }
+    const min = Number(t.input.min) || 0, max = Number(t.input.max) || 100;
+    const width = t.input.getBoundingClientRect().width || 1;
+    const before = t.input.value;
+    t.input.value = String(t.start + ((e.clientX - t.x) / width) * (max - min)); // der Browser rastet auf step ein
+    if (t.input.value !== before) t.input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const end = (e) => {
+    if (!t || e.pointerId !== t.id) return;
+    if (t.active) {
+      t.row.classList.remove('touch-drag');
+      if (Number(t.input.value) !== t.start) t.input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    t = null;
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+}
+
 addSliderSteppers();
+bindTouchSliders();
 new MutationObserver((muts) => {
   for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) addSliderSteppers(n);
 }).observe(document.body, { childList: true, subtree: true });

@@ -607,7 +607,14 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
   - „Geteilt“ zeigt Original und Ergebnis übereinander.
-  - Zwei Finger zoomen, ein Finger verschiebt.
+  - Zwei Finger zoomen, ein Finger verschiebt. Der Bildpunkt zwischen den Fingern bleibt dabei fest
+    (absolut gerechnet, nicht schrittweise – sonst laufen gerundete Scrollpositionen weg).
+  - Fortschritt und „Abbrechen“ unten über der Leiste.
+- **Regler mit dem Finger** (alle Touch-Geräte, `pointer: coarse`): Der Regler selbst nimmt keine
+  Berührung an. Nur waagrechtes Ziehen verstellt ihn, und zwar relativ, ohne Sprung an die Fingerposition.
+  Senkrecht wird gescrollt, bloßes Antippen tut nichts. −/+ zählen beim Loslassen, nicht schon beim
+  Aufsetzen (gedrückt halten wiederholt). So verstellt Scrollen durch die Einstellungen nichts mehr
+  (`bindTouchSliders` in `app.js`).
   - Größere Bedienelemente; die Einführungstour startet dort nicht von selbst.
 - **Übertragung:** `src/renderer/wire.js` bildet den Structured Clone von IPC nach. Ein JSON-Kopf,
   dahinter die Typed Arrays roh (8-Byte-ausgerichtet), dazu BigInt, NaN und Infinity. Ereignisse

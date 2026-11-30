@@ -809,6 +809,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
   **Vorschau** (groß) und **Historie**.
 - **Kamera** öffnet die Kamera-App des Handys, **Bild öffnen** die Fotos oder Dateien.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
+- **Regler** verstellt man durch waagrechtes Ziehen. Antippen oder Scrollen über einen Regler verändert
+  nichts. Für einzelne Schritte **−** und **+** antippen.
 - **Exportieren** lädt die Datei herunter. Mehrere Formate kommen zusammen als ZIP.
 - **An LightBurn** schickt das Ergebnis direkt in das LightBurn am PC.
 - Historie und Presets sind dieselben wie am PC. Was am Handy gespeichert, umbenannt oder gelöscht

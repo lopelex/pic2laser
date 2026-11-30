@@ -1105,10 +1105,14 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   .topbar-actions .btn-icon { width: 18px; height: 18px; }
   .topbar-actions .btn-help { width: 38px; }
   #btn-toggle-history { display: none; }
+  /* Fortschritt unten direkt über der Leiste – oben verdeckte er die Werkzeugleiste der Vorschau */
   .progress {
-    position: absolute; left: 0; right: 0; top: 48px; z-index: 20; margin: 0;
-    padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    position: fixed; left: 0; right: 0; top: auto; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 20; margin: 0;
+    padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, .6);
   }
+  body:has(.progress:not([hidden])) .toast { bottom: calc(112px + env(safe-area-inset-bottom)); }
+  body:has(.progress:not([hidden])) .settings-scroll { padding-bottom: 60px; } /* letzte Regler nicht verdecken */
   .progress-bar { flex: 1 1 auto; }
   #progress-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12px; }
 
@@ -1214,3 +1218,12 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 }
 .web-code-error { flex: 1 0 100%; margin: 0; color: var(--danger); font-size: 13px; }
 .web-code-error:empty { display: none; }
+
+/* Touch: Regler nur per waagrechtem Ziehen verstellen, nicht beim Scrollen (bindTouchSliders in app.js) */
+@media (pointer: coarse) {
+  /* Vorschau: Finger verschieben und zoomen (bindView) – auch auf Tablets und im Querformat */
+  .pane-scroll { touch-action: none; }
+  .slider-row { touch-action: pan-y; }
+  .slider-row > input[type=range] { pointer-events: none; }
+  .slider-row.touch-drag > input[type=range] { filter: brightness(1.25); }
+}
