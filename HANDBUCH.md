@@ -18,6 +18,7 @@ den [Release Notes](RELEASENOTES.md).
 10. [Dialoge](#10-dialoge)
 11. [Tastenkürzel und Maus](#11-tastenkürzel-und-maus)
 12. [Tipps und Lösungen](#12-tipps-und-lösungen)
+13. [Am Handy benutzen](#13-am-handy-benutzen)
 
 ---
 
@@ -634,6 +635,15 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
 - **KI-Ergebnisse auf der Festplatte zwischenspeichern** (max. 2 GB) – geöffnete Bilder und
   Historie-Einträge müssen nicht neu berechnet werden; **Cache leeren** löscht ihn.
 
+### Handy-Zugriff
+
+Öffnen über **⚙ → Handy-Zugriff…** oben rechts. Siehe [Am Handy benutzen](#13-am-handy-benutzen).
+
+- **Im Heimnetz freigeben** – schaltet den Zugriff ein. Die Einstellung bleibt nach einem Neustart erhalten.
+- **QR-Code** – mit der Kamera des Handys scannen. Hat der PC mehrere Netzwerke, die Adresse des WLANs wählen.
+- **Verbunden: …** – welches Gerät gerade verbunden ist.
+- **Neuer Zugangscode** – alte QR-Codes werden ungültig, verbundene Geräte müssen neu scannen.
+
 ### Stickparameter je Farbe
 
 Öffnen über **Stickdatei → Je Farbe einstellen…**.
@@ -774,3 +784,40 @@ offen, gelten dessen eigene Tasten (siehe unten).
 - **Wellen sticken als Zickzack:** Wellendichte auf höchstens etwa 1 Welle/mm senken.
 - **Wenig Arbeitsspeicher:** kleinere Modelle wählen; Pic2Laser weicht bei Bedarf selbst aus und sagt es.
 - **Berechnung dauert zu lange:** Esc bricht ab, das letzte Ergebnis bleibt erhalten.
+
+---
+
+## 13. Am Handy benutzen
+
+Pic2Laser lässt sich im Browser des Handys oder Tablets bedienen. Gerechnet wird weiter am PC:
+Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
+
+**So geht’s**
+
+1. Pic2Laser am PC starten, **⚙ → Handy-Zugriff…** öffnen und **Im Heimnetz freigeben** einschalten.
+   Fragt die Firewall nach, Verbindungen im privaten Netz erlauben.
+2. Den QR-Code mit der Kamera des Handys scannen und den Link öffnen. Handy und PC müssen im selben
+   WLAN sein.
+3. Das Handy merkt sich den Zugang. Beim nächsten Mal reicht die Adresse ohne QR-Code, am besten
+   als Lesezeichen oder auf dem Home-Bildschirm.
+
+**Bedienung am Handy**
+
+- Unten wechselt die Leiste zwischen **Bearbeiten** (Vorschau oben, Einstellungen darunter),
+  **Vorschau** (groß) und **Historie**.
+- **Kamera** öffnet die Kamera-App des Handys, **Bild öffnen** die Fotos oder Dateien.
+- In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
+- **Exportieren** lädt die Datei herunter. Mehrere Formate kommen zusammen als ZIP.
+- **An LightBurn** schickt das Ergebnis direkt in das LightBurn am PC.
+- Historie und Presets sind dieselben wie am PC.
+
+**Gut zu wissen**
+
+- Es kann immer nur ein Gerät verbunden sein. Öffnet ein zweites Gerät Pic2Laser, zeigt das erste
+  einen Hinweis. Dort **Neu laden** tippen, um wieder zu übernehmen.
+- **Abbrechen** am Handy stoppt auch Berechnungen, die gerade am PC laufen.
+- Herausziehen, „Speicherordner öffnen“ und Updates gibt es nur am PC.
+- Zugriff haben nur Geräte im eigenen Netz, die den Zugangscode aus dem QR-Code kennen. Wurde der
+  QR-Code weitergegeben, im Dialog **Neuer Zugangscode** wählen.
+- Kommt keine Verbindung zustande: Ist Pic2Laser am PC offen und die Freigabe an? Ist das Handy im
+  selben WLAN und nicht im Gäste-WLAN? Blockiert die Firewall den Zugriff?

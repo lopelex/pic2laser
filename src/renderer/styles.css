@@ -1059,3 +1059,142 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 }
 .history-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; }
 .history-scroll #history-empty { margin-top: 0; }
+
+/* ---------- Handy-Zugriff (Freigabe im Heimnetz) ---------- */
+.web-connect { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; }
+.web-connect[hidden] { display: none; }
+.web-qr { flex: none; width: 180px; height: 180px; background: #fff; border-radius: var(--radius); overflow: hidden; }
+.web-qr svg { display: block; width: 100%; height: 100%; }
+.web-connect-text { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
+.web-connect-text .hint, .web-connect-text .perf-status { margin: 0; }
+.web-connect-text select { max-width: 100%; }
+
+/* Im Browser (web-api.js): Desktop-Funktionen ausblenden, Hinweisleiste */
+[data-web] .desktop-only { display: none !important; }
+.web-notice {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000;
+  max-width: calc(100vw - 32px); padding: 10px 14px;
+  display: flex; gap: 12px; align-items: center;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+.web-notice[hidden] { display: none; }
+.web-notice p { margin: 0; }
+.web-notice.blocking {
+  inset: 0; left: 0; bottom: 0; transform: none; max-width: none; border-radius: 0;
+  flex-direction: column; justify-content: center; text-align: center; font-size: 15px;
+  background: rgba(22, 24, 29, .96);
+}
+#web-address[hidden] { display: none; }
+
+/* ---------- Handy (schmale Ansicht, v. a. im Browser über „Handy-Zugriff“) ----------
+   Vorschau oben, Einstellungen darunter („Bearbeiten“), große Vorschau („Vorschau“) oder
+   Historie als ganze Seite – umgeschaltet über die Leiste unten (body[data-mtab]). */
+.mobile-tabs { display: none; }
+
+@media (max-width: 760px) {
+  html, body { height: 100dvh; font-size: 14px; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 0; }
+
+  /* Kopfzeile: nur Symbole, Versionsnummer ausgeblendet, Historie unten in der Leiste */
+  .topbar { flex: none; height: 48px; padding: 0 6px; position: relative; }
+  .brand { display: none; }
+  .topbar-actions { flex: 1; justify-content: space-between; gap: 2px; }
+  .topbar-actions .btn .btn-label { display: none; }
+  .topbar-actions .btn { min-width: 38px; height: 36px; padding: 0 8px !important; }
+  .topbar-actions .btn-icon { width: 18px; height: 18px; }
+  .topbar-actions .btn-help { width: 38px; }
+  #btn-toggle-history { display: none; }
+  .progress {
+    position: absolute; left: 0; right: 0; top: 48px; z-index: 20; margin: 0;
+    padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .progress-bar { flex: 1 1 auto; }
+  #progress-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12px; }
+
+  /* Hauptbereich: Spalten untereinander */
+  .layout, body.history-hidden .layout {
+    flex: 1; min-height: 0; height: auto;
+    display: flex; flex-direction: column;
+  }
+  .preview { order: 0; flex: 0 0 42%; border-bottom: 1px solid var(--border); }
+  .settings { order: 1; flex: 1 1 auto; min-height: 0; border-right: 0; }
+  .presets-group { padding: 10px 12px; }
+  .settings-scroll { padding: 12px; }
+
+  body[data-mtab=view] .preview { flex: 1 1 auto; border-bottom: 0; }
+  body[data-mtab=view] .settings { display: none; }
+
+  /* Historie als ganze Seite über dem Hauptbereich */
+  .history, body.history-hidden .history { display: none; }
+  body[data-mtab=history] .history {
+    display: flex; position: fixed; z-index: 15;
+    left: 0; right: 0; top: calc(48px + env(safe-area-inset-top)); bottom: calc(56px + env(safe-area-inset-bottom));
+    border-left: 0;
+  }
+  .history-item .actions { opacity: 1; grid-template-columns: repeat(3, 34px); }
+  .history-item .actions .icon-btn { width: 34px; height: 34px; font-size: 15px; }
+
+  /* Vorschau-Werkzeugleiste: umbrechen statt abschneiden, Status als eigene Zeile */
+  .preview-toolbar { flex-wrap: wrap; gap: 6px 10px; padding: 6px 8px; }
+  .preview-toolbar > .status { flex: 1 0 100%; margin: 0; font-size: 11px; }
+  .segmented.small button { padding: 6px 10px; font-size: 13px; }
+  .zoom .btn-small { min-width: 32px; height: 30px; }
+  #zoom-label { min-width: 40px; }
+  /* Vorschau: Finger verschieben und zoomen (bindView), nicht die Seite */
+  .pane-scroll { touch-action: none; padding: 8px; }
+  .pane-info { display: none; }
+  .drop-title { font-size: 16px; }
+  .drop-icon { font-size: 36px; }
+  .drop-sub { font-size: 15px; line-height: 2; }
+
+  /* Bedienelemente fingerfreundlich */
+  input[type=range] { height: 28px; }
+  .step-btn { width: 28px; height: 28px; font-size: 16px; }
+  .auto-btn { width: 30px; height: 30px; }
+  input[type=number], input[type=search], input[type=text], select { font-size: 16px; min-height: 34px; } /* iOS zoomt sonst beim Antippen */
+  .check { padding: 4px 0; }
+  .check input { width: 18px; height: 18px; }
+  .tool-btn { min-width: 34px; min-height: 34px; }
+  .icon-btn { width: 34px; height: 34px; }
+  .btn-small { padding: 6px 10px; font-size: 13px; }
+
+  /* Dialoge fast bildschirmfüllend */
+  .dialog, .dialog-narrow, .manual-dialog {
+    width: calc(100vw - 16px); max-width: none;
+    max-height: calc(100dvh - 16px);
+  }
+  .manual-dialog { height: calc(100dvh - 16px); }
+  .web-connect { flex-direction: column; }
+
+  .toast { bottom: calc(68px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
+  .web-notice:not(.blocking) { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .app-menu { max-width: calc(100vw - 16px); }
+
+  /* Untere Leiste */
+  .mobile-tabs {
+    flex: none; display: flex;
+    height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: var(--panel); border-top: 1px solid var(--border);
+    position: relative; z-index: 16;
+  }
+  .mobile-tabs button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: none; border: 0; color: var(--muted); font-size: 11px; cursor: pointer;
+  }
+  .mobile-tabs button .btn-icon { width: 22px; height: 22px; }
+  .mobile-tabs button.active { color: var(--accent); }
+}
+@media (max-width: 760px) {
+  /* Geteilt: im Hochformat übereinander statt nebeneinander */
+  .panes:not([data-view]), .panes[data-view=split] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .settings-scroll { overflow-x: hidden; }
+  /* Zoomen mit zwei Fingern – Plus/Minus entfallen, damit die Leiste in eine Zeile passt */
+  #zoom-in, #zoom-out { display: none; }
+  .preview-toolbar { gap: 4px 8px; }
+  .segmented.small button { padding: 5px 9px; font-size: 12px; }
+  #zoom-label { font-size: 12px; }
+  .zoom .btn-small { height: 28px; font-size: 12px; }
+}

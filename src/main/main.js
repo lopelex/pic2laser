@@ -9,6 +9,28 @@ const models = require('./models');
 const lightburn = require('./lightburn');
 const updater = require('./updater');
 const prefs = require('./prefs');
+const { createWebServer } = require('./web-server');
+
+/* ------------------------------------------------------------------ */
+/* Endpunkte: ein Verzeichnis für IPC (Fenster) und Web-Zugriff       */
+/* ------------------------------------------------------------------ */
+
+// Kanäle, die nur im Desktop-Fenster Sinn ergeben (Dialoge, Dateimanager, Drag & Drop, Updates,
+// Freigabe selbst). Im Browser ersetzt web-api.js sie durch Datei-Auswahl, Downloads usw.
+const DESKTOP_ONLY = new Set([
+  'open-image', 'export-files', 'history-export-svg', 'show-in-folder', 'history-open-folder',
+  'drag-prepare', 'camera-access',
+  'update-check', 'update-download', 'update-cancel', 'update-install', 'update-open-page',
+  'web-status', 'web-set', 'web-rotate',
+]);
+const webHandlers = {};
+/** Wie ipcMain.handle; zusätzlich für den Web-Zugriff (außer DESKTOP_ONLY). */
+const ipc = {
+  handle(channel, fn) {
+    ipcMain.handle(channel, fn);
+    if (!DESKTOP_ONLY.has(channel)) webHandlers[channel] = fn;
+  },
+};
 
 const HISTORY_DIR = () => path.join(app.getPath('userData'), 'history');
 const ID_PATTERN = /^[a-f0-9-]{36}$/;
@@ -240,21 +262,21 @@ const makeTracer = (name) => ({
 
 const tracers = { fill: makeTracer('Füllung'), outline: makeTracer('Umriss') };
 
-ipcMain.handle('app-version', () => app.getVersion());
+ipc.handle('app-version', () => app.getVersion());
 // Handbuch (F1): liegt im App-Verzeichnis bzw. im asar-Paket
-ipcMain.handle('manual-read', () => fs.readFile(path.join(app.getAppPath(), 'HANDBUCH.md'), 'utf8'));
+ipc.handle('manual-read', () => fs.readFile(path.join(app.getAppPath(), 'HANDBUCH.md'), 'utf8'));
 
-ipcMain.handle('update-state', () => updater.getState());
-ipcMain.handle('update-check', () => updater.check({ manual: true }));
-ipcMain.handle('update-download', () => updater.startDownload());
-ipcMain.handle('update-cancel', () => updater.cancelDownload());
-ipcMain.handle('update-install', () => updater.install());
-ipcMain.handle('update-open-page', () => updater.openPage());
+ipc.handle('update-state', () => updater.getState());
+ipc.handle('update-check', () => updater.check({ manual: true }));
+ipc.handle('update-download', () => updater.startDownload());
+ipc.handle('update-cancel', () => updater.cancelDownload());
+ipc.handle('update-install', () => updater.install());
+ipc.handle('update-open-page', () => updater.openPage());
 
-ipcMain.handle('trace', (_e, image, params, lane) => (Object.hasOwn(tracers, lane) ? tracers[lane] : tracers.fill).trace(image, params || {}));
+ipc.handle('trace', (_e, image, params, lane) => (Object.hasOwn(tracers, lane) ? tracers[lane] : tracers.fill).trace(image, params || {}));
 
 // „Abbrechen“: Vektorisierung, KI-Berechnungen und Modell-Downloads stoppen
-ipcMain.handle('cancel-all', () => {
+ipc.handle('cancel-all', () => {
   for (const t of Object.values(tracers)) t.cancel();
   models.cancelAll();
   return true;
@@ -282,9 +304,9 @@ async function writePresets(list) {
   await fs.rename(tmp, PRESETS_FILE());
 }
 
-ipcMain.handle('presets-list', () => readPresets());
+ipc.handle('presets-list', () => readPresets());
 
-ipcMain.handle('presets-save', async (_e, preset) => {
+ipc.handle('presets-save', async (_e, preset) => {
   const name = String(preset?.name || '').trim().slice(0, 60);
   if (!name) throw new Error('Name fehlt');
   if (!preset.settings || typeof preset.settings !== 'object') throw new Error('Einstellungen fehlen');
@@ -297,14 +319,14 @@ ipcMain.handle('presets-save', async (_e, preset) => {
   return list;
 });
 
-ipcMain.handle('presets-delete', async (_e, name) => {
+ipc.handle('presets-delete', async (_e, name) => {
   const list = (await readPresets()).filter((p) => p.name !== name);
   await writePresets(list);
   return list;
 });
 
 /* KI-Modelle (Freistellen, Strichzeichnung, Vergrößerung, Tiefenkarte) */
-models.register(ipcMain);
+models.register(ipc);
 
 /* ------------------------------------------------------------------ */
 /* Dateien öffnen / exportieren                                       */
@@ -313,13 +335,13 @@ models.register(ipcMain);
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'avif', 'ico', 'svg'];
 
 // Kamerazugriff: macOS fragt einmalig nach (Text aus NSCameraUsageDescription), Windows/Linux erlauben direkt
-ipcMain.handle('camera-access', async () => {
+ipc.handle('camera-access', async () => {
   if (process.platform !== 'darwin') return true;
   if (systemPreferences.getMediaAccessStatus('camera') === 'granted') return true;
   return systemPreferences.askForMediaAccess('camera');
 });
 
-ipcMain.handle('open-image', async () => {
+ipc.handle('open-image', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     title: 'Bild öffnen',
     properties: ['openFile'],
@@ -335,7 +357,7 @@ ipcMain.handle('open-image', async () => {
  * files: [{ ext: 'svg'|'png'|'jpg'|'bmp'|'pes'|'dst'|'exp'|'inf'|'jef'|'vp3', data: string|ArrayBuffer }]
  * Der Benutzer wählt einmal Ordner + Basisnamen, alle Formate werden daneben gespeichert.
  */
-ipcMain.handle('export-files', async (_e, { baseName, files }) => {
+ipc.handle('export-files', async (_e, { baseName, files }) => {
   if (!files || files.length === 0) return null;
   const first = files[0];
   files.forEach((f) => exportExt(f.ext));
@@ -409,7 +431,7 @@ ipcMain.handle('export-files', async (_e, { baseName, files }) => {
   return targets.map((t) => t.target);
 });
 
-ipcMain.handle('show-in-folder', (_e, filePath) => {
+ipc.handle('show-in-folder', (_e, filePath) => {
   if (typeof filePath === 'string') shell.showItemInFolder(filePath);
 });
 
@@ -426,7 +448,7 @@ const dragPrepared = {}; // kind -> { paths, icon }
 
 const dragChain = {}; // kind -> Promise (Vorbereitungen je Art nacheinander, nie überlappend)
 
-ipcMain.handle('drag-prepare', (_e, { baseName, files, icon, kind = 'result' }) => {
+ipc.handle('drag-prepare', (_e, { baseName, files, icon, kind = 'result' }) => {
   if (!DRAG_KINDS.includes(kind)) throw new Error('Unbekannte Drag-Art');
   const job = (dragChain[kind] || Promise.resolve()).catch(() => {}).then(async () => {
     delete dragPrepared[kind]; // alte Dateien werden gleich gelöscht – bis zum Ende nichts anbieten
@@ -460,7 +482,7 @@ ipcMain.on('drag-start', (e, kind = 'result') => {
 
 const LIGHTBURN_DIR = () => path.join(app.getPath('temp'), 'pic2laser-lightburn');
 
-ipcMain.handle('lightburn-send', async (_e, { baseName, files }) => {
+ipc.handle('lightburn-send', async (_e, { baseName, files }) => {
   if (!Array.isArray(files) || !files.length) throw new Error('Keine Dateien');
   // Vorige Sendung ist importiert (LightBurn übernimmt die Daten ins Projekt) – Ordner neu anlegen.
   // Eigener Ordner statt der Drag-Dateien: die werden bei jeder Neuberechnung ersetzt.
@@ -533,7 +555,7 @@ async function readMeta(id) {
   return JSON.parse(raw);
 }
 
-ipcMain.handle('history-list', async () => {
+ipc.handle('history-list', async () => {
   await fs.mkdir(HISTORY_DIR(), { recursive: true });
   const ids = (await fs.readdir(HISTORY_DIR())).filter((d) => ID_PATTERN.test(d));
   // alle Einträge gleichzeitig lesen (bei vielen Einträgen deutlich schneller als nacheinander)
@@ -555,7 +577,7 @@ ipcMain.handle('history-list', async () => {
  * entry: { id?, name, originalName, original: {ext, data}?, settings, merge?, svg, raster: {ext,data}?, thumb: ArrayBuffer, width, height }
  * Mit vorhandener id wird der Eintrag aktualisiert (Original bleibt erhalten).
  */
-ipcMain.handle('history-save', async (_e, entry) => {
+ipc.handle('history-save', async (_e, entry) => {
   const isNew = !entry.id;
   // neuer Eintrag ohne Original: gar nicht erst einen (leeren) Ordner anlegen
   if (isNew && !(entry.original && entry.original.data)) throw new Error('Originalbild fehlt');
@@ -611,14 +633,14 @@ ipcMain.handle('history-save', async (_e, entry) => {
   return meta;
 });
 
-ipcMain.handle('history-load', async (_e, id) => {
+ipc.handle('history-load', async (_e, id) => {
   const meta = await readMeta(id);
   const data = await fs.readFile(path.join(entryDir(id), meta.originalFile));
   return { meta, original: data };
 });
 
 // Gespeichertes Ergebnisbild eines Eintrags – wird beim Öffnen sofort gezeigt, bis neu gerechnet ist
-ipcMain.handle('history-load-preview', async (_e, id) => {
+ipc.handle('history-load-preview', async (_e, id) => {
   const dir = entryDir(id);
   try {
     return { data: await fs.readFile(path.join(dir, 'result.png')), type: 'image/png' };
@@ -630,14 +652,14 @@ ipcMain.handle('history-load-preview', async (_e, id) => {
 });
 
 // Gespeichertes Ergebnis (SVG) eines Eintrags – zum Vereinigen mit dem aktuellen Ergebnis
-ipcMain.handle('history-load-result', async (_e, id) => {
+ipc.handle('history-load-result', async (_e, id) => {
   const meta = await readMeta(id);
   const svg = await fs.readFile(path.join(entryDir(id), 'result.svg'), 'utf8');
   return { meta, svg };
 });
 
 // Eintrag mit allen Dateien kopieren (neue ID, Name mit „(Kopie)“)
-ipcMain.handle('history-duplicate', async (_e, id) => {
+ipc.handle('history-duplicate', async (_e, id) => {
   const meta = await readMeta(id);
   const newId = crypto.randomUUID();
   const dir = entryDir(newId);
@@ -649,7 +671,7 @@ ipcMain.handle('history-duplicate', async (_e, id) => {
 });
 
 // Eintrag umbenennen (nur der Name, Datum und Inhalt bleiben)
-ipcMain.handle('history-rename', async (_e, id, name) => {
+ipc.handle('history-rename', async (_e, id, name) => {
   const newName = String(name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
   if (!newName) throw new Error('Name fehlt');
   const meta = { ...(await readMeta(id)), name: newName };
@@ -657,27 +679,30 @@ ipcMain.handle('history-rename', async (_e, id, name) => {
   return meta;
 });
 
-ipcMain.handle('history-delete', async (_e, id) => {
+ipc.handle('history-delete', async (_e, id) => {
   await fs.rm(entryDir(id), { recursive: true, force: true });
   return true;
 });
 
-ipcMain.handle('history-clear', async () => {
-  const res = await dialog.showMessageBox(mainWindow, {
-    type: 'warning',
-    buttons: ['Abbrechen', 'Alles löschen'],
-    defaultId: 0,
-    cancelId: 0,
-    message: 'Gesamte Historie löschen?',
-    detail: 'Alle gespeicherten Umwandlungen werden unwiderruflich entfernt.',
-  });
-  if (res.response !== 1) return false;
+ipc.handle('history-clear', async (e) => {
+  // Im Browser hat web-api.js schon nachgefragt – kein Dialog auf dem PC
+  if (!e.web) {
+    const res = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      buttons: ['Abbrechen', 'Alles löschen'],
+      defaultId: 0,
+      cancelId: 0,
+      message: 'Gesamte Historie löschen?',
+      detail: 'Alle gespeicherten Umwandlungen werden unwiderruflich entfernt.',
+    });
+    if (res.response !== 1) return false;
+  }
   await fs.rm(HISTORY_DIR(), { recursive: true, force: true });
   await fs.mkdir(HISTORY_DIR(), { recursive: true });
   return true;
 });
 
-ipcMain.handle('history-export-svg', async (_e, id) => {
+ipc.handle('history-export-svg', async (_e, id) => {
   const meta = await readMeta(id);
   const svg = await fs.readFile(path.join(entryDir(id), 'result.svg'), 'utf8');
   const res = await dialog.showSaveDialog(mainWindow, {
@@ -690,7 +715,7 @@ ipcMain.handle('history-export-svg', async (_e, id) => {
   return res.filePath;
 });
 
-ipcMain.handle('history-open-folder', async (_e, id) => {
+ipc.handle('history-open-folder', async (_e, id) => {
   const dir = entryDir(id);
   await fs.access(dir); // Eintrag inzwischen gelöscht → Fehler an die Oberfläche
   // openPath meldet Fehler nur als Rückgabetext (wirft nicht). Dann über den Dateimanager
@@ -704,3 +729,55 @@ function safeExt(ext) {
   const e = String(ext || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
   return IMAGE_EXTS.includes(e) ? e : 'png';
 }
+
+/* ------------------------------------------------------------------ */
+/* Zugriff über den Browser im Heimnetz (z. B. vom Handy)             */
+/* ------------------------------------------------------------------ */
+
+const WEB_PORT = 47811;
+
+/** Stand für das Fenster (Zugangscode nur hier, nie im Browser-Zugriff selbst). */
+function webState(s) {
+  return { ...s, enabled: !!prefs.get().webEnabled, error: webError };
+}
+let webError = null;
+
+const webServer = createWebServer({
+  handlers: webHandlers,
+  staticRoot: path.join(__dirname, '..', 'renderer'),
+  onChange: (s) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('web-state', webState(s));
+  },
+});
+
+async function webStart() {
+  webError = null;
+  try {
+    const p = prefs.get();
+    const s = await webServer.start({ port: p.webPort || WEB_PORT, token: p.webToken });
+    if (s.token !== p.webToken) prefs.set({ webToken: s.token });
+  } catch (err) {
+    webError = err.message;
+    console.warn('Web-Zugriff ließ sich nicht starten:', err.message);
+  }
+  return webState(webServer.status());
+}
+
+ipc.handle('web-status', () => webState(webServer.status()));
+ipc.handle('web-set', async (_e, on) => {
+  prefs.set({ webEnabled: !!on });
+  if (on) return webStart();
+  webError = null;
+  return webState(await webServer.stop());
+});
+// Neuer Zugangscode: das verbundene Gerät wird getrennt und muss den neuen QR-Code scannen
+ipc.handle('web-rotate', () => {
+  const s = webServer.rotateToken();
+  prefs.set({ webToken: s.token });
+  return webState(s);
+});
+
+app.whenReady().then(() => {
+  if (prefs.get().webEnabled) webStart();
+});
+app.on('will-quit', () => { webServer.stop(); });

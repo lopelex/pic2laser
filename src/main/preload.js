@@ -53,6 +53,18 @@ contextBridge.exposeInMainWorld('api', {
   cancelAll: () => ipcRenderer.invoke('cancel-all'),
   showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
 
+  // Freigabe im Heimnetz (Zugriff vom Handy-Browser)
+  web: {
+    status: () => ipcRenderer.invoke('web-status'),
+    set: (on) => ipcRenderer.invoke('web-set', on),
+    rotate: () => ipcRenderer.invoke('web-rotate'),
+    onState: (cb) => {
+      const handler = (_e, s) => cb(s);
+      ipcRenderer.on('web-state', handler);
+      return () => ipcRenderer.removeListener('web-state', handler);
+    },
+  },
+
   history: {
     list: () => ipcRenderer.invoke('history-list'),
     save: (entry) => ipcRenderer.invoke('history-save', entry),

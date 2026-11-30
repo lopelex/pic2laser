@@ -106,6 +106,9 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   und installiert sie – sofort per „Jetzt neu starten“ oder beim nächsten Beenden. Das klappt für den
   Windows-Installer (still, ggf. mit Administrator-Abfrage), die portable EXE, macOS und Linux-AppImage.
   Ein Klick auf die Versionsnummer sucht sofort nach Updates.
+- **Handy-Zugriff**: Über ⚙ → Handy-Zugriff lässt sich Pic2Laser im Heimnetz freigeben und im
+  Browser von Handy oder Tablet bedienen, verbunden per QR-Code mit Zugangscode. Die Oberfläche ist an
+  kleine Bildschirme angepasst, Fotos kommen direkt aus der Kamera, gerechnet wird am PC.
 - **Vereinigen**: ⊕ an einem Historie-Eintrag legt dessen Ergebnis über das aktuelle (z. B. Linien über
   ein Foto). Reihenfolge wählbar, Regler „Überblenden“ für die Deckkraft der oberen Ebene.
 
@@ -194,6 +197,8 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/main/resources.js` – Arbeitsspeicher/CPU ermitteln, Leistungsstufen und Grenzen
 - `src/main/updater.js` – Update-Prüfung über GitHub-Releases (Start + alle 24 h), Download mit Prüfsumme, Installation je System
 - `src/main/preload.js` – sichere IPC-Brücke (`window.api`)
+- `src/main/web-server.js` – Handy-Zugriff: liefert die Oberfläche im Heimnetz aus, Endpunkte über HTTP mit Zugangscode
+- `src/renderer/web-api.js`, `src/renderer/wire.js` – `window.api` im Browser (fetch) und das Übertragungsformat dazu
 - `src/renderer/pipeline-worker.js` – Web Worker für die rechenintensive Bildverarbeitung
 - `src/renderer/processing.js` – Bildverarbeitung (Anpassungen, Schwellwert, Dithering, Kanten, Umriss)
 - `src/renderer/ai.js` – Vor-/Nachverarbeitung für alle KI-Modelle
@@ -206,7 +211,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/app.js` – Oberfläche, Presets, Vorschau, Zoom, Export, Historie
 - `src/renderer/index.html`, `styles.css` – Oberfläche
 - `models/` – mitgelieferte ONNX-Modelle
-- `test/` – Tests der Stickdateien (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
+- `test/` – Tests der Stickdateien und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
 - `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`)
 
 Das erzeugte `src/renderer/wasm/sine-wasm.js` liegt im Repository – `npm start` und Releases brauchen kein
@@ -215,7 +220,9 @@ Rust. Nach Änderungen in `wasm/sine` neu bauen mit `npm run build:wasm` (brauch
 
 ## Tests
 
-`npm test` prüft die Stickdateien PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
+`npm test` prüft das Übertragungsformat und den Server des Handy-Zugriffs (`test/web-server.test.js`:
+Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig) sowie die Stickdateien
+PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
 für Byte den Referenzdateien in `test/fixtures/` entspricht. Ist `pyembroidery` installiert
@@ -239,6 +246,8 @@ Quellcode unter der GPL bereitstellen.
 Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, GPL-kompatiblen Lizenzen
 (MIT, BSD, ISC, Apache-2.0). Der Modus Wellen ist eine Portierung von
 [img2laser](https://github.com/0not/img2laser) (© 2023 Kyle Larsen, MIT, Lizenztext in
-`wasm/sine/LICENSE-img2laser`). Die KI-Modelle haben eigene Lizenzen, siehe
+`wasm/sine/LICENSE-img2laser`). Die QR-Codes im Dialog „Handy-Zugriff“ erzeugt
+[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (© 2009 Kazuhiko Arase, MIT,
+`src/renderer/vendor/qrcode.js`). Die KI-Modelle haben eigene Lizenzen, siehe
 [Lizenzen der Modelle](#lizenzen-der-modelle). Mit Pic2Laser erzeugte Bilder und SVGs fallen nicht
 unter die GPL – sie gehören dir.

@@ -833,9 +833,9 @@ const Tour = (() => {
    * Die Tour startet nur, wenn sie noch nie gezeigt wurde, und gilt ab dem Anzeigen als gesehen –
    * auch wenn das Programm mittendrin beendet wird, erscheint sie beim nächsten Start nicht wieder.
    */
-  function init({ loadDemo } = {}) {
+  function init({ loadDemo, auto = true } = {}) {
     onDemo = loadDemo;
-    if (seen()) return;
+    if (seen() || !auto) return;
     // kurz warten, bis das Layout steht; nicht über einen bereits offenen Dialog legen
     setTimeout(() => {
       if (document.querySelector('dialog.dialog[open]')) return;

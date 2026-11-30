@@ -566,6 +566,47 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Pfadsuche ist beschleunigt, Füllung und Umrisslinie laufen parallel in eigenen Prozessen.
   Vektorisierungs- und KI-Prozess werden beim Start vorgestartet.
 
+## Handy-Zugriff (Browser im Heimnetz)
+
+- **⚙ → Handy-Zugriff…** schaltet einen kleinen Webserver im Hauptprozess ein (`src/main/web-server.js`,
+  nur Node `http`, keine Abhängigkeit). Er liefert die Oberfläche aus `src/renderer` aus und bietet
+  dieselben Endpunkte wie `preload.js` an. Am Handy laufen Oberfläche, Bildverarbeitung und
+  Stichplanung (Web Worker), Vektorisierung, KI-Modelle, Historie, Presets und „An LightBurn“ am PC.
+- **Verbinden:** Der Dialog zeigt einen QR-Code mit `http://<PC-Adresse>:47811/#t=<Zugangscode>`.
+  Der Code steht im #-Teil (wird nie an einen Server geschickt), das Handy merkt ihn sich und
+  entfernt ihn aus der Adresszeile. Bei mehreren Netzwerken ist die Adresse wählbar.
+  Port belegt → ein freier Port.
+- **Sicherheit:** Standardmäßig aus. Nur Gegenstellen aus privaten Netzen (10/8, 172.16/12,
+  192.168/16, 169.254/16, fc00::/7, fe80::/10, localhost). Jeder API-Aufruf braucht den Zugangscode
+  (`Authorization: Bearer`, 256 Bit, Vergleich in konstanter Zeit). Keine CORS-Freigaben.
+  Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
+  Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
+  (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+- **Ein Gerät gleichzeitig:** Wer den Ereignisstrom zuletzt öffnet, ist aktiv. Andere Sitzungen
+  bekommen 409, das vorige Gerät einen Hinweis mit „Neu laden“, um wieder zu übernehmen.
+  Der Dialog am PC zeigt, welches Gerät verbunden ist. „Abbrechen“ am Handy stoppt auch Berechnungen
+  im Fenster am PC (gemeinsame Prozesse).
+- **Im Browser anders:**
+  - „Bild öffnen“ nutzt die Dateiauswahl, „Kamera“ die Kamera-App des Handys
+    (`<input capture>`, ohne HTTPS möglich).
+  - „Exportieren“ lädt herunter, mehrere Formate als ZIP (ohne Kompression, in `web-api.js`).
+  - „SVG speichern“ in der Historie lädt das SVG herunter.
+  - „Historie leeren“ fragt im Browser nach.
+  - Herausziehen, Speicherordner und Updates gibt es nicht.
+- **Handy-Ansicht** (unter 760 px Breite, auch im Fenster):
+  - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
+  - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
+  - „Geteilt“ zeigt Original und Ergebnis übereinander.
+  - Zwei Finger zoomen, ein Finger verschiebt.
+  - Größere Bedienelemente; die Einführungstour startet dort nicht von selbst.
+- **Übertragung:** `src/renderer/wire.js` bildet den Structured Clone von IPC nach. Ein JSON-Kopf,
+  dahinter die Typed Arrays roh (8-Byte-ausgerichtet), dazu BigInt, NaN und Infinity. Ereignisse
+  (`model-progress`) kommen über einen offenen `POST /api/events`-Strom
+  (`[Länge][Wire-Nachricht]`, alle 25 s ein Lebenszeichen). Bricht die Verbindung ab, verbindet
+  `web-api.js` neu. Bis dahin warten neue Aufrufe.
+- **Firewall:** Windows und macOS fragen beim ersten Einschalten eventuell, ob Pic2Laser Verbindungen
+  annehmen darf.
+
 ## Anpassung an den Rechner
 
 - Gesamter und **tatsächlich verfügbarer Arbeitsspeicher** wird je System ermittelt (macOS
@@ -637,6 +678,7 @@ Main-Prozess (src/main/main.js)
  ├─ prefs.js                          App-Vorlieben: GPU, Cache, auf der GPU gescheiterte Modelle
  ├─ resources.js                      RAM/CPU → Leistungsstufe und Grenzen
  ├─ updater.js                        Update-Prüfung (GitHub-Releases), Download, Installation je System
+ ├─ web-server.js                     Handy-Zugriff: Oberfläche + Endpunkte über HTTP im Heimnetz
  └─ preload.js                        window.api (contextIsolation + sandbox)
 Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ app.js            Oberfläche, Zustand, Ablauf eines Durchlaufs, Export, Historie
@@ -647,8 +689,15 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ restore.js        Altes Foto restaurieren
  ├─ encoders.js       SVG/PNG/JPG/BMP mit mm/DPI
  ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Konturfüllung/Satin/Steppstich, PES-, DST-, EXP-, JEF- und VP3-Ausgabe, Stichvorschau
- └─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
+ ├─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
+ ├─ wire.js           Übertragungsformat (Typed Arrays) für den Handy-Zugriff, auch im Main-Prozess
+ ├─ web-api.js        im Browser: window.api über fetch statt preload.js (im Fenster wirkungslos)
+ └─ vendor/qrcode.js  QR-Code-Erzeugung (qrcode-generator, MIT) für den Dialog „Handy-Zugriff“
 ```
+
+Neue `ipcMain`-Endpunkte in `main.js` immer über `ipc.handle(…)` anlegen: Das registriert sie für das
+Fenster und für den Handy-Zugriff. Was nur im Fenster Sinn ergibt, kommt in `DESKTOP_ONLY`. Im Browser
+braucht ein neuer Kanal außerdem einen Eintrag in `web-api.js`.
 
 Die Renderer-Module sind IIFEs, die ein globales Objekt anlegen (`Processing`, `AI`,
 `Segmentation`, `Restore`, `Encoders`). `processing.js`, `encoders.js` und `segmentation.js`

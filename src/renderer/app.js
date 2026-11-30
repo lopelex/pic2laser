@@ -1,6 +1,12 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI */
+/* global Processing, Encoders, Segmentation, AI, qrcode */
+
+// Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
+// kein Drag & Drop nach außen, Export als Download
+const WEB = !!window.api.isWeb;
+// Schmale Ansicht (Handy): Vorschau über den Einstellungen, Leiste unten (styles.css, bindMobileTabs)
+const MOBILE = window.matchMedia('(max-width: 760px)');
 
 window.api.version().then((v) => {
   const el = document.getElementById('appVersion');
@@ -3578,6 +3584,98 @@ function bindPerf() {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
+/* ------------------------------------------------------------------ */
+
+function setMobileTab(tab) {
+  document.body.dataset.mtab = tab;
+  for (const b of $$('#mobile-tabs button')) b.classList.toggle('active', b.dataset.mtab === tab);
+  requestAnimationFrame(renderMarkers); // Vorschau hat jetzt eine andere Größe
+}
+
+function bindMobileTabs() {
+  setMobileTab('edit');
+  for (const b of $$('#mobile-tabs button')) b.addEventListener('click', () => setMobileTab(b.dataset.mtab));
+}
+
+/* ------------------------------------------------------------------ */
+/* Handy-Zugriff: Freigabe im Heimnetz mit QR-Code                    */
+/* ------------------------------------------------------------------ */
+
+/** QR-Code als SVG (dunkle Module als ein Pfad). */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const q = 4; // Ruhezone
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${n + 2 * q} ${n + 2 * q}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  const bg = document.createElementNS(svg.namespaceURI, 'rect');
+  bg.setAttribute('width', '100%');
+  bg.setAttribute('height', '100%');
+  bg.setAttribute('fill', '#fff');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', '#000');
+  svg.append(bg, path);
+  return svg;
+}
+
+function bindWebShare() {
+  const api = window.api.web;
+  if (!api) return; // im Browser selbst gibt es die Freigabe nicht
+  let st = null;
+  let chosen = null; // gewählte Adresse (bei mehreren Netzwerken)
+
+  function render(s) {
+    if (!s) return;
+    st = s;
+    const on = !!s.enabled;
+    $('#web-on').checked = on;
+    const addrs = s.addresses || [];
+    let info = '';
+    if (s.error) info = `Die Freigabe ließ sich nicht starten: ${s.error}`;
+    else if (on && s.running && !addrs.length) info = 'Kein Heimnetz gefunden – ist der PC mit dem WLAN oder per Kabel mit dem Router verbunden?';
+    else if (on && s.running) info = `Freigegeben auf Port ${s.port}.`;
+    $('#web-info').textContent = info;
+    $('#web-connect').hidden = !(on && s.running && addrs.length);
+    if (!addrs.includes(chosen)) chosen = addrs[0] || null;
+    const sel = $('#web-address');
+    sel.replaceChildren(...addrs.map((a) => new Option(`http://${a}:${s.port}`, a, false, a === chosen)));
+    sel.hidden = addrs.length < 2;
+    if (chosen && s.token) {
+      const url = `http://${chosen}:${s.port}/#t=${s.token}`;
+      $('#web-qr').replaceChildren(qrSvg(url));
+      if (addrs.length < 2) $('#web-qr').title = `http://${chosen}:${s.port}`;
+    }
+    $('#web-client').textContent = s.client ? `Verbunden: ${s.client.address}` : 'Noch kein Gerät verbunden.';
+    $('#web-summary').textContent = !on ? 'Aus' : s.client ? `Verbunden (${s.client.address})` : s.running ? 'Freigegeben' : 'Fehler';
+  }
+
+  api.onState((s) => render({ ...st, ...s }));
+  api.status().then(render).catch(() => {});
+  $('#btn-web').addEventListener('click', async () => {
+    render(await api.status().catch(() => st));
+    $('#web-dialog').showModal();
+  });
+  $('#web-on').addEventListener('change', async (e) => {
+    e.target.disabled = true;
+    try { render(await api.set(e.target.checked)); } finally { e.target.disabled = false; }
+  });
+  $('#web-address').addEventListener('change', (e) => { chosen = e.target.value; render(st); });
+  $('#btn-web-rotate').addEventListener('click', async () => {
+    render(await api.rotate());
+    toast('Neuer Zugangscode – verbundene Geräte müssen den QR-Code neu scannen');
+  });
+}
+
 /** Stellt sicher, dass ein Modell vorhanden ist (lädt es bei Bedarf mit Fortschrittsanzeige). */
 async function ensureModel(id) {
   state.cancelledAt = 0; // neu angestoßener Download: Fortschritt wieder anzeigen
@@ -3897,8 +3995,14 @@ function bindCameraDialog() {
     }
   });
   dlg.addEventListener('close', stop);
-  $('#btn-camera').addEventListener('click', open);
-  $('#drop-camera').addEventListener('click', open);
+  // Im Browser: Kamera-App des Handys über die Dateiauswahl (getUserMedia ginge ohne HTTPS ohnehin nicht)
+  const openWeb = async (e) => {
+    e?.preventDefault();
+    const res = await window.api.openImage({ capture: true });
+    if (res) await loadImage(res.name, new Uint8Array(res.data));
+  };
+  $('#btn-camera').addEventListener('click', WEB ? openWeb : open);
+  $('#drop-camera').addEventListener('click', WEB ? openWeb : open);
 }
 
 /** Gemeinsames Verhalten aller Dialoge: [data-close] und Klick auf den abgedunkelten Hintergrund schließen. */
@@ -4127,8 +4231,13 @@ function renderResultInfo(exts) {
   const mm = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
   const size = `${mm(r.totalWmm ?? r.widthMm)} × ${mm(r.totalHmm ?? r.heightMm)} mm`;
   const raster = exts.some((e) => e === 'png' || e === 'jpg' || e === 'bmp') ? ` · ${Math.round(r.dpi)} DPI` : '';
-  el.textContent = `⤴ ${MOD_KEY} + Ziehen: ${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
-  el.title = `Mit gedrückter ${MOD_KEY}-Taste das Ergebnis herausziehen, z. B. direkt in LightBurn, den Finder oder Explorer. Formate unter „Exportformate“.`;
+  if (WEB) {
+    el.textContent = `${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
+    el.title = 'Formate, die „Exportieren“ herunterlädt (mehrere als ZIP). Auswahl unter „Exportformate“.';
+  } else {
+    el.textContent = `⤴ ${MOD_KEY} + Ziehen: ${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
+    el.title = `Mit gedrückter ${MOD_KEY}-Taste das Ergebnis herausziehen, z. B. direkt in LightBurn, den Finder oder Explorer. Formate unter „Exportformate“.`;
+  }
   el.hidden = false;
 }
 
@@ -4146,6 +4255,7 @@ function resetOriginalDrag() {
 
 /** Bereitet das optimierte Original als PNG zum Herausziehen vor (im Hintergrund, nur bei Änderungen). */
 function scheduleOriginalDrag(s, work, mask) {
+  if (WEB) return; // im Browser kein Herausziehen – PNG nicht umsonst erzeugen
   const key = `${upTag(s)}|${mask ? s.maskKey : 'none'}|${work.width}x${work.height}`;
   if (key === origDrag.key) return;
   clearTimeout(origDrag.timer);
@@ -4333,10 +4443,14 @@ async function exportCurrent() {
   }
   if (!written) return;
 
-  toast(`${written.length} Datei(en) gespeichert${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem, {
-    label: 'Im Ordner zeigen',
-    action: () => window.api.showInFolder(written[0]),
-  });
+  if (WEB) {
+    toast(`${written.length > 1 ? `${written.length} Dateien als ZIP` : written[0]} heruntergeladen${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem);
+  } else {
+    toast(`${written.length} Datei(en) gespeichert${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem, {
+      label: 'Im Ordner zeigen',
+      action: () => window.api.showInFolder(written[0]),
+    });
+  }
   await saveToHistory(true);
 }
 
@@ -4573,10 +4687,11 @@ function renderHistory() {
 
     const actions = document.createElement('div');
     actions.className = 'actions';
-    actions.append(
+    actions.append(...[
       iconButton('⤓', 'SVG speichern', async () => {
         const p = await window.api.history.exportSvg(e.id);
-        if (p) toast('SVG gespeichert', false, { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(p) });
+        if (p && WEB) toast(`${p} heruntergeladen`);
+        else if (p) toast('SVG gespeichert', false, { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(p) });
       }),
       iconButton('✎', 'Umbenennen', () => startRename(e)),
       iconButton('⧉', 'Duplizieren', async () => {
@@ -4589,7 +4704,7 @@ function renderHistory() {
         }
       }),
       mergeButton(e),
-      iconButton('📁', 'Speicherordner öffnen', async () => {
+      !WEB && iconButton('📁', 'Speicherordner öffnen', async () => {
         try {
           const r = await window.api.history.openFolder(e.id);
           if (r?.error) toast(`Ordner ließ sich nicht direkt öffnen (${r.error}) – versuche Dateimanager: ${r.dir}`, true);
@@ -4603,11 +4718,12 @@ function renderHistory() {
         if (state.historyId === e.id) state.historyId = null;
         await refreshHistory();
       }),
-    );
+    ].filter(Boolean)); // Ordner öffnen gibt es im Browser nicht
 
     li.append(thumb, info, actions);
     li.addEventListener('click', (ev) => {
       if (ev.detail > 1 || historyRename) return; // Doppelklick (Umbenennen) öffnet nicht ein zweites Mal
+      if (MOBILE.matches) setMobileTab('edit'); // Handy: Historie ist eine eigene Seite – zurück zum Bild
       openHistoryEntry(e.id);
     });
     list.append(li);
@@ -5264,6 +5380,46 @@ function bindView() {
     drag = null;
     document.body.classList.remove('panning');
   });
+  // Zwei Finger (Handy, Tablet): zoomen um die Mitte zwischen den Fingern, dabei verschieben.
+  // Ein Finger verschiebt wie die Maus oben; touch-action: none in styles.css hält den Browser heraus.
+  const touches = new Map(); // pointerId → { x, y }
+  let pinch = null;
+  const pinchInfo = () => {
+    const [a, b] = [...touches.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  for (const scroller of $$('.pane-scroll')) {
+    scroller.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && state.source) {
+        drag = null; // kein Verschieben mit einem Finger mehr
+        suppressClick = true; // zweiter Finger setzt keinen Klickpunkt
+        pinch = { scroller, zoom: state.zoom, ...pinchInfo() };
+      }
+    });
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || touches.size !== 2) return;
+    const now = pinchInfo();
+    if (!pinch.dist) return;
+    setZoomValue(pinch.zoom * (now.dist / pinch.dist), { scroller: pinch.scroller, x: now.x, y: now.y });
+    // Mitte zwischen den Fingern mitbewegen
+    pinch.scroller.scrollLeft -= now.x - pinch.x;
+    pinch.scroller.scrollTop -= now.y - pinch.y;
+    pinch.x = now.x;
+    pinch.y = now.y;
+  });
+  const touchEnd = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  window.addEventListener('pointerup', touchEnd);
+  window.addEventListener('pointercancel', touchEnd);
+
   // Klick nach dem Verschieben nicht als Punkt werten
   $('#img-original').addEventListener('click', (e) => {
     if (!suppressClick) return;
@@ -5672,6 +5828,8 @@ bindCancel();
 bindMerge();
 bindPerf();
 refreshPerf();
+bindWebShare();
+bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
 window.addEventListener('resize', renderMarkers);
@@ -5698,5 +5856,6 @@ function bindTour() {
     if (open && open.id !== 'manual-dialog') return; // nicht über einen anderen Dialog legen
     Manual.toggle();
   });
-  Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes) });
+  // Am Handy nicht von selbst starten: Die Tour zeigt die Desktop-Oberfläche (über das Handbuch weiter erreichbar)
+  Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes), auto: !MOBILE.matches });
 }
