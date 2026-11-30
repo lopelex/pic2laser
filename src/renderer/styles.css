@@ -1328,3 +1328,8 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   #preset-select { min-height: 34px; padding-top: 4px; padding-bottom: 4px; font-size: 15px; }
   #preset-hint { margin-top: 4px; }
 }
+@media (max-width: 760px) {
+  /* kleinere Schrift: iOS zoomt bei Feldern unter 16 px nicht mehr hinein (maximum-scale=1 im Viewport) */
+  input[type=number], input[type=search], input[type=text], select { font-size: 14px; min-height: 32px; }
+  #preset-select { font-size: 13px; min-height: 30px; }
+}
