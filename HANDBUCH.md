@@ -191,7 +191,8 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
   aus älteren Versionen stehen unter *Sticken*, wenn ein Stickformat (PES, DST, EXP, JEF, VP3) gewählt ist und der Modus eine
   Stickdatei liefert, sonst unter *Lasern*.
 - **Zurücksetzen** (Icon-Knopf mit kreisförmigem Pfeil): alle Einstellungen auf Standard, die Exportformate
-  bleiben.
+  bleiben. Alle Bereiche der Seitenleiste werden dabei eingeklappt. (Am PC merkt sich Pic2Laser sonst,
+  welche Bereiche offen sind; am Handy starten sie immer eingeklappt.)
 - Nach Änderungen an einem gewählten Preset erscheint ein Hinweis darunter.
 
 ---

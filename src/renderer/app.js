@@ -474,7 +474,8 @@ window.restoreRevealedStages = restoreRevealedStages;
 
 function bindStages() {
   for (const stage of $$('.stage')) {
-    setStageCollapsed(stage, stageCollapsed(stage.dataset.stage), false);
+    // Handy: bei jedem Start alles eingeklappt (wenig Platz); am PC der gemerkte Zustand
+    setStageCollapsed(stage, MOBILE.matches || stageCollapsed(stage.dataset.stage), false);
     stage.querySelector('.stage-head').addEventListener('click', () => {
       tempOpenStages.delete(stage);
       setStageCollapsed(stage, !stage.classList.contains('collapsed'));
@@ -489,6 +490,13 @@ function bindStages() {
     tempOpenStages.clear();
     refreshStagesAll();
   });
+}
+
+/** Alle Bereiche einklappen (Zurücksetzen der Einstellungen) – und so merken. */
+function collapseAllStages() {
+  for (const s of $$('.stage')) setStageCollapsed(s, true);
+  tempOpenStages.clear();
+  refreshStagesAll();
 }
 
 /** Symbol und Tooltip des Knopfs „Alle auf-/zuklappen“ passend zum Zustand. */
@@ -739,6 +747,7 @@ function bindControls() {
     renderPresets();
     persistSettings();
     syncControls();
+    collapseAllStages(); // frischer Start: alle Bereiche zu (Handy und PC)
     scheduleProcess();
   });
 }

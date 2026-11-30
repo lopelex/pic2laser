@@ -533,7 +533,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
   (Größe, Formate, Stickdatei). Alle sind einklappbar. Eingeklappt zeigt die Kopfzeile, was eingeschaltet ist, ein Punkt
-  markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. Ein Icon-Knopf im festen Preset-Kopf
+  markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. In der Handy-Ansicht starten
+  dagegen immer alle Bereiche eingeklappt. **Zurücksetzen** klappt überall alle Bereiche ein. Ein Icon-Knopf im festen Preset-Kopf
   klappt alle Bereiche auf bzw. ein. Die Tour klappt Bereiche
   bei Bedarf auf. KI-Modelle und Leistung liegen im Zahnrad-Menü oben rechts; die Historie-Spalte
   bleibt eingeklappt, solange sie leer ist.
