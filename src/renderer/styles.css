@@ -1269,3 +1269,39 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 }
 /* Tour und Dialoge: sichtbare Höhe (Adressleiste am Handy), ältere Browser ohne dvh nehmen vh */
 .tour { height: 100vh; height: 100dvh; }
+
+/* Dialog „Stickparameter je Farbe“ am Handy: Vorschau oben, darunter Farben ODER gewählte Farbe */
+.emb-tabs, .emb-view-hint-touch { display: none; }
+@media (pointer: coarse) {
+  .emb-view { touch-action: none; }
+  .emb-view-hint { display: none; }
+  .emb-view-hint-touch { display: block; }
+}
+@media (max-width: 760px) {
+  .emb-dialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); max-height: none; }
+  .emb-dialog .dialog-head { padding: 10px 12px 8px; }
+  .emb-dialog .dialog-sub { display: none; }
+  .emb-body { display: flex; flex-direction: column; }
+  .emb-main { order: 0; flex: 0 0 38%; border-bottom: 1px solid var(--border); }
+  .emb-tabs { order: 1; display: flex; flex: none; margin: 8px 10px 0; }
+  .emb-tabs button { flex: 1 1 0; text-align: center; }
+  .emb-side, .emb-edit { order: 2; flex: 1 1 auto; min-height: 0; border: 0; padding: 10px 12px; }
+  .emb-body[data-etab=layers] .emb-edit, .emb-body[data-etab=edit] .emb-side { display: none; }
+  .emb-view-tools { right: 8px; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+  .emb-stats { padding: 6px 10px; font-size: 11px; }
+  .emb-layer { padding: 8px 10px; }
+  .emb-layer input[type=checkbox] { width: 20px; height: 20px; }
+  .emb-layer { grid-template-columns: 20px 20px minmax(0, 1fr); }
+  .emb-layer-name { font-size: 14px; }
+  .emb-layer-sum { font-size: 12px; }
+  .emb-why { font-size: 12.5px; }
+  .emb-dialog .dialog-foot { padding: 8px 12px; }
+}
+@media (max-width: 760px) {
+  /* Werkzeuge über der Stichvorschau knapp halten – sie verdecken sonst ein Drittel der Stiche */
+  .emb-view-tools { top: 4px; left: 4px; right: 4px; padding: 2px 6px; gap: 2px 8px; font-size: 11px; background: rgba(22, 24, 29, .7); }
+  .emb-view-tools .check { padding: 0; gap: 4px; }
+  .emb-view-tools .check input { width: 14px; height: 14px; }
+  .emb-view-tools .btn-small { padding: 2px 8px; font-size: 11px; margin-left: auto; }
+  .emb-view-hint-touch { display: none; }
+}

@@ -2745,12 +2745,19 @@ const fmtMm1 = (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`;
 const fmtMm2 = (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`;
 const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** Handy: unter der Stichvorschau Farbliste („layers“) oder Einstellungen der gewählten Farbe („edit“) zeigen. */
+function setEmbTab(tab) {
+  $('#emb-dialog .emb-body').dataset.etab = tab;
+  for (const b of $$('#emb-tabs button')) b.classList.toggle('active', b.dataset.etab === tab);
+}
+
 function openEmbDialog() {
   const r = state.result;
   if (!r || !r.emb) return toast(embroideryProblem(r, state.settings) || 'Kein Ergebnis zum Sticken.', true);
   embDlg.sel = Math.max(0, Math.min(embDlg.sel, embLayerList(r).length - 1));
   embDlg.view = null; // beim ersten Zeichnen einpassen
   embDlg.sig = '';
+  setEmbTab('layers');
   $('#emb-dialog').showModal();
   renderEmbDialog();
 }
@@ -3042,7 +3049,10 @@ function bindEmbDialog() {
     if (embDlg.sel !== i) embDlg.refocus = true;
     embDlg.sel = i;
     renderEmbDialog();
+    // Handy: Tipp auf eine Farbe (nicht aufs Häkchen) zeigt gleich ihre Einstellungen
+    if (MOBILE.matches && !e.target.matches('input[type=checkbox]')) setEmbTab('edit');
   });
+  for (const b of $$('#emb-tabs button')) b.addEventListener('click', () => setEmbTab(b.dataset.etab));
   const edit = $('#emb-edit');
   const onInput = (e) => {
     const el = e.target.closest('[data-p]');
@@ -3114,19 +3124,52 @@ function bindEmbDialog() {
     drawEmbCanvas();
   }, { passive: false });
   let drag = null;
+  // zwei Finger: zoomen; der Stichpunkt unter der Fingermitte bleibt dort (absolut gerechnet)
+  const fingers = new Map(); // pointerId → { x, y }
+  let pinch = null;
+  const mid = () => {
+    const [a, b] = [...fingers.values()];
+    const rect = view.getBoundingClientRect();
+    return { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
   view.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('.emb-view-tools') || !embDlg.view) return;
     embAnim++;
-    drag = { x: e.clientX, y: e.clientY, ox: embDlg.view.ox, oy: embDlg.view.oy };
-    view.setPointerCapture(e.pointerId);
+    try { view.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg – Ziehen geht trotzdem */ }
+    if (e.pointerType === 'touch') {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        drag = null;
+        const m = mid(), v = embDlg.view;
+        pinch = { d: m.d, scale: v.scale, px: (m.x - v.ox) / v.scale, py: (m.y - v.oy) / v.scale };
+        return;
+      }
+      if (fingers.size > 2) return;
+    }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: embDlg.view.ox, oy: embDlg.view.oy };
     view.classList.add('dragging');
   });
   view.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size === 2) {
+      const m = mid();
+      if (!pinch.d) return;
+      const scale = Math.min(60, Math.max(0.02, pinch.scale * (m.d / pinch.d)));
+      embDlg.view = { scale, ox: m.x - pinch.px * scale, oy: m.y - pinch.py * scale };
+      drawEmbCanvas();
+      return;
+    }
+    if (!drag || e.pointerId !== drag.id) return;
     embDlg.view = { ...embDlg.view, ox: drag.ox + e.clientX - drag.x, oy: drag.oy + e.clientY - drag.y };
     drawEmbCanvas();
   });
-  const end = () => { drag = null; view.classList.remove('dragging'); };
+  const end = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    if (drag && drag.id !== e.pointerId) return;
+    drag = null;
+    view.classList.remove('dragging');
+  };
   view.addEventListener('pointerup', end);
   view.addEventListener('pointercancel', end);
   view.addEventListener('dblclick', (e) => {

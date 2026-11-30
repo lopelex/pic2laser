@@ -622,6 +622,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Aufsetzen (gedrückt halten wiederholt). So verstellt Scrollen durch die Einstellungen nichts mehr
   (`bindTouchSliders` in `app.js`).
   - Größere Bedienelemente.
+  - Dialog „Stickparameter je Farbe“: oben die Stichvorschau (zwei Finger zoomen, ein Finger verschiebt,
+    der Stichpunkt zwischen den Fingern bleibt fest), darunter umschaltbar **Farben** (Stoff, Faden
+    schneiden, Farbliste) oder **Gewählte Farbe** (Automatik-Begründung und Regler). Ein Tipp auf eine
+    Farbe öffnet direkt ihre Einstellungen, das Häkchen schaltet sie nur ein oder aus.
   - Handbuch: Kopf mit ✕ oben rechts, darunter **Inhalt** · Suche · **Tour starten**. Das
     Inhaltsverzeichnis liegt über dem Text und schließt sich nach Antippen eines Kapitels.
     Beim Öffnen springt der Cursor nicht ins Suchfeld (sonst verdeckt die Tastatur das Handbuch).

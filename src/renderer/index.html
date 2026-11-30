@@ -960,7 +960,12 @@
       </div>
       <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
     </div>
-    <div class="emb-body">
+    <div class="emb-body" data-etab="layers">
+      <!-- nur am Handy: unter der Vorschau zwischen Farbliste und Einstellungen der gewählten Farbe wechseln -->
+      <div class="segmented small emb-tabs" id="emb-tabs" role="tablist">
+        <button type="button" data-etab="layers" class="active" role="tab">Farben</button>
+        <button type="button" data-etab="edit" role="tab">Gewählte Farbe</button>
+      </div>
       <aside class="emb-side">
         <label class="field" title="Grundwerte der Automatik">
           <span>Stoff</span>
@@ -989,6 +994,7 @@
             <button class="btn btn-small" id="emb-fit" title="Ganzes Motiv zeigen (Doppelklick)">Einpassen</button>
           </div>
           <p class="emb-view-hint">Mausrad = Zoom · Ziehen = Verschieben · Doppelklick = Einpassen</p>
+          <p class="emb-view-hint emb-view-hint-touch">Zwei Finger = Zoom · ein Finger = Verschieben</p>
           <p class="emb-busy" id="emb-busy" hidden>Stiche werden geplant …</p>
         </div>
         <p class="emb-stats" id="emb-stats"></p>
