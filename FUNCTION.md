@@ -501,7 +501,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Presets, Modi, Regler mit dem Finger, Vorschau mit zwei Fingern, Größe, Export als Download/ZIP und
   „An LightBurn“ zum PC sowie die abgeglichene Historie. Die Tour schaltet dafür selbst zwischen
   *Bearbeiten* und *Vorschau* um. Die Karte steht in voller Breite über oder unter dem hervorgehobenen
-  Element. Gesehen wird je Browser gemerkt, sie erscheint also auf dem Handy einmal von selbst.
+  Element. Gesehen wird je Browser gemerkt, sie erscheint also auf dem Handy einmal von selbst – im
+  Browser erst, wenn die Verbindung mit gültigem Zugangscode steht (`window.api.whenConnected`).
 - **Abbrechen** jederzeit über ×, „Tour beenden“ oder Esc; Pfeiltasten blättern.
 - **Neu starten** über „Tour starten“ im Handbuch (? oben rechts oder F1). Bei späteren Starts erscheint sie nicht mehr
   (gilt ab dem Anzeigen als gesehen, auch bei Abbruch).

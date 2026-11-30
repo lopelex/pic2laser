@@ -366,6 +366,8 @@
 
   window.api = {
     isWeb: true,
+    // erfüllt, sobald die Verbindung mit gültigem Zugangscode steht (z. B. erst dann die Einführungstour)
+    whenConnected: () => ready,
     version: () => call('app-version'),
     manual: () => call('manual-read'),
     update: {

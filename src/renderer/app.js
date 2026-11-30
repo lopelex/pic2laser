@@ -6103,5 +6103,8 @@ function bindTour() {
     Manual.toggle();
   });
   // Am Handy mit eigenen Schritten (tour.js, MOBILE_STEPS)
-  Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes) });
+  // Im Browser erst, wenn die Verbindung steht – sonst läge die Tour über der Eingabe des Zugangscodes
+  const initTour = () => Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes) });
+  if (WEB && window.api.whenConnected) window.api.whenConnected().then(initTour);
+  else initTour();
 }
