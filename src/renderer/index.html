@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'" />
   <title>Pic2Laser</title>
@@ -38,6 +39,14 @@
       <span class="menu-title">Leistung…</span>
       <span class="menu-sub" id="perf-summary"></span>
     </button>
+    <button class="menu-item desktop-only" id="btn-web" role="menuitem" title="Pic2Laser im Heimnetz freigeben und vom Handy-Browser aus bedienen">
+      <span class="menu-title">Handy-Zugriff…</span>
+      <span class="menu-sub" id="web-summary"></span>
+    </button>
+    <button class="menu-item" id="btn-fullscreen" role="menuitem" hidden title="Adressleiste und Navigationsleiste des Browsers ausblenden">
+      <span class="menu-title" id="fullscreen-title">Vollbild</span>
+      <span class="menu-sub">Browser-Leisten ausblenden</span>
+    </button>
   </div>
 
   <main class="layout">
@@ -50,10 +59,12 @@
             <button data-value="laser" title="Vorlagen für die Lasergravur (SVG, PNG …)">Lasern</button>
             <button data-value="emb" title="Vorlagen für Stickdateien (PES) – nach Stoff, Stil und Farbanzahl">Sticken</button>
           </div>
+          <!-- nur am Handy: die vier Werkzeuge liegen hinter diesem Knopf -->
+          <button type="button" class="tool-btn preset-more" id="btn-preset-more" title="Weitere Aktionen" aria-label="Weitere Aktionen" aria-haspopup="menu" aria-expanded="false" aria-controls="preset-actions">⋯</button>
           <div class="preset-tools" id="preset-actions">
             <button type="button" class="tool-btn" id="btn-preset-new" title="Aktuelle Einstellungen als eigenes Preset speichern" aria-label="Preset speichern"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M8 3v5h7V3"/><path d="M8 21v-6h8v6"/></svg></button>
             <button type="button" class="tool-btn" id="btn-preset-delete" title="Eigenes Preset löschen (nur bei eigenen Presets)" aria-label="Preset löschen" disabled><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>
-            <button type="button" class="tool-btn" id="btn-reset" title="Alle Einstellungen auf die Standardwerte zurücksetzen (Exportformate bleiben erhalten)" aria-label="Einstellungen zurücksetzen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
+            <button type="button" class="tool-btn" id="btn-reset" title="Alle Einstellungen auf die Standardwerte zurücksetzen und alle Bereiche einklappen (Exportformate bleiben erhalten)" aria-label="Einstellungen zurücksetzen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg></button>
             <button type="button" class="tool-btn stages-all" id="btn-stages-all" title="Alle Bereiche aufklappen" aria-label="Alle Bereiche aufklappen"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="sa-open" d="M7 9l5-5 5 5M7 15l5 5 5-5"/><path class="sa-close" d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg></button>
           </div>
         </div>
@@ -810,6 +821,12 @@
             <div class="drop-title">Bild hierher ziehen</div>
             <div class="drop-sub">PNG, JPG, WebP, BMP, GIF … oder <a href="#" id="drop-open">Datei auswählen</a>
               · <a href="#" id="drop-camera">mit Kamera aufnehmen</a></div>
+            <!-- Handy: kein Ziehen, stattdessen zwei große Knöpfe -->
+            <div class="drop-mobile">
+              <button class="btn btn-primary" type="button" id="drop-btn-camera"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto aufnehmen</button>
+              <button class="btn" type="button" id="drop-btn-open"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Bild auswählen</button>
+              <p class="drop-formats">PNG, JPG, WebP, BMP, GIF, SVG …</p>
+            </div>
           </div>
         </div>
       </div>
@@ -839,6 +856,13 @@
       </div>
     </aside>
   </main>
+
+  <!-- Nur am Handy (schmale Ansicht): zwischen Bearbeiten, großer Vorschau und Historie wechseln -->
+  <nav class="mobile-tabs" id="mobile-tabs" aria-label="Ansicht">
+    <button type="button" data-mtab="edit" class="active"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Bearbeiten</button>
+    <button type="button" data-mtab="view"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Vorschau</button>
+    <button type="button" data-mtab="history"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Historie</button>
+  </nav>
 
   <!-- KI-Modelle verwalten -->
   <dialog class="dialog" id="models-dialog" aria-labelledby="models-title">
@@ -895,6 +919,50 @@
     </div>
   </dialog>
 
+  <!-- Zugriff vom Handy-Browser über das Heimnetz -->
+  <dialog class="dialog dialog-narrow" id="web-dialog" aria-labelledby="web-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="web-title">Handy-Zugriff</h2>
+        <p class="dialog-sub">Pic2Laser im Browser des Handys bedienen – gerechnet wird hier am PC</p>
+      </div>
+      <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
+    </div>
+    <div class="dialog-body">
+      <section class="dialog-section">
+        <label class="check"><input type="checkbox" id="web-on" /> Im Heimnetz freigeben</label>
+        <p class="perf-status" id="web-info"></p>
+        <div class="web-connect" id="web-connect" hidden>
+          <div class="web-qr" id="web-qr" role="img" aria-label="QR-Code mit Adresse und Zugangscode"></div>
+          <div class="web-connect-text">
+            <p class="hint">Mit der Kamera des Handys scannen – oder die Adresse im Browser des Handys öffnen und den
+              Zugangscode eingeben. Handy und PC müssen im selben WLAN sein.</p>
+            <select id="web-address" title="Adresse dieses PCs im Heimnetz (bei mehreren Netzwerken die des WLANs wählen)"></select>
+            <div class="web-copy">
+              <span class="web-copy-label">Adresse</span>
+              <code id="web-url"></code>
+              <button class="btn btn-small" id="btn-web-copy-url" title="Adresse kopieren – im Browser des Handys eingeben">Kopieren</button>
+            </div>
+            <div class="web-copy">
+              <span class="web-copy-label">Zugangscode</span>
+              <code id="web-code"></code>
+              <button class="btn btn-small" id="btn-web-copy-code" title="Zugangscode kopieren – das Handy fragt beim ersten Öffnen danach">Kopieren</button>
+            </div>
+            <p class="perf-status" id="web-client"></p>
+            <button class="btn btn-small" id="btn-web-rotate" title="Neuen Zugangscode erzeugen: Bisher verbundene Geräte müssen den neuen QR-Code scannen">Neuer Zugangscode</button>
+          </div>
+        </div>
+        <p class="hint">Nur Geräte aus dem eigenen Netz mit dem Zugangscode aus dem QR-Code kommen hinein, immer nur eines
+          gleichzeitig. Am Handy laufen Vorschau und Bildbearbeitung, Vektorisierung und KI-Modelle rechnen hier am PC.
+          Beim ersten Einschalten fragt die Firewall eventuell, ob Pic2Laser Verbindungen annehmen darf (privates Netz erlauben).</p>
+      </section>
+    </div>
+    <div class="dialog-foot">
+      <span></span>
+      <button class="btn" data-close>Schließen</button>
+    </div>
+  </dialog>
+
   <!-- Stickparameter je Farbe mit Stichvorschau -->
   <dialog class="dialog emb-dialog" id="emb-dialog" aria-labelledby="emb-title">
     <div class="dialog-head">
@@ -904,7 +972,12 @@
       </div>
       <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
     </div>
-    <div class="emb-body">
+    <div class="emb-body" data-etab="layers">
+      <!-- nur am Handy: unter der Vorschau zwischen Farbliste und Einstellungen der gewählten Farbe wechseln -->
+      <div class="segmented small emb-tabs" id="emb-tabs" role="tablist">
+        <button type="button" data-etab="layers" class="active" role="tab">Farben</button>
+        <button type="button" data-etab="edit" role="tab">Gewählte Farbe</button>
+      </div>
       <aside class="emb-side">
         <label class="field" title="Grundwerte der Automatik">
           <span>Stoff</span>
@@ -933,6 +1006,7 @@
             <button class="btn btn-small" id="emb-fit" title="Ganzes Motiv zeigen (Doppelklick)">Einpassen</button>
           </div>
           <p class="emb-view-hint">Mausrad = Zoom · Ziehen = Verschieben · Doppelklick = Einpassen</p>
+          <p class="emb-view-hint emb-view-hint-touch">Zwei Finger = Zoom · ein Finger = Verschieben</p>
           <p class="emb-busy" id="emb-busy" hidden>Stiche werden geplant …</p>
         </div>
         <p class="emb-stats" id="emb-stats"></p>
@@ -1005,6 +1079,7 @@
         <p class="dialog-sub">Alle Funktionen und Dialoge – Lasern und Sticken (F1)</p>
       </div>
       <div class="manual-tools">
+        <button class="btn btn-small manual-toc-btn" id="manual-toc" type="button" aria-expanded="false" aria-controls="manual-nav" title="Inhaltsverzeichnis ein-/ausblenden">Inhalt</button>
         <input type="search" id="manual-search" placeholder="Im Handbuch suchen…" aria-label="Im Handbuch suchen" />
         <span class="manual-hits" id="manual-hits"></span>
         <button class="btn btn-small" id="manual-tour" title="Einführungstour starten">Tour starten</button>
@@ -1019,6 +1094,9 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="wire.js"></script>
+  <script src="web-api.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <script src="processing.js"></script>
   <script src="ai.js"></script>
   <script src="restore.js"></script>

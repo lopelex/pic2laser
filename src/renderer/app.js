@@ -1,6 +1,12 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI */
+/* global Processing, Encoders, Segmentation, AI, qrcode */
+
+// Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
+// kein Drag & Drop nach außen, Export als Download
+const WEB = !!window.api.isWeb;
+// Schmale Ansicht (Handy): Vorschau über den Einstellungen, Leiste unten (styles.css, bindMobileTabs)
+const MOBILE = window.matchMedia('(max-width: 760px)');
 
 window.api.version().then((v) => {
   const el = document.getElementById('appVersion');
@@ -468,7 +474,8 @@ window.restoreRevealedStages = restoreRevealedStages;
 
 function bindStages() {
   for (const stage of $$('.stage')) {
-    setStageCollapsed(stage, stageCollapsed(stage.dataset.stage), false);
+    // Handy: bei jedem Start alles eingeklappt (wenig Platz); am PC der gemerkte Zustand
+    setStageCollapsed(stage, MOBILE.matches || stageCollapsed(stage.dataset.stage), false);
     stage.querySelector('.stage-head').addEventListener('click', () => {
       tempOpenStages.delete(stage);
       setStageCollapsed(stage, !stage.classList.contains('collapsed'));
@@ -483,6 +490,13 @@ function bindStages() {
     tempOpenStages.clear();
     refreshStagesAll();
   });
+}
+
+/** Alle Bereiche einklappen (Zurücksetzen der Einstellungen) – und so merken. */
+function collapseAllStages() {
+  for (const s of $$('.stage')) setStageCollapsed(s, true);
+  tempOpenStages.clear();
+  refreshStagesAll();
 }
 
 /** Symbol und Tooltip des Knopfs „Alle auf-/zuklappen“ passend zum Zustand. */
@@ -733,6 +747,7 @@ function bindControls() {
     renderPresets();
     persistSettings();
     syncControls();
+    collapseAllStages(); // frischer Start: alle Bereiche zu (Handy und PC)
     scheduleProcess();
   });
 }
@@ -2739,12 +2754,19 @@ const fmtMm1 = (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`;
 const fmtMm2 = (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`;
 const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** Handy: unter der Stichvorschau Farbliste („layers“) oder Einstellungen der gewählten Farbe („edit“) zeigen. */
+function setEmbTab(tab) {
+  $('#emb-dialog .emb-body').dataset.etab = tab;
+  for (const b of $$('#emb-tabs button')) b.classList.toggle('active', b.dataset.etab === tab);
+}
+
 function openEmbDialog() {
   const r = state.result;
   if (!r || !r.emb) return toast(embroideryProblem(r, state.settings) || 'Kein Ergebnis zum Sticken.', true);
   embDlg.sel = Math.max(0, Math.min(embDlg.sel, embLayerList(r).length - 1));
   embDlg.view = null; // beim ersten Zeichnen einpassen
   embDlg.sig = '';
+  setEmbTab('layers');
   $('#emb-dialog').showModal();
   renderEmbDialog();
 }
@@ -3036,7 +3058,10 @@ function bindEmbDialog() {
     if (embDlg.sel !== i) embDlg.refocus = true;
     embDlg.sel = i;
     renderEmbDialog();
+    // Handy: Tipp auf eine Farbe (nicht aufs Häkchen) zeigt gleich ihre Einstellungen
+    if (MOBILE.matches && !e.target.matches('input[type=checkbox]')) setEmbTab('edit');
   });
+  for (const b of $$('#emb-tabs button')) b.addEventListener('click', () => setEmbTab(b.dataset.etab));
   const edit = $('#emb-edit');
   const onInput = (e) => {
     const el = e.target.closest('[data-p]');
@@ -3108,19 +3133,52 @@ function bindEmbDialog() {
     drawEmbCanvas();
   }, { passive: false });
   let drag = null;
+  // zwei Finger: zoomen; der Stichpunkt unter der Fingermitte bleibt dort (absolut gerechnet)
+  const fingers = new Map(); // pointerId → { x, y }
+  let pinch = null;
+  const mid = () => {
+    const [a, b] = [...fingers.values()];
+    const rect = view.getBoundingClientRect();
+    return { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
   view.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('.emb-view-tools') || !embDlg.view) return;
     embAnim++;
-    drag = { x: e.clientX, y: e.clientY, ox: embDlg.view.ox, oy: embDlg.view.oy };
-    view.setPointerCapture(e.pointerId);
+    try { view.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg – Ziehen geht trotzdem */ }
+    if (e.pointerType === 'touch') {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        drag = null;
+        const m = mid(), v = embDlg.view;
+        pinch = { d: m.d, scale: v.scale, px: (m.x - v.ox) / v.scale, py: (m.y - v.oy) / v.scale };
+        return;
+      }
+      if (fingers.size > 2) return;
+    }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: embDlg.view.ox, oy: embDlg.view.oy };
     view.classList.add('dragging');
   });
   view.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size === 2) {
+      const m = mid();
+      if (!pinch.d) return;
+      const scale = Math.min(60, Math.max(0.02, pinch.scale * (m.d / pinch.d)));
+      embDlg.view = { scale, ox: m.x - pinch.px * scale, oy: m.y - pinch.py * scale };
+      drawEmbCanvas();
+      return;
+    }
+    if (!drag || e.pointerId !== drag.id) return;
     embDlg.view = { ...embDlg.view, ox: drag.ox + e.clientX - drag.x, oy: drag.oy + e.clientY - drag.y };
     drawEmbCanvas();
   });
-  const end = () => { drag = null; view.classList.remove('dragging'); };
+  const end = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    if (drag && drag.id !== e.pointerId) return;
+    drag = null;
+    view.classList.remove('dragging');
+  };
   view.addEventListener('pointerup', end);
   view.addEventListener('pointercancel', end);
   view.addEventListener('dblclick', (e) => {
@@ -3578,6 +3636,196 @@ function bindPerf() {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Vollbild im Browser (Handy-Zugriff)                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Blendet Adressleiste und Navigationsleiste des Browsers aus (Android: auch die Systemleiste).
+ * Die Fullscreen-API braucht kein HTTPS, aber einen Tipp des Nutzers. Wer Vollbild eingeschaltet hat,
+ * kommt nach dem Neuladen mit dem ersten Tipp wieder hinein. Verlassen (Zurück-Geste, Menü) schaltet
+ * das ab. iPhone-Safari kennt die API für Seiten nicht – dort bleibt der Menüpunkt verborgen.
+ */
+function bindFullscreen() {
+  const btn = $('#btn-fullscreen');
+  if (!WEB || !document.fullscreenEnabled) return;
+  const KEY = 'pic2laser-fullscreen';
+  const want = (on) => { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* egal */ } };
+  const wanted = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+  const enter = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    .catch((err) => toast(`Vollbild nicht möglich: ${err.message}`, true));
+  const render = () => {
+    $('#fullscreen-title').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+  };
+  btn.hidden = false;
+  render();
+  btn.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      want(false);
+      document.exitFullscreen().catch(() => {});
+    } else {
+      want(true);
+      enter();
+    }
+  });
+  let entering = false;
+  document.addEventListener('fullscreenchange', () => {
+    render();
+    if (document.fullscreenElement) entering = false;
+    else if (!entering) want(false); // vom Nutzer verlassen (Zurück-Geste)
+  });
+  // nach dem Neuladen: erster Tipp geht wieder ins Vollbild (ohne Tipp lässt der Browser es nicht zu)
+  if (wanted()) {
+    const again = (e) => {
+      if (e.target.closest?.('#btn-fullscreen')) return; // den Menüpunkt selbst schaltet sein eigener Klick
+      window.removeEventListener('click', again, true);
+      if (document.fullscreenElement || !wanted()) return;
+      entering = true;
+      enter().finally(() => { entering = false; });
+    };
+    window.addEventListener('click', again, true);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
+/* ------------------------------------------------------------------ */
+
+/** Ansicht der Vorschau: 'split' (geteilt), 'original' oder 'result'. */
+function setViewMode(mode) {
+  state.viewMode = mode;
+  for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === mode);
+  $('#panes').dataset.view = mode;
+}
+
+// Handy: Ansicht je Seite – beim Bearbeiten Original und Ergebnis zum Vergleichen, in der großen Vorschau
+// nur das Ergebnis. Wer umschaltet, behält seine Wahl für diese Seite (bis zum Neuladen).
+const mobileViewModes = { edit: 'split', view: 'result' };
+
+function setMobileTab(tab) {
+  if (MOBILE.matches && mobileViewModes[tab] && state.viewMode !== mobileViewModes[tab]) setViewMode(mobileViewModes[tab]);
+  document.body.dataset.mtab = tab;
+  for (const b of $$('#mobile-tabs button')) b.classList.toggle('active', b.dataset.mtab === tab);
+  requestAnimationFrame(renderMarkers); // Vorschau hat jetzt eine andere Größe
+}
+
+function bindMobileTabs() {
+  setMobileTab('edit');
+  for (const b of $$('#mobile-tabs button')) b.addEventListener('click', () => setMobileTab(b.dataset.mtab));
+
+  // Statuszeile (Größe, DPI, Zeit): am Handy als Schild unten in der Vorschau. Die Werkzeugleiste
+  // schwebt dort oben über dem Bild, deshalb muss das Schild aus ihr heraus in die Vorschau selbst.
+  const status = $('#status');
+  const placeStatus = () => {
+    if (MOBILE.matches) $('#preview').append(status);
+    else $('.preview-toolbar').append(status);
+  };
+  placeStatus();
+  MOBILE.addEventListener('change', placeStatus);
+
+  // Presets: „⋯“ öffnet Speichern, Löschen, Zurücksetzen und Alle auf/zu als kleines Menü
+  const group = $('.presets-group');
+  const more = $('#btn-preset-more');
+  const setMore = (on) => {
+    group.classList.toggle('tools-open', on);
+    more.setAttribute('aria-expanded', String(on));
+  };
+  more.addEventListener('click', (e) => { e.stopPropagation(); setMore(!group.classList.contains('tools-open')); });
+  $('#preset-actions').addEventListener('click', (e) => { if (e.target.closest('.tool-btn')) setMore(false); });
+  document.addEventListener('pointerdown', (e) => {
+    if (group.classList.contains('tools-open') && !e.target.closest('#preset-actions, #btn-preset-more')) setMore(false);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Handy-Zugriff: Freigabe im Heimnetz mit QR-Code                    */
+/* ------------------------------------------------------------------ */
+
+/** QR-Code als SVG (dunkle Module als ein Pfad). */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const q = 4; // Ruhezone
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${n + 2 * q} ${n + 2 * q}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  const bg = document.createElementNS(svg.namespaceURI, 'rect');
+  bg.setAttribute('width', '100%');
+  bg.setAttribute('height', '100%');
+  bg.setAttribute('fill', '#fff');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', '#000');
+  svg.append(bg, path);
+  return svg;
+}
+
+function bindWebShare() {
+  const api = window.api.web;
+  if (!api) return; // im Browser selbst gibt es die Freigabe nicht
+  let st = null;
+  let chosen = null; // gewählte Adresse (bei mehreren Netzwerken)
+
+  function render(s) {
+    if (!s) return;
+    st = s;
+    const on = !!s.enabled;
+    $('#web-on').checked = on;
+    const addrs = s.addresses || [];
+    let info = '';
+    if (s.error) info = `Die Freigabe ließ sich nicht starten: ${s.error}`;
+    else if (on && s.running && !addrs.length) info = 'Kein Heimnetz gefunden – ist der PC mit dem WLAN oder per Kabel mit dem Router verbunden?';
+    else if (on && s.running) info = `Freigegeben auf Port ${s.port}.`;
+    $('#web-info').textContent = info;
+    $('#web-connect').hidden = !(on && s.running && addrs.length);
+    if (!addrs.includes(chosen)) chosen = addrs[0] || null;
+    const sel = $('#web-address');
+    sel.replaceChildren(...addrs.map((a) => new Option(`http://${a}:${s.port}`, a, false, a === chosen)));
+    sel.hidden = addrs.length < 2;
+    if (chosen && s.token) {
+      const url = `http://${chosen}:${s.port}/#t=${s.token}`;
+      $('#web-qr').replaceChildren(qrSvg(url));
+      if (addrs.length < 2) $('#web-qr').title = `http://${chosen}:${s.port}`;
+      $('#web-url').textContent = `http://${chosen}:${s.port}`;
+      $('#web-code').textContent = s.token.match(/.{1,4}/g).join('-'); // in Vierergruppen zum Abtippen
+    }
+    $('#web-client').textContent = s.client ? `Verbunden: ${s.client.address}` : 'Noch kein Gerät verbunden.';
+    $('#web-summary').textContent = !on ? 'Aus' : s.client ? `Verbunden (${s.client.address})` : s.running ? 'Freigegeben' : 'Fehler';
+  }
+
+  api.onState((s) => render({ ...st, ...s }));
+  api.status().then(render).catch(() => {});
+  $('#btn-web').addEventListener('click', async () => {
+    render(await api.status().catch(() => st));
+    $('#web-dialog').showModal();
+  });
+  $('#web-on').addEventListener('change', async (e) => {
+    e.target.disabled = true;
+    try { render(await api.set(e.target.checked)); } finally { e.target.disabled = false; }
+  });
+  $('#web-address').addEventListener('change', (e) => { chosen = e.target.value; render(st); });
+  const copy = async (text, what) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${what} kopiert`);
+    } catch {
+      toast(`${what} ließ sich nicht kopieren`, true);
+    }
+  };
+  $('#btn-web-copy-url').addEventListener('click', () => copy($('#web-url').textContent, 'Adresse'));
+  $('#btn-web-copy-code').addEventListener('click', () => copy($('#web-code').textContent, 'Zugangscode'));
+  $('#btn-web-rotate').addEventListener('click', async () => {
+    render(await api.rotate());
+    toast('Neuer Zugangscode – verbundene Geräte müssen den QR-Code neu scannen');
+  });
+}
+
 /** Stellt sicher, dass ein Modell vorhanden ist (lädt es bei Bedarf mit Fortschrittsanzeige). */
 async function ensureModel(id) {
   state.cancelledAt = 0; // neu angestoßener Download: Fortschritt wieder anzeigen
@@ -3897,8 +4145,16 @@ function bindCameraDialog() {
     }
   });
   dlg.addEventListener('close', stop);
-  $('#btn-camera').addEventListener('click', open);
-  $('#drop-camera').addEventListener('click', open);
+  // Im Browser: Kamera-App des Handys über die Dateiauswahl (getUserMedia ginge ohne HTTPS ohnehin nicht)
+  const openWeb = async (e) => {
+    e?.preventDefault();
+    const res = await window.api.openImage({ capture: true });
+    if (res) await loadImage(res.name, new Uint8Array(res.data));
+  };
+  $('#btn-camera').addEventListener('click', WEB ? openWeb : open);
+  $('#drop-camera').addEventListener('click', WEB ? openWeb : open);
+  $('#drop-btn-camera').addEventListener('click', WEB ? openWeb : open); // große Knöpfe der Handy-Ansicht
+  $('#drop-btn-open').addEventListener('click', () => $('#drop-open').click());
 }
 
 /** Gemeinsames Verhalten aller Dialoge: [data-close] und Klick auf den abgedunkelten Hintergrund schließen. */
@@ -4092,8 +4348,14 @@ function scheduleDragPrepare(delay = 250) {
     if (!r) return;
     const s = state.settings;
     try {
-      const files = await handoverFiles(r, s, true);
+      // Browser: kein Herausziehen – Rasterbilder und Drag-Symbol nicht umsonst erzeugen (Akku am Handy);
+      // die Stickdateien schon, ihre Planung liefert die Stich-Infos
+      const files = await handoverFiles(r, WEB ? { ...s, fmtPng: false, fmtJpg: false, fmtBmp: false } : s, true);
       if (r === state.result) renderEmbInfo(r); // Stiche sind jetzt geplant
+      if (WEB) {
+        dragReady = r === state.result;
+        return;
+      }
       const icon = await dragIcon(r);
       if (r !== state.result) return; // inzwischen neu berechnet
       await window.api.dragPrepare({ baseName: baseName(), files, icon });
@@ -4127,8 +4389,13 @@ function renderResultInfo(exts) {
   const mm = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
   const size = `${mm(r.totalWmm ?? r.widthMm)} × ${mm(r.totalHmm ?? r.heightMm)} mm`;
   const raster = exts.some((e) => e === 'png' || e === 'jpg' || e === 'bmp') ? ` · ${Math.round(r.dpi)} DPI` : '';
-  el.textContent = `⤴ ${MOD_KEY} + Ziehen: ${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
-  el.title = `Mit gedrückter ${MOD_KEY}-Taste das Ergebnis herausziehen, z. B. direkt in LightBurn, den Finder oder Explorer. Formate unter „Exportformate“.`;
+  if (WEB) {
+    el.textContent = `${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
+    el.title = 'Formate, die „Exportieren“ herunterlädt (mehrere als ZIP). Auswahl unter „Exportformate“.';
+  } else {
+    el.textContent = `⤴ ${MOD_KEY} + Ziehen: ${exts.map((e) => e.toUpperCase()).join(' + ')} · ${size}${raster}`;
+    el.title = `Mit gedrückter ${MOD_KEY}-Taste das Ergebnis herausziehen, z. B. direkt in LightBurn, den Finder oder Explorer. Formate unter „Exportformate“.`;
+  }
   el.hidden = false;
 }
 
@@ -4146,6 +4413,7 @@ function resetOriginalDrag() {
 
 /** Bereitet das optimierte Original als PNG zum Herausziehen vor (im Hintergrund, nur bei Änderungen). */
 function scheduleOriginalDrag(s, work, mask) {
+  if (WEB) return; // im Browser kein Herausziehen – PNG nicht umsonst erzeugen
   const key = `${upTag(s)}|${mask ? s.maskKey : 'none'}|${work.width}x${work.height}`;
   if (key === origDrag.key) return;
   clearTimeout(origDrag.timer);
@@ -4333,10 +4601,14 @@ async function exportCurrent() {
   }
   if (!written) return;
 
-  toast(`${written.length} Datei(en) gespeichert${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem, {
-    label: 'Im Ordner zeigen',
-    action: () => window.api.showInFolder(written[0]),
-  });
+  if (WEB) {
+    toast(`${written.length > 1 ? `${written.length} Dateien als ZIP` : written[0]} heruntergeladen${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem);
+  } else {
+    toast(`${written.length} Datei(en) gespeichert${embProblem ? ` · ${embProblem}` : ''}`, !!embProblem, {
+      label: 'Im Ordner zeigen',
+      action: () => window.api.showInFolder(written[0]),
+    });
+  }
   await saveToHistory(true);
 }
 
@@ -4437,6 +4709,21 @@ async function refreshHistory() {
     state.history = [];
   }
   renderHistory();
+}
+
+/**
+ * Historie wurde anderswo geändert (Handy-Zugriff ↔ PC, oder hier selbst): Liste neu laden, kurz
+ * gesammelt. Wurde der gerade geöffnete Eintrag gelöscht, gilt das Bild wieder als ungespeichert –
+ * sonst würde das nächste Speichern einen Eintrag aktualisieren, den es nicht mehr gibt.
+ */
+let historySyncTimer = null;
+function onHistoryChanged() {
+  clearTimeout(historySyncTimer);
+  historySyncTimer = setTimeout(async () => {
+    const id = state.historyId;
+    await refreshHistory();
+    if (id && state.historyId === id && !state.history.some((e) => e.id === id)) state.historyId = null;
+  }, 150);
 }
 
 const dateFmt = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
@@ -4573,10 +4860,11 @@ function renderHistory() {
 
     const actions = document.createElement('div');
     actions.className = 'actions';
-    actions.append(
+    actions.append(...[
       iconButton('⤓', 'SVG speichern', async () => {
         const p = await window.api.history.exportSvg(e.id);
-        if (p) toast('SVG gespeichert', false, { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(p) });
+        if (p && WEB) toast(`${p} heruntergeladen`);
+        else if (p) toast('SVG gespeichert', false, { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(p) });
       }),
       iconButton('✎', 'Umbenennen', () => startRename(e)),
       iconButton('⧉', 'Duplizieren', async () => {
@@ -4589,7 +4877,7 @@ function renderHistory() {
         }
       }),
       mergeButton(e),
-      iconButton('📁', 'Speicherordner öffnen', async () => {
+      !WEB && iconButton('📁', 'Speicherordner öffnen', async () => {
         try {
           const r = await window.api.history.openFolder(e.id);
           if (r?.error) toast(`Ordner ließ sich nicht direkt öffnen (${r.error}) – versuche Dateimanager: ${r.dir}`, true);
@@ -4603,11 +4891,12 @@ function renderHistory() {
         if (state.historyId === e.id) state.historyId = null;
         await refreshHistory();
       }),
-    );
+    ].filter(Boolean)); // Ordner öffnen gibt es im Browser nicht
 
     li.append(thumb, info, actions);
     li.addEventListener('click', (ev) => {
       if (ev.detail > 1 || historyRename) return; // Doppelklick (Umbenennen) öffnet nicht ein zweites Mal
+      if (MOBILE.matches) setMobileTab('edit'); // Handy: Historie ist eine eigene Seite – zurück zum Bild
       openHistoryEntry(e.id);
     });
     list.append(li);
@@ -5209,12 +5498,12 @@ function bindMerge() {
 function bindView() {
   for (const btn of $$('#view-mode button')) {
     btn.addEventListener('click', () => {
-      state.viewMode = btn.dataset.value;
-      for (const b of $$('#view-mode button')) b.classList.toggle('active', b === btn);
-      $('#panes').dataset.view = state.viewMode;
+      setViewMode(btn.dataset.value);
+      // Handy: jede Seite der Leiste unten merkt sich ihre Ansicht
+      if (MOBILE.matches && mobileViewModes[document.body.dataset.mtab]) mobileViewModes[document.body.dataset.mtab] = btn.dataset.value;
     });
   }
-  $('#panes').dataset.view = state.viewMode;
+  setViewMode(state.viewMode);
 
   // Knöpfe: zur nächsten Zoomstufe, Mittelpunkt der Ansicht bleibt stehen
   $('#zoom-in').addEventListener('click', () => setZoomValue(ZOOM_STEPS.find((z) => z > state.zoom + 0.01) ?? ZOOM_MAX));
@@ -5264,6 +5553,53 @@ function bindView() {
     drag = null;
     document.body.classList.remove('panning');
   });
+  // Zwei Finger (Handy, Tablet): zoomen um die Mitte zwischen den Fingern, dabei verschieben.
+  // Ein Finger verschiebt wie die Maus oben; touch-action: none in styles.css hält den Browser heraus.
+  const touches = new Map(); // pointerId → { x, y }
+  let pinch = null;
+  const pinchInfo = () => {
+    const [a, b] = [...touches.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  for (const scroller of $$('.pane-scroll')) {
+    scroller.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && state.source) {
+        drag = null; // kein Verschieben mit einem Finger mehr
+        suppressClick = true; // zweiter Finger setzt keinen Klickpunkt
+        // Bildpunkt unter der Fingermitte (Anteil an der Bildgröße) – bleibt während der Geste unter den Fingern
+        const info = pinchInfo();
+        const r = scroller.querySelector('img').getBoundingClientRect();
+        pinch = {
+          scroller, zoom: state.zoom, dist: info.dist,
+          fx: r.width ? (info.x - r.left) / r.width : 0.5,
+          fy: r.height ? (info.y - r.top) / r.height : 0.5,
+        };
+      }
+    });
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || touches.size !== 2) return;
+    const now = pinchInfo();
+    if (!pinch.dist) return;
+    setZoomValue(pinch.zoom * (now.dist / pinch.dist), { scroller: pinch.scroller, x: now.x, y: now.y });
+    // Absolut statt schrittweise: den Bildpunkt vom Gestenbeginn wieder genau unter die Fingermitte legen.
+    // Schrittweises Verschieben läuft weg – Scrollpositionen werden je Schritt auf ganze Pixel gerundet.
+    const r = pinch.scroller.querySelector('img').getBoundingClientRect();
+    pinch.scroller.scrollLeft += r.left + pinch.fx * r.width - now.x;
+    pinch.scroller.scrollTop += r.top + pinch.fy * r.height - now.y;
+  });
+  const touchEnd = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  window.addEventListener('pointerup', touchEnd);
+  window.addEventListener('pointercancel', touchEnd);
+
   // Klick nach dem Verschieben nicht als Punkt werten
   $('#img-original').addEventListener('click', (e) => {
     if (!suppressClick) return;
@@ -5629,14 +5965,28 @@ function addSliderSteppers(root = document) {
       b.tabIndex = -1;
       let delay = null, repeat = null;
       const stop = () => { clearTimeout(delay); clearInterval(repeat); delay = repeat = null; };
+      let touchTap = false; // Finger: Schritt erst beim Loslassen – Scrollen (pointercancel) verstellt nichts
       b.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
-        e.preventDefault();
         stop();
+        if (e.pointerType === 'touch') {
+          touchTap = true;
+          delay = setTimeout(() => {
+            touchTap = false; // gedrückt gehalten: wiederholen wie mit der Maus
+            if (stepSlider(input, dir)) repeat = setInterval(() => { if (!stepSlider(input, dir)) stop(); }, 60);
+          }, 400);
+          return;
+        }
+        e.preventDefault();
         if (!stepSlider(input, dir)) return;
         delay = setTimeout(() => { repeat = setInterval(() => { if (!stepSlider(input, dir)) stop(); }, 60); }, 400);
       });
-      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+      b.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' && touchTap) stepSlider(input, dir);
+        touchTap = false;
+        stop();
+      });
+      for (const ev of ['pointerleave', 'pointercancel']) b.addEventListener(ev, () => { touchTap = false; stop(); });
       // Klicks nicht an das Label weiterreichen, Doppelklick setzt den Regler nicht zurück
       b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
       b.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -5650,7 +6000,57 @@ function addSliderSteppers(root = document) {
   }
 }
 
+/**
+ * Regler mit dem Finger: Der Browser verstellt einen Regler schon beim Antippen – beim Scrollen durch die
+ * Einstellungen also ständig aus Versehen. Auf Touch-Geräten nimmt der Regler deshalb selbst keine Berührung
+ * an (styles.css: pointer-events: none, Zeile mit touch-action: pan-y). Hier wird nur ein waagrechtes Ziehen
+ * zum Verstellen: relativ zur Startposition (kein Springen an die Fingerposition). Senkrecht scrollt,
+ * bloßes Antippen tut nichts.
+ */
+function bindTouchSliders() {
+  const COARSE = window.matchMedia('(pointer: coarse)');
+  const SLOP = 8; // px, bis entschieden ist: verstellen oder scrollen
+  let t = null; // { id, input, row, x, y, start, active }
+  document.addEventListener('pointerdown', (e) => {
+    if (!COARSE.matches || t) return;
+    const row = e.target.closest?.('.slider-row');
+    if (!row || e.target.closest('.step-btn')) return;
+    const input = row.querySelector('input[type=range]');
+    if (!input || input.disabled) return;
+    t = { id: e.pointerId, input, row, x: e.clientX, y: e.clientY, start: Number(input.value), active: false };
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (!t || e.pointerId !== t.id) return;
+    const dx = e.clientX - t.x, dy = e.clientY - t.y;
+    if (!t.active) {
+      if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) { t = null; return; } // scrollen
+      if (Math.abs(dx) <= SLOP) return;
+      t.active = true;
+      t.row.classList.add('touch-drag');
+      t.x = e.clientX; // ab hier zählen – kein Sprung um die Schwelle
+    }
+    // Standardwerte eines Reglers ohne Angabe: 0 und 100 (0 als echter Wert bleibt erhalten)
+    const min = t.input.min === '' ? 0 : Number(t.input.min);
+    const max = t.input.max === '' ? 100 : Number(t.input.max);
+    const width = t.input.getBoundingClientRect().width || 1;
+    const before = t.input.value;
+    t.input.value = String(t.start + ((e.clientX - t.x) / width) * (max - min)); // der Browser rastet auf step ein
+    if (t.input.value !== before) t.input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const end = (e) => {
+    if (!t || e.pointerId !== t.id) return;
+    if (t.active) {
+      t.row.classList.remove('touch-drag');
+      if (Number(t.input.value) !== t.start) t.input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    t = null;
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+}
+
 addSliderSteppers();
+bindTouchSliders();
 new MutationObserver((muts) => {
   for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) addSliderSteppers(n);
 }).observe(document.body, { childList: true, subtree: true });
@@ -5672,6 +6072,10 @@ bindCancel();
 bindMerge();
 bindPerf();
 refreshPerf();
+bindWebShare();
+bindFullscreen();
+window.api.history.onChanged?.(onHistoryChanged);
+bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
 window.addEventListener('resize', renderMarkers);
@@ -5698,5 +6102,6 @@ function bindTour() {
     if (open && open.id !== 'manual-dialog') return; // nicht über einen anderen Dialog legen
     Manual.toggle();
   });
+  // Am Handy mit eigenen Schritten (tour.js, MOBILE_STEPS)
   Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes) });
 }

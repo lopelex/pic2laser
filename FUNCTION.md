@@ -496,6 +496,12 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Freistellen, Vorschau, Sticken, Satinstich (Satinsäule, Satinkante, Aufnäher-Rand als Skizze), Dialog „Je Farbe einstellen…“ als nummerierte Skizze mit Erklärung je Bereich, Historie und KI-Modelle). Das jeweilige Bedienelement wird hervorgehoben.
   Liegt es weiter unten in der Einstellungsspalte, scrollt die Spalte langsam dorthin (0,6–2 s, sanft an- und
   auslaufend), der Rahmen wandert mit; bei „Bewegung reduzieren“ im System springt die Ansicht sofort.
+- **Am Handy** (schmale Ansicht, unter 760 px) läuft eine eigene, kürzere Tour mit 11 Schritten
+  (`MOBILE_STEPS` in `tour.js`). Sie erklärt Kamera und Bild öffnen, die Leiste unten, Lasern/Sticken und
+  Presets, Modi, Regler mit dem Finger, Vorschau mit zwei Fingern, Größe, Export als Download/ZIP und
+  „An LightBurn“ zum PC sowie die abgeglichene Historie. Die Tour schaltet dafür selbst zwischen
+  *Bearbeiten* und *Vorschau* um. Die Karte steht in voller Breite über oder unter dem hervorgehobenen
+  Element. Gesehen wird je Browser gemerkt, sie erscheint also auf dem Handy einmal von selbst.
 - **Abbrechen** jederzeit über ×, „Tour beenden“ oder Esc; Pfeiltasten blättern.
 - **Neu starten** über „Tour starten“ im Handbuch (? oben rechts oder F1). Bei späteren Starts erscheint sie nicht mehr
   (gilt ab dem Anzeigen als gesehen, auch bei Abbruch).
@@ -527,7 +533,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
   (Größe, Formate, Stickdatei). Alle sind einklappbar. Eingeklappt zeigt die Kopfzeile, was eingeschaltet ist, ein Punkt
-  markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. Ein Icon-Knopf im festen Preset-Kopf
+  markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. In der Handy-Ansicht starten
+  dagegen immer alle Bereiche eingeklappt. **Zurücksetzen** klappt überall alle Bereiche ein. Ein Icon-Knopf im festen Preset-Kopf
   klappt alle Bereiche auf bzw. ein. Die Tour klappt Bereiche
   bei Bedarf auf. KI-Modelle und Leistung liegen im Zahnrad-Menü oben rechts; die Historie-Spalte
   bleibt eingeklappt, solange sie leer ist.
@@ -565,6 +572,105 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Schnelle Vektorisierung:** Das Binärbild geht direkt an Potrace (kein PNG-Umweg), die
   Pfadsuche ist beschleunigt, Füllung und Umrisslinie laufen parallel in eigenen Prozessen.
   Vektorisierungs- und KI-Prozess werden beim Start vorgestartet.
+
+## Handy-Zugriff (Browser im Heimnetz)
+
+- **⚙ → Handy-Zugriff…** schaltet einen kleinen Webserver im Hauptprozess ein (`src/main/web-server.js`,
+  nur Node `http`, keine Abhängigkeit). Er liefert die Oberfläche aus `src/renderer` aus und bietet
+  dieselben Endpunkte wie `preload.js` an. Am Handy laufen Oberfläche, Bildverarbeitung und
+  Stichplanung (Web Worker), Vektorisierung, KI-Modelle, Historie, Presets und „An LightBurn“ am PC.
+- **Verbinden:** Der Dialog zeigt einen QR-Code mit `http://<PC-Adresse>:47811/#t=<Zugangscode>`.
+  Der Code steht im #-Teil (wird nie an einen Server geschickt), das Handy merkt ihn sich und
+  entfernt ihn aus der Adresszeile. Bei mehreren Netzwerken ist die Adresse wählbar.
+  Port belegt → ein freier Port.
+- **Ohne QR-Code:** Der Dialog zeigt die Adresse und den Zugangscode (in Vierergruppen), beides mit
+  „Kopieren“. Öffnet das Handy die Adresse ohne gespeicherten Code, fragt die Seite danach.
+  Striche, Leerzeichen und Großschreibung sind egal, O und I/L werden als 0 und 1 gelesen.
+  Ein falscher oder veralteter Code führt wieder zur Eingabe.
+- **Sicherheit:** Standardmäßig aus. Nur Gegenstellen aus privaten Netzen (10/8, 172.16/12,
+  192.168/16, 169.254/16, fc00::/7, fe80::/10, localhost). Jeder API-Aufruf braucht den Zugangscode
+  (`Authorization: Bearer`, Vergleich in konstanter Zeit). Der Code hat 20 Zeichen aus Ziffern und
+  Kleinbuchstaben ohne i, l, o, u (Crockford-Base32, 100 Bit) und lässt sich so auch abtippen. Keine CORS-Freigaben.
+  Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
+  Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
+  (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+- **Historie abgeglichen:** Nach jedem Speichern, Duplizieren, Umbenennen, Löschen oder Leeren
+  schickt der Hauptprozess `history-changed` an das Fenster und an das verbundene Gerät. Beide laden die
+  Liste neu (`HISTORY_CHANGES` in `main.js`, `onHistoryChanged` in `app.js`). Ein am Handy gesicherter
+  Eintrag erscheint so sofort am PC und umgekehrt. Wurde der gerade geöffnete Eintrag anderswo gelöscht,
+  gilt das Bild wieder als ungespeichert.
+- **Ein Gerät gleichzeitig:**
+  - Wer den Ereignisstrom zuletzt öffnet, ist aktiv. Andere Sitzungen bekommen 409, das vorige Gerät
+    einen Hinweis mit „Neu laden“, um wieder zu übernehmen. Der Dialog am PC zeigt, welches Gerät
+    verbunden ist.
+  - Ist gerade kein Strom offen (Bildschirm gesperrt, WLAN gewechselt), antwortet der Server mit 503.
+    `web-api.js` verbindet dann neu und wiederholt den Aufruf, statt „anderes Gerät“ zu melden.
+- **Getrennte Vektorisierung:** Das Handy hat eigene Potrace-Prozesse (`webTracers` in `main.js`).
+  Aufträge von PC und Handy verdrängen sich nicht, „Abbrechen“ stoppt nur die Vektorisierung des
+  eigenen Geräts. Der KI-Prozess ist gemeinsam: Dort stoppt „Abbrechen“ auch die Berechnung des
+  anderen Geräts.
+- **Sitzungsende:**
+  - Wird das Handy abgelöst, die Freigabe ausgeschaltet oder ein neuer Code erzeugt, bricht seine
+    Vektorisierung sofort ab.
+  - Nach einem Verbindungsabbruch erst, wenn es nicht innerhalb von 30 s mit derselben Sitzung
+    zurückkommt. Verbindet in dieser Frist ein anderes Gerät oder geht die Freigabe aus, sofort.
+  - Ein Ersatzprozess wird dann nicht vorgestartet.
+  - KI-Berechnungen des Handys laufen im gemeinsamen KI-Prozess zu Ende, ihr Ergebnis wird verworfen.
+  - Nach „Neuer Zugangscode“ fragt das Handy direkt nach dem neuen Code
+    (Ereignis `web-token-changed`, nicht „anderes Gerät“).
+- **Port gemerkt:** War 47811 belegt, wird der stattdessen genutzte Port gespeichert. Lesezeichen und
+  gespeicherter Code am Handy passen so auch nach einem Neustart.
+- **Im Browser anders:**
+  - „Bild öffnen“ nutzt die Dateiauswahl, „Kamera“ die Kamera-App des Handys
+    (`<input capture>`, ohne HTTPS möglich).
+  - „Exportieren“ lädt herunter, mehrere Formate als ZIP (ohne Kompression, in `web-api.js`).
+  - „SVG speichern“ in der Historie lädt das SVG herunter.
+  - „Historie leeren“ fragt im Browser nach.
+  - Herausziehen, Speicherordner und Updates gibt es nicht.
+- **Handy-Ansicht** (unter 760 px Breite, auch im Fenster):
+  - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
+  - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
+  - Startfläche ohne „Bild hierher ziehen“: zwei große Knöpfe **Foto aufnehmen** und **Bild auswählen**.
+  - Presets in einer Zeile: *Lasern | Sticken*, Auswahl und **⋯**. Hinter ⋯ liegen Preset speichern,
+    Preset löschen, Einstellungen zurücksetzen und Alle Bereiche auf/zu als Menü mit Beschriftung.
+  - Die Vorschau-Leiste (Geteilt · Original · Ergebnis, Zoom, Einpassen) schwebt halbtransparent oben
+    über dem Bild. Das oberste Bild beginnt darunter, die Beschriftungen „Original“/„Ergebnis“ entfallen.
+  - Die Statuszeile (Pixel, mm, DPI, Größe, Rechenzeit) steht als kleines Schild unten links in der
+    Vorschau; `bindMobileTabs` hängt sie dafür in die Vorschau um.
+  - Kopfzeile 42 px, Leiste unten 42 px mit Text neben dem Symbol.
+  - Historie: Suche, Sortierung und „Leeren“ in einer Zeile. Einträge mit größerem Bild, Name bis zwei
+    Zeilen und den Knöpfen (SVG, Umbenennen, Duplizieren, Vereinigen, Löschen) in einer Reihe darunter.
+  - Ansicht je Seite: *Bearbeiten* zeigt **Geteilt** (Original und Ergebnis übereinander),
+    *Vorschau* nur das **Ergebnis**. Wer umschaltet, behält die Wahl für diese Seite bis zum Neuladen
+    (`mobileViewModes` in `app.js`).
+  - Zwei Finger zoomen, ein Finger verschiebt. Der Bildpunkt zwischen den Fingern bleibt dabei fest
+    (absolut gerechnet, nicht schrittweise – sonst laufen gerundete Scrollpositionen weg).
+  - Fortschritt und „Abbrechen“ unten über der Leiste.
+- **Regler mit dem Finger** (alle Touch-Geräte, `pointer: coarse`): Der Regler selbst nimmt keine
+  Berührung an. Nur waagrechtes Ziehen verstellt ihn, und zwar relativ, ohne Sprung an die Fingerposition.
+  Senkrecht wird gescrollt, bloßes Antippen tut nichts. −/+ zählen beim Loslassen, nicht schon beim
+  Aufsetzen (gedrückt halten wiederholt). So verstellt Scrollen durch die Einstellungen nichts mehr
+  (`bindTouchSliders` in `app.js`).
+  - Größere Bedienelemente.
+  - **Vollbild** (⚙ → Vollbild, nur im Browser): blendet Adress- und Navigationsleiste aus, unter
+    Android auch die Systemleiste (`requestFullscreen` mit `navigationUI: 'hide'`, geht ohne HTTPS).
+    Eingeschaltet gemerkt (localStorage). Nach dem Neuladen geht der erste Tipp wieder ins Vollbild,
+    denn ohne Nutzeraktion lässt der Browser es nicht zu. Verlassen per Zurück-Geste oder Menü schaltet
+    das ab. Auf dem iPhone kennt Safari die API für Seiten nicht, dort fehlt der Menüpunkt.
+  - Dialog „Stickparameter je Farbe“: oben die Stichvorschau (zwei Finger zoomen, ein Finger verschiebt,
+    der Stichpunkt zwischen den Fingern bleibt fest), darunter umschaltbar **Farben** (Stoff, Faden
+    schneiden, Farbliste) oder **Gewählte Farbe** (Automatik-Begründung und Regler). Ein Tipp auf eine
+    Farbe öffnet direkt ihre Einstellungen, das Häkchen schaltet sie nur ein oder aus.
+  - Handbuch: Kopf mit ✕ oben rechts, darunter **Inhalt** · Suche · **Tour starten**. Das
+    Inhaltsverzeichnis liegt über dem Text und schließt sich nach Antippen eines Kapitels.
+    Beim Öffnen springt der Cursor nicht ins Suchfeld (sonst verdeckt die Tastatur das Handbuch).
+- **Übertragung:** `src/renderer/wire.js` bildet den Structured Clone von IPC nach. Ein JSON-Kopf,
+  dahinter die Typed Arrays roh (8-Byte-ausgerichtet), dazu BigInt, NaN und Infinity. Ereignisse
+  (`model-progress`) kommen über einen offenen `POST /api/events`-Strom
+  (`[Länge][Wire-Nachricht]`, alle 25 s ein Lebenszeichen). Bricht die Verbindung ab, verbindet
+  `web-api.js` neu. Bis dahin warten neue Aufrufe.
+- **Firewall:** Windows und macOS fragen beim ersten Einschalten eventuell, ob Pic2Laser Verbindungen
+  annehmen darf.
 
 ## Anpassung an den Rechner
 
@@ -637,6 +743,7 @@ Main-Prozess (src/main/main.js)
  ├─ prefs.js                          App-Vorlieben: GPU, Cache, auf der GPU gescheiterte Modelle
  ├─ resources.js                      RAM/CPU → Leistungsstufe und Grenzen
  ├─ updater.js                        Update-Prüfung (GitHub-Releases), Download, Installation je System
+ ├─ web-server.js                     Handy-Zugriff: Oberfläche + Endpunkte über HTTP im Heimnetz
  └─ preload.js                        window.api (contextIsolation + sandbox)
 Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ app.js            Oberfläche, Zustand, Ablauf eines Durchlaufs, Export, Historie
@@ -647,8 +754,15 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ restore.js        Altes Foto restaurieren
  ├─ encoders.js       SVG/PNG/JPG/BMP mit mm/DPI
  ├─ embroidery.js     Stickdateien: SVG-Pfade → Füllstich/Konturfüllung/Satin/Steppstich, PES-, DST-, EXP-, JEF- und VP3-Ausgabe, Stichvorschau
- └─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
+ ├─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
+ ├─ wire.js           Übertragungsformat (Typed Arrays) für den Handy-Zugriff, auch im Main-Prozess
+ ├─ web-api.js        im Browser: window.api über fetch statt preload.js (im Fenster wirkungslos)
+ └─ vendor/qrcode.js  QR-Code-Erzeugung (qrcode-generator, MIT) für den Dialog „Handy-Zugriff“
 ```
+
+Neue `ipcMain`-Endpunkte in `main.js` immer über `ipc.handle(…)` anlegen: Das registriert sie für das
+Fenster und für den Handy-Zugriff. Was nur im Fenster Sinn ergibt, kommt in `DESKTOP_ONLY`. Im Browser
+braucht ein neuer Kanal außerdem einen Eintrag in `web-api.js`.
 
 Die Renderer-Module sind IIFEs, die ein globales Objekt anlegen (`Processing`, `AI`,
 `Segmentation`, `Restore`, `Encoders`). `processing.js`, `encoders.js` und `segmentation.js`

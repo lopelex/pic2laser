@@ -220,8 +220,19 @@ const Manual = (() => {
     };
     content.addEventListener('click', go);
     nav.addEventListener('click', go);
+    // Handy: Inhaltsverzeichnis liegt über dem Text (styles.css) – Knopf „Inhalt“, Antippen eines Kapitels schließt es
+    const dlg = $('#manual-dialog');
+    const tocBtn = $('#manual-toc');
+    const setToc = (on) => {
+      dlg.classList.toggle('toc-open', on);
+      tocBtn.setAttribute('aria-expanded', String(on));
+    };
+    tocBtn.addEventListener('click', () => setToc(!dlg.classList.contains('toc-open')));
+    nav.addEventListener('click', (e) => { if (e.target.closest('a[data-anchor]')) setToc(false); });
+    dlg.addEventListener('close', () => setToc(false));
     content.addEventListener('scroll', () => requestAnimationFrame(syncNav), { passive: true });
     const input = $('#manual-search');
+    if (window.matchMedia('(max-width: 760px)').matches) input.placeholder = 'Suchen…'; // schmales Suchfeld
     input.addEventListener('input', () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => search(input.value), 180);
@@ -240,7 +251,8 @@ const Manual = (() => {
     const dlg = $('#manual-dialog');
     if (!dlg.open) dlg.showModal();
     await load();
-    $('#manual-search').focus();
+    // am Touch-Gerät nicht ins Suchfeld – sonst schiebt sich sofort die Tastatur über das Handbuch
+    if (!window.matchMedia('(pointer: coarse)').matches) $('#manual-search').focus();
   }
 
   function toggle() {

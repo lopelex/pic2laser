@@ -395,6 +395,101 @@ const Tour = (() => {
       </g>
     `),
 
+    // Handy ↔ PC: Oberfläche am Handy, gerechnet wird am PC
+    phonePc: svg(`
+      <g transform="translate(36 18)">
+        <rect width="70" height="122" rx="12" fill="${C.panel}" stroke="${C.border}" stroke-width="2"/>
+        <rect x="8" y="14" width="54" height="40" rx="3" fill="#fff"/>
+        <g transform="translate(35 34) scale(.6)"><path d="${HEART}" fill="#111"/></g>
+        <rect x="8" y="60" width="54" height="6" rx="3" fill="${C.panel2}"/>
+        <rect x="8" y="72" width="40" height="6" rx="3" fill="${C.panel2}"/>
+        <rect x="8" y="84" width="48" height="6" rx="3" fill="${C.panel2}"/>
+        <path d="M8 108 H62" stroke="${C.border}"/>
+        <circle cx="18" cy="115" r="3" fill="${C.accent}"/><circle cx="35" cy="115" r="3" fill="${C.muted}"/><circle cx="52" cy="115" r="3" fill="${C.muted}"/>
+      </g>
+      <path d="M118 66 H196" stroke="${C.accent}" stroke-width="2.5" stroke-dasharray="5 5"/>
+      <path d="M190 60 L198 66 L190 72" fill="none" stroke="${C.accent}" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M124 92 L116 86 L124 80" fill="none" stroke="${C.muted}" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M118 86 H196" stroke="${C.muted}" stroke-width="2.5" stroke-dasharray="5 5"/>
+      ${t(157, 56, 'WLAN', { size: 10 })}
+      <g transform="translate(206 34)">
+        <rect width="92" height="62" rx="6" fill="${C.panel}" stroke="${C.border}" stroke-width="2"/>
+        <rect x="8" y="8" width="76" height="46" rx="3" fill="${C.bg}"/>
+        ${t(46, 30, 'KI', { size: 13, fill: C.accent2, weight: 700 })}
+        ${t(46, 46, 'Vektorisierung', { size: 9 })}
+        <path d="M34 62 L30 76 H62 L58 62" fill="${C.panel2}" stroke="${C.border}"/>
+      </g>
+      ${t(71, 152, 'Handy: bedienen', { size: 10, fill: C.text })} ${t(252, 126, 'PC: rechnen', { size: 10, fill: C.text })}
+    `, 160),
+
+    // Leiste unten: Bearbeiten · Vorschau · Historie
+    tabs: svg(`
+      ${[0, 1, 2].map((k) => `
+        <g transform="translate(${18 + k * 100} 14)">
+          <rect width="84" height="112" rx="10" fill="${C.panel}" stroke="${k === 0 ? C.accent : C.border}" stroke-width="${k === 0 ? 2 : 1}"/>
+          ${k === 0 ? `<rect x="8" y="8" width="68" height="40" rx="3" fill="#fff"/><g transform="translate(42 28) scale(.55)"><path d="${HEART}" fill="#111"/></g>
+            <rect x="8" y="54" width="68" height="5" rx="2.5" fill="${C.panel2}"/><rect x="8" y="64" width="50" height="5" rx="2.5" fill="${C.panel2}"/><rect x="8" y="74" width="60" height="5" rx="2.5" fill="${C.panel2}"/>` : ''}
+          ${k === 1 ? `<rect x="8" y="8" width="68" height="76" rx="3" fill="#fff"/><g transform="translate(42 46) scale(1)"><path d="${HEART}" fill="#111"/></g>` : ''}
+          ${k === 2 ? [0, 1, 2].map((j) => `<rect x="8" y="${10 + j * 24}" width="18" height="18" rx="3" fill="#fff"/><rect x="32" y="${13 + j * 24}" width="40" height="5" rx="2.5" fill="${C.muted}"/><rect x="32" y="${22 + j * 24}" width="26" height="4" rx="2" fill="${C.panel2}"/>`).join('') : ''}
+          <path d="M6 90 H78" stroke="${C.border}"/>
+          <circle cx="42" cy="101" r="5" fill="${C.accent}"/>
+        </g>`).join('')}
+      ${t(60, 142, 'Bearbeiten', { fill: C.text })} ${t(160, 142, 'Vorschau', { fill: C.text })} ${t(260, 142, 'Historie', { fill: C.text })}
+    `),
+
+    // Regler: waagrecht ziehen verstellt, senkrecht scrollt
+    slider: svg(`
+      <rect x="20" y="30" width="200" height="6" rx="3" fill="${C.panel2}"/>
+      <rect x="20" y="30" width="120" height="6" rx="3" fill="${C.accent}"/>
+      <circle cx="140" cy="33" r="10" fill="${C.accent}" stroke="${C.bg}" stroke-width="2"/>
+      <circle cx="110" cy="70" r="15" fill="${C.text}" opacity=".18"/><circle cx="110" cy="70" r="9" fill="${C.text}" opacity=".85"/>
+      ${arrow(128, 70, 190)}
+      ${t(120, 104, 'waagrecht ziehen = verstellen', { fill: C.text })}
+      <g transform="translate(262 18)">
+        <rect x="-28" y="0" width="56" height="112" rx="8" fill="${C.panel}" stroke="${C.border}"/>
+        <rect x="-20" y="14" width="40" height="4" rx="2" fill="${C.panel2}"/><rect x="-20" y="34" width="40" height="4" rx="2" fill="${C.panel2}"/>
+        <rect x="-20" y="54" width="40" height="4" rx="2" fill="${C.panel2}"/><rect x="-20" y="74" width="40" height="4" rx="2" fill="${C.panel2}"/>
+        <circle cx="0" cy="62" r="9" fill="${C.text}" opacity=".85"/>
+        <path d="M0 50 V20 M-6 26 L0 18 L6 26" fill="none" stroke="${C.muted}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      ${t(262, 146, 'senkrecht = scrollen')}
+      ${t(120, 128, '− / + antippen = ein Schritt')}
+    `, 156),
+
+    // Zoomen mit zwei Fingern
+    pinch: svg(`
+      ${frame(70, 12, 180, 126, '#fff')}
+      <g transform="translate(160 75) scale(1.9)"><path d="${HEART}" fill="#111"/></g>
+      <circle cx="128" cy="98" r="14" fill="${C.accent}" opacity=".25"/><circle cx="128" cy="98" r="8" fill="${C.accent}"/>
+      <circle cx="192" cy="52" r="14" fill="${C.accent}" opacity=".25"/><circle cx="192" cy="52" r="8" fill="${C.accent}"/>
+      <path d="M118 108 L96 130 M103 129 L96 130 L97 123" fill="none" stroke="${C.accent}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M202 42 L224 20 M217 21 L224 20 L223 27" fill="none" stroke="${C.accent}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      ${t(40, 70, 'zwei', { fill: C.text })} ${t(40, 84, 'Finger', { fill: C.text })} ${t(40, 98, '= Zoom', { fill: C.text })}
+      ${t(285, 70, 'ein', { fill: C.text })} ${t(285, 84, 'Finger', { fill: C.text })} ${t(285, 98, '= schieben', { fill: C.text })}
+    `),
+
+    // Export am Handy: Download bzw. ZIP, An LightBurn geht an den PC
+    exportMobile: svg(`
+      <g transform="translate(30 20)">
+        <rect width="64" height="108" rx="10" fill="${C.panel}" stroke="${C.border}" stroke-width="2"/>
+        <path d="M32 26 V58 M20 46 L32 58 L44 46" fill="none" stroke="${C.accent}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18 70 H46" stroke="${C.accent}" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      ${arrow(104, 74, 134)}
+      <g transform="translate(142 40)">
+        <rect width="46" height="56" rx="4" fill="${C.panel2}" stroke="${C.border}"/>
+        <path d="M23 0 V56" stroke="${C.muted}" stroke-dasharray="4 3"/>
+        ${t(23, 74, 'ZIP', { fill: C.text, weight: 700 })}
+      </g>
+      <g transform="translate(212 34)">
+        <rect width="92" height="62" rx="6" fill="${C.panel}" stroke="${C.border}" stroke-width="2"/>
+        <rect x="8" y="8" width="76" height="46" rx="3" fill="${C.bg}"/>
+        ${t(46, 36, 'LightBurn', { size: 11, fill: C.accent2, weight: 700 })}
+        <path d="M34 62 L30 76 H62 L58 62" fill="${C.panel2}" stroke="${C.border}"/>
+      </g>
+      ${t(62, 146, 'Download')} ${t(165, 146, 'mehrere Formate')} ${t(258, 128, 'An LightBurn → PC')}
+    `, 156),
+
     // fertig
     done: svg(`
       <defs><linearGradient id="td-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.wood}"/><stop offset="1" stop-color="${C.woodDark}"/></linearGradient></defs>
@@ -618,7 +713,8 @@ const Tour = (() => {
       html: `<p>Alle KI-Funktionen rechnen <b>lokal und offline</b> – deine Bilder verlassen den Rechner nicht.
         Größere Modelle (mit ⤓ markiert) werden beim ersten Gebrauch geladen und lassen sich über das
         <b>Zahnrad</b> oben rechts unter <b>KI-Modelle…</b> wieder entfernen; dort findest du auch
-        <b>Leistung…</b> (GPU und Cache). Modelle mit <b>NC</b> sind nur für nicht-kommerzielle Zwecke erlaubt.</p>`,
+        <b>Leistung…</b> (GPU und Cache) und <b>Handy-Zugriff…</b>, um Pic2Laser im Browser des Handys zu bedienen.
+        Modelle mit <b>NC</b> sind nur für nicht-kommerzielle Zwecke erlaubt.</p>`,
     },
     {
       title: 'Bereit!',
@@ -630,6 +726,115 @@ const Tour = (() => {
         allen Funktionen, Dialogen und Tastenkürzeln. Dort startest du auch diese Tour neu.</p>`,
     },
   ];
+
+  /*
+   * Schritte am Handy (schmale Ansicht, siehe styles.css): kürzer, mit Fingergesten statt Maus und Tasten.
+   * before(): vorher die passende Seite der Leiste unten zeigen.
+   */
+  const toTab = (tab) => () => window.setMobileTab?.(tab);
+  const MOBILE_STEPS = [
+    {
+      title: 'Willkommen bei Pic2Laser',
+      art: ART.phonePc,
+      before: toTab('edit'),
+      html: `<p>Pic2Laser macht aus Bildern Vorlagen für den Laser (LightBurn) und für Stickmaschinen – in der
+        richtigen Größe in mm. Am Handy bedienst du alles hier, gerechnet wird am PC.</p>
+        <ol class="tour-flow"><li>Bild laden</li><li>Modus wählen</li><li>Feinschliff</li><li>Größe</li><li>Export</li></ol>`,
+    },
+    {
+      title: '1 · Bild laden',
+      before: toTab('edit'),
+      target: () => [$('#btn-open'), $('#btn-camera')],
+      html: `<p><b>Kamera</b> öffnet die Kamera des Handys – einfach das Motiv fotografieren. <b>Bild öffnen</b>
+        holt ein Foto oder eine Datei aus der Galerie.</p>`,
+    },
+    {
+      title: 'Die Leiste unten',
+      art: ART.tabs,
+      before: toTab('edit'),
+      target: () => $('#mobile-tabs'),
+      html: `<p><b>Bearbeiten</b> zeigt oben die Vorschau und darunter die Einstellungen. <b>Vorschau</b> zeigt das
+        Bild groß, <b>Historie</b> deine gespeicherten Umwandlungen.</p>`,
+    },
+    {
+      title: 'Lasern oder Sticken – Presets',
+      before: toTab('edit'),
+      target: () => $('.presets-group'),
+      html: `<p>Oben wählst du, wofür du arbeitest: <b>Lasern</b> (SVG, PNG … für LightBurn) oder <b>Sticken</b>
+        (PES, DST … für die Stickmaschine). Die <b>Presets</b> darunter stellen alle Regler für typische Aufgaben
+        auf einmal ein – ein guter Start.</p>`,
+    },
+    {
+      title: '2 · Modus wählen',
+      art: ART.modes,
+      before: toTab('edit'),
+      target: () => $('#mode'),
+      html: `<ul class="tour-list">
+          <li><b>Fläche</b> – Logos, Schrift, Silhouetten</li>
+          <li><b>Linien</b> – Strichzeichnung</li>
+          <li><b>Foto</b> – Fotogravur mit Dithering</li>
+          <li><b>Wellen</b> – Porträts als Sinuslinien</li>
+          <li><b>Farben</b> – eine Ebene je Farbe</li>
+          <li><b>Relief</b> – Tiefenkarte für 3D-Gravur</li>
+        </ul>`,
+    },
+    {
+      title: '3 · Feinschliff mit dem Finger',
+      art: ART.slider,
+      before: toTab('edit'),
+      target: () => $('#settings-scroll'),
+      html: `<p>Regler verstellst du durch <b>waagrechtes Ziehen</b> – Antippen oder Scrollen über einen Regler
+        ändert nichts. Für einzelne Schritte <b>−</b> und <b>+</b> antippen. Ein Tipp auf eine Kopfzeile wie
+        <b>Vorbereitung</b> klappt den Bereich auf oder zu.</p>`,
+    },
+    {
+      title: 'Vorschau',
+      art: ART.pinch,
+      before: toTab('view'),
+      target: () => $('#preview'),
+      html: `<p>Mit <b>zwei Fingern</b> zoomen, mit einem verschieben, <b>Einpassen</b> zeigt wieder das ganze Bild.
+        Oben wählst du <b>Geteilt</b> (Original und Ergebnis übereinander), <b>Original</b> oder <b>Ergebnis</b>.</p>`,
+    },
+    {
+      title: '4 · Größe & Formate',
+      art: ART.size,
+      before: toTab('edit'),
+      target: () => [groupByTitle('Ausgabegröße'), groupByTitle('Exportformate')],
+      html: `<p>Gib die <b>Breite oder Höhe in mm</b> an – das Seitenverhältnis bleibt erhalten. Darunter wählst du
+        die Formate.</p>`,
+    },
+    {
+      title: '5 · Exportieren',
+      art: ART.exportMobile,
+      before: toTab('edit'),
+      target: () => [$('#btn-save-history'), $('#btn-lightburn'), $('#btn-export')],
+      html: `<p><b>Exportieren</b> (Pfeil nach unten) lädt die Datei aufs Handy, mehrere Formate zusammen als ZIP.
+        <b>An LightBurn</b> schickt das Ergebnis direkt ins LightBurn am PC, die <b>Diskette</b> speichert es in
+        der Historie.</p>`,
+    },
+    {
+      title: 'Historie',
+      art: ART.history,
+      before: toTab('edit'),
+      target: () => $('#mobile-tabs [data-mtab="history"]'),
+      html: `<p>Hier liegen alle gespeicherten Umwandlungen mit ihren Einstellungen – dieselben wie am PC. Was du
+        am Handy speicherst, erscheint sofort auch dort. Ein Tipp öffnet einen Eintrag wieder.</p>`,
+    },
+    {
+      title: 'Bereit!',
+      art: ART.done,
+      final: true,
+      before: toTab('edit'),
+      target: () => $('#btn-help'),
+      html: `<p>Das war's. Fotografiere jetzt ein Motiv – oder probiere es mit dem Beispielbild.</p>
+        <p class="tour-muted">Das <b>Handbuch</b> mit allen Funktionen öffnet <b>?</b> oben rechts. Dort startest du
+        auch diese Tour neu.</p>`,
+    },
+  ];
+
+  // schmale Ansicht (Handy): eigene Schritte und Karte über/unter dem Ziel statt daneben
+  const MOBILE = window.matchMedia('(max-width: 760px)');
+  let steps = STEPS; // beim Start gewählt
 
   let dlg = null;
   let index = 0;
@@ -664,11 +869,11 @@ const Tour = (() => {
     dlg.querySelector('.tour-x').addEventListener('click', () => end());
     dlg.querySelector('.tour-skip').addEventListener('click', () => end());
     dlg.querySelector('.tour-back').addEventListener('click', () => go(index - 1));
-    dlg.querySelector('.tour-next').addEventListener('click', () => (index >= STEPS.length - 1 ? end() : go(index + 1)));
+    dlg.querySelector('.tour-next').addEventListener('click', () => (index >= steps.length - 1 ? end() : go(index + 1)));
     dlg.querySelector('.tour-demo').addEventListener('click', () => { end(); onDemo?.(new TextEncoder().encode(DEMO_SVG)); });
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); end(); }); // Esc
     dlg.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); if (index < STEPS.length - 1) go(index + 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); if (index < steps.length - 1) go(index + 1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); if (index > 0) go(index - 1); }
     });
     window.addEventListener('resize', () => { if (dlg.open) schedulePlace(); });
@@ -683,8 +888,9 @@ const Tour = (() => {
   }
 
   function go(i) {
-    index = Math.max(0, Math.min(STEPS.length - 1, i));
-    const step = STEPS[index];
+    index = Math.max(0, Math.min(steps.length - 1, i));
+    const step = steps[index];
+    step.before?.();
     const card = dlg.querySelector('.tour-card');
     card.classList.remove('tour-in');
     void card.offsetWidth; // Einblend-Animation neu starten
@@ -701,9 +907,9 @@ const Tour = (() => {
     dlg.querySelector('.tour-demo').hidden = !step.final;
     const next = dlg.querySelector('.tour-next');
     next.textContent = step.final ? 'Los geht’s' : index === 0 ? 'Tour starten' : 'Weiter';
-    dlg.querySelector('.tour-dots').innerHTML = STEPS.map((_, k) =>
+    dlg.querySelector('.tour-dots').innerHTML = steps.map((_, k) =>
       `<span class="${k === index ? 'on' : k < index ? 'done' : ''}"></span>`).join('');
-    dlg.querySelector('.tour-dots').setAttribute('aria-label', `Schritt ${index + 1} von ${STEPS.length}`);
+    dlg.querySelector('.tour-dots').setAttribute('aria-label', `Schritt ${index + 1} von ${steps.length}`);
 
     // Ziel in den sichtbaren Bereich holen: in der Einstellungsspalte langsam scrollen (der Hervorhebungsrahmen
     // wandert mit), damit man sieht, wo der Abschnitt liegt; sonst nur, falls nötig, sofort
@@ -766,7 +972,7 @@ const Tour = (() => {
 
   /** Spotlight um die Ziele legen und die Karte daneben platzieren (rechts, links, unten, oben oder mittig). */
   function place() {
-    const step = STEPS[index];
+    const step = steps[index];
     const spot = dlg.querySelector('.tour-spot');
     const card = dlg.querySelector('.tour-card');
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -795,6 +1001,19 @@ const Tour = (() => {
       left: `${r.left}px`, top: `${r.top}px`, width: `${r.right - r.left}px`, height: `${r.bottom - r.top}px`,
     });
 
+    if (steps === MOBILE_STEPS) {
+      // Handy: Karte in voller Breite unter oder über dem Ziel; passt sie nirgends ganz, an den Rand,
+      // der weiter vom Ziel entfernt ist (großes Ziel wie Einstellungen oder Vorschau: teilweise verdeckt)
+      const m = 8;
+      card.style.left = `${m}px`;
+      let y;
+      if (vh - r.bottom - m >= ch + m) y = r.bottom + m;
+      else if (r.top - m >= ch + m) y = r.top - m - ch;
+      else y = (r.top + r.bottom) / 2 < vh / 2 ? vh - ch - m : m;
+      card.style.top = `${Math.max(m, y)}px`;
+      return;
+    }
+
     const clampX = (x) => Math.max(M, Math.min(vw - cw - M, x));
     const clampY = (y) => Math.max(M, Math.min(vh - ch - M, y));
     let x, y;
@@ -808,7 +1027,9 @@ const Tour = (() => {
   }
 
   function start() {
+    steps = MOBILE.matches ? MOBILE_STEPS : STEPS;
     if (!dlg) build();
+    dlg.classList.toggle('tour-mobile', steps === MOBILE_STEPS);
     if (!dlg.open) dlg.showModal();
     go(0);
   }
@@ -817,6 +1038,7 @@ const Tour = (() => {
     stopScroll();
     markSeen();
     window.restoreRevealedStages?.(); // von der Tour aufgeklappte Bereiche wieder zuklappen
+    if (steps === MOBILE_STEPS) window.setMobileTab?.('edit');
     if (dlg?.open) dlg.close();
   }
 
@@ -833,9 +1055,9 @@ const Tour = (() => {
    * Die Tour startet nur, wenn sie noch nie gezeigt wurde, und gilt ab dem Anzeigen als gesehen –
    * auch wenn das Programm mittendrin beendet wird, erscheint sie beim nächsten Start nicht wieder.
    */
-  function init({ loadDemo } = {}) {
+  function init({ loadDemo, auto = true } = {}) {
     onDemo = loadDemo;
-    if (seen()) return;
+    if (seen() || !auto) return;
     // kurz warten, bis das Layout steht; nicht über einen bereits offenen Dialog legen
     setTimeout(() => {
       if (document.querySelector('dialog.dialog[open]')) return;

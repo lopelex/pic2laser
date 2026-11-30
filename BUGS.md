@@ -275,6 +275,48 @@ Der Speicherbedarf der Texterkennung war als fester Wert hinterlegt (250 MB). Ge
 Pixelzahl (`resources.js`, `TEXT_PEAK`), die Speicherprüfung greift vor dem Rechnen, und scheitert nur der
 zweite Durchlauf, bleibt das Ergebnis der normalen Auflösung.
 
+## Handy-Zugriff (Prüfung vor Version 1.25.0) – ✅ behoben
+
+Zwei Code-Prüfungen des Branches `feat/web-zugriff`, alle Funde vor dem ersten Release behoben.
+
+### W1. Handy und PC verdrängen sich die Vektorisierung – ❗ wichtig – ✅ behoben
+**Ort:** `src/main/main.js` (`trace`, `cancel-all`). Fenster und Handy teilten sich die Potrace-Prozesse.
+**So tritt es auf:** Am PC einen Regler ziehen, gleichzeitig am Handy etwas ändern.
+**Folgen:** Der wartende Auftrag des PCs wurde verworfen, „Abbrechen“ am Handy stoppte die Vektorisierung
+am PC. **Lösung:** eigene Prozesse fürs Handy (`webTracers`), Abbrechen nur fürs eigene Gerät.
+
+### W2. Arbeit eines getrennten Handys läuft weiter – ❗ wichtig – ✅ behoben
+**Ort:** `src/main/web-server.js` (Sitzungsende). **So tritt es auf:** Handy startet eine Vektorisierung
+und lädt neu, ein anderes Gerät übernimmt, oder die Freigabe wird ausgeschaltet. **Folgen:** Der Auftrag
+belegte den Prozess weiter. **Lösung:** `onSessionEnd` bricht die Vektorisierung des Handys ab – sofort
+bei Ablösung, Freigabe aus oder neuem Code, nach einem Verbindungsabbruch nach 30 s. Eine Frist, in der
+ein anderes Gerät verbindet, endet sofort (im zweiten Durchgang behoben: die Frist wurde dabei
+verworfen, ohne abzubrechen). KI-Berechnungen laufen im gemeinsamen KI-Prozess zu Ende (dokumentiert).
+
+### W3. „Anderes Gerät verbunden“ nach kurzem Verbindungsabbruch – ❗ wichtig – ✅ behoben
+**Ort:** `src/main/web-server.js` (`handleApi`), `src/renderer/web-api.js` (`call`). **So tritt es auf:**
+Bildschirm sperren oder WLAN wechseln, dann weiterarbeiten. **Folgen:** Ein Aufruf vor dem Neuverbinden
+bekam 409, das Handy blockierte mit „Seite neu laden“. **Lösung:** 503 „nicht verbunden“, das Handy
+verbindet neu und wiederholt den Aufruf.
+
+### W4. Ausgewähltes Kamerafoto wird verworfen – ❗ wichtig – ✅ behoben
+**Ort:** `src/renderer/web-api.js` (`openImage`). Der Rückfall für Browser ohne `cancel`-Ereignis galt
+überall und wartete nur 1 s nach dem Fokus. **So tritt es auf:** Unter Android ein großes Foto aufnehmen.
+**Folgen:** `change` kam später, das Foto wurde als „abgebrochen“ ignoriert. **Lösung:** Rückfall nur
+ohne `oncancel`, Frist 4 s.
+
+### W5. Kleinigkeiten – ✅ behoben
+- Belegter Standard-Port: Ersatzport wurde nicht gemerkt, Lesezeichen am Handy passten nach einem
+  Neustart nicht mehr (`main.js`, `webStart`).
+- „Historie leeren“ abgebrochen: Historie wurde trotzdem auf beiden Geräten neu geladen.
+- Touch-Regler mit `max="0"`: wurde als 100 gelesen, der Regler sprang ans Ende (`bindTouchSliders`).
+- Datei-/Kameraauswahl in älteren Browsern abgebrochen: Promise blieb offen.
+- Neuer Zugangscode: Handy meldete „anderes Gerät“ statt nach dem Code zu fragen (`web-token-changed`).
+- Im Browser wurden nach jeder Berechnung Rasterbilder und Drag-Symbol fürs Herausziehen erzeugt, das es
+  dort nicht gibt (Akku am Handy).
+- Sitzungsende und Beenden starteten einen unnötigen Ersatzprozess (`cancel({ prestart: false })`).
+- Vollbild nach Neuladen: Tipp auf den Menüpunkt „Vollbild“ löste zwei Anfragen und eine Fehlermeldung aus.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

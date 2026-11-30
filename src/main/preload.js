@@ -53,6 +53,18 @@ contextBridge.exposeInMainWorld('api', {
   cancelAll: () => ipcRenderer.invoke('cancel-all'),
   showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
 
+  // Freigabe im Heimnetz (Zugriff vom Handy-Browser)
+  web: {
+    status: () => ipcRenderer.invoke('web-status'),
+    set: (on) => ipcRenderer.invoke('web-set', on),
+    rotate: () => ipcRenderer.invoke('web-rotate'),
+    onState: (cb) => {
+      const handler = (_e, s) => cb(s);
+      ipcRenderer.on('web-state', handler);
+      return () => ipcRenderer.removeListener('web-state', handler);
+    },
+  },
+
   history: {
     list: () => ipcRenderer.invoke('history-list'),
     save: (entry) => ipcRenderer.invoke('history-save', entry),
@@ -65,5 +77,11 @@ contextBridge.exposeInMainWorld('api', {
     clear: () => ipcRenderer.invoke('history-clear'),
     exportSvg: (id) => ipcRenderer.invoke('history-export-svg', id),
     openFolder: (id) => ipcRenderer.invoke('history-open-folder', id),
+    // Historie wurde geändert (hier, am Handy oder im Browser) – Liste neu laden
+    onChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on('history-changed', handler);
+      return () => ipcRenderer.removeListener('history-changed', handler);
+    },
   },
 });
