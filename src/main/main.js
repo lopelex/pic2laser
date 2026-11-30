@@ -38,7 +38,7 @@ const ipc = {
     const handler = HISTORY_CHANGES.has(channel)
       ? async (...args) => {
         const result = await fn(...args);
-        historyChanged();
+        if (result !== false) historyChanged(); // false: z. B. „Historie leeren“ abgebrochen
         return result;
       }
       : fn;
@@ -276,6 +276,11 @@ const makeTracer = (name) => ({
 });
 
 const tracers = { fill: makeTracer('Füllung'), outline: makeTracer('Umriss') };
+// Eigene Prozesse für das Handy (Handy-Zugriff): Sonst verdrängt eine Vektorisierung vom Handy die wartende
+// des Fensters (und umgekehrt), und „Abbrechen“ auf einem Gerät träfe die Vektorisierung des anderen.
+// Starten erst beim ersten Auftrag vom Handy.
+const webTracers = { fill: makeTracer('Füllung, Handy'), outline: makeTracer('Umriss, Handy') };
+const tracersFor = (e) => (e && e.web ? webTracers : tracers);
 
 ipc.handle('app-version', () => app.getVersion());
 // Handbuch (F1): liegt im App-Verzeichnis bzw. im asar-Paket
@@ -288,11 +293,15 @@ ipc.handle('update-cancel', () => updater.cancelDownload());
 ipc.handle('update-install', () => updater.install());
 ipc.handle('update-open-page', () => updater.openPage());
 
-ipc.handle('trace', (_e, image, params, lane) => (Object.hasOwn(tracers, lane) ? tracers[lane] : tracers.fill).trace(image, params || {}));
+ipc.handle('trace', (e, image, params, lane) => {
+  const set = tracersFor(e);
+  return (Object.hasOwn(set, lane) ? set[lane] : set.fill).trace(image, params || {});
+});
 
-// „Abbrechen“: Vektorisierung, KI-Berechnungen und Modell-Downloads stoppen
-ipc.handle('cancel-all', () => {
-  for (const t of Object.values(tracers)) t.cancel();
+// „Abbrechen“: Vektorisierung (nur die des eigenen Geräts), KI-Berechnungen und Modell-Downloads stoppen.
+// Der KI-Prozess ist für Fenster und Handy derselbe – dort trifft „Abbrechen“ beide.
+ipc.handle('cancel-all', (e) => {
+  for (const t of Object.values(tracersFor(e))) t.cancel();
   models.cancelAll();
   return true;
 });
@@ -760,6 +769,8 @@ let webError = null;
 const webServer = createWebServer({
   handlers: webHandlers,
   staticRoot: path.join(__dirname, '..', 'renderer'),
+  // Handy weg (abgelöst, Freigabe aus, nicht zurückgekommen): seine Vektorisierungen nicht weiterrechnen
+  onSessionEnd: () => { for (const t of Object.values(webTracers)) t.cancel(); },
   onChange: (s) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('web-state', webState(s));
   },
@@ -771,6 +782,9 @@ async function webStart() {
     const p = prefs.get();
     const s = await webServer.start({ port: p.webPort || WEB_PORT, token: p.webToken });
     if (s.token !== p.webToken) prefs.set({ webToken: s.token });
+    // tatsächlichen Port merken (war der Standard belegt): Lesezeichen und gespeicherter Code am Handy
+    // hängen an Adresse + Port und sollen nach einem Neustart weiter passen
+    if (s.port !== p.webPort) prefs.set({ webPort: s.port });
   } catch (err) {
     webError = err.message;
     console.warn('Web-Zugriff ließ sich nicht starten:', err.message);

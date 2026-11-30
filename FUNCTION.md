@@ -598,10 +598,21 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Liste neu (`HISTORY_CHANGES` in `main.js`, `onHistoryChanged` in `app.js`). Ein am Handy gesicherter
   Eintrag erscheint so sofort am PC und umgekehrt. Wurde der gerade geöffnete Eintrag anderswo gelöscht,
   gilt das Bild wieder als ungespeichert.
-- **Ein Gerät gleichzeitig:** Wer den Ereignisstrom zuletzt öffnet, ist aktiv. Andere Sitzungen
-  bekommen 409, das vorige Gerät einen Hinweis mit „Neu laden“, um wieder zu übernehmen.
-  Der Dialog am PC zeigt, welches Gerät verbunden ist. „Abbrechen“ am Handy stoppt auch Berechnungen
-  im Fenster am PC (gemeinsame Prozesse).
+- **Ein Gerät gleichzeitig:**
+  - Wer den Ereignisstrom zuletzt öffnet, ist aktiv. Andere Sitzungen bekommen 409, das vorige Gerät
+    einen Hinweis mit „Neu laden“, um wieder zu übernehmen. Der Dialog am PC zeigt, welches Gerät
+    verbunden ist.
+  - Ist gerade kein Strom offen (Bildschirm gesperrt, WLAN gewechselt), antwortet der Server mit 503.
+    `web-api.js` verbindet dann neu und wiederholt den Aufruf, statt „anderes Gerät“ zu melden.
+- **Getrennte Vektorisierung:** Das Handy hat eigene Potrace-Prozesse (`webTracers` in `main.js`).
+  Aufträge von PC und Handy verdrängen sich nicht, „Abbrechen“ stoppt nur die Vektorisierung des
+  eigenen Geräts. Der KI-Prozess ist gemeinsam: Dort stoppt „Abbrechen“ auch die Berechnung des
+  anderen Geräts.
+- **Sitzungsende:** Wird das Handy abgelöst, die Freigabe ausgeschaltet oder ein neuer Code erzeugt,
+  bricht seine Vektorisierung sofort ab. Nach einem Verbindungsabbruch erst, wenn es nicht innerhalb
+  von 30 s mit derselben Sitzung zurückkommt.
+- **Port gemerkt:** War 47811 belegt, wird der stattdessen genutzte Port gespeichert. Lesezeichen und
+  gespeicherter Code am Handy passen so auch nach einem Neustart.
 - **Im Browser anders:**
   - „Bild öffnen“ nutzt die Dateiauswahl, „Kamera“ die Kamera-App des Handys
     (`<input capture>`, ohne HTTPS möglich).
@@ -612,6 +623,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Handy-Ansicht** (unter 760 px Breite, auch im Fenster):
   - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
+  - Startfläche ohne „Bild hierher ziehen“: zwei große Knöpfe **Foto aufnehmen** und **Bild auswählen**.
+  - Presets kompakt (niedrige Zeilen), damit mehr Platz für die Einstellungen bleibt.
   - Ansicht je Seite: *Bearbeiten* zeigt **Geteilt** (Original und Ergebnis übereinander),
     *Vorschau* nur das **Ergebnis**. Wer umschaltet, behält die Wahl für diese Seite bis zum Neuladen
     (`mobileViewModes` in `app.js`).

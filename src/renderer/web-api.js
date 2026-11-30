@@ -114,10 +114,13 @@
   let ready = new Promise((r) => { readyResolve = r; });
   let stopped = false; // Zugangscode falsch oder von anderem Gerät abgelöst – nicht neu verbinden
   let wasConnected = false;
+  let connected = false; // Ereignisstrom offen und begrüßt
+  let eventsCtrl = null;
 
   function dispatch(msg) {
     if (msg.channel === 'web-hello') {
       wasConnected = true;
+      connected = true;
       if (banner) banner.hidden = true; // auch „Verbinde …“ nach der Code-Eingabe
       readyResolve();
       return;
@@ -140,7 +143,8 @@
     }
     let res;
     try {
-      res = await fetch('api/events', { method: 'POST', headers: headers(), cache: 'no-store' });
+      eventsCtrl = new AbortController();
+      res = await fetch('api/events', { method: 'POST', headers: headers(), cache: 'no-store', signal: eventsCtrl.signal });
     } catch {
       return reconnect();
     }
@@ -173,7 +177,13 @@
     reconnect();
   }
 
+  /** Server meldet „nicht verbunden“, obwohl der Strom hier noch offen scheint: abbrechen und neu verbinden. */
+  function forceReconnect() {
+    if (connected && eventsCtrl) eventsCtrl.abort(); // die Lese-Schleife endet und ruft reconnect()
+  }
+
   function reconnect() {
+    connected = false;
     if (stopped) return;
     // bis zur neuen Verbindung warten neue Aufrufe
     ready = new Promise((r) => { readyResolve = r; });
@@ -186,13 +196,20 @@
 
   /* ---- Aufrufe ---- */
   async function call(channel, ...args) {
-    await ready;
-    const res = await fetch(`api/${channel}`, {
-      method: 'POST',
-      headers: { ...headers(), 'Content-Type': 'application/octet-stream' },
-      body: Wire.encode(args),
-      cache: 'no-store',
-    });
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      await ready;
+      res = await fetch(`api/${channel}`, {
+        method: 'POST',
+        headers: { ...headers(), 'Content-Type': 'application/octet-stream' },
+        body: Wire.encode(args),
+        cache: 'no-store',
+      });
+      // 503: Verbindung kurz weg (Bildschirm gesperrt, WLAN gewechselt) – neu verbinden und wiederholen
+      if (res.status !== 503 || attempt >= 3) break;
+      forceReconnect();
+      await new Promise((r) => setTimeout(r, 300));
+    }
     if (!res.ok) {
       let message = res.statusText || `Fehler ${res.status}`;
       try { message = (await res.json()).error || message; } catch { /* kein JSON */ }
@@ -320,6 +337,17 @@
         resolve(file ? { name: file.name || 'Foto.jpg', data: new Uint8Array(await file.arrayBuffer()) } : null);
       }, { once: true });
       input.addEventListener('cancel', () => resolve(null), { once: true });
+      // ältere Browser (iOS-Safari vor 16.4, manche Android-WebViews) melden „Abbrechen“ nicht: Kommt der
+      // Fokus zurück und ist nach einer Sekunde keine Datei gewählt, gilt die Auswahl als abgebrochen
+      window.addEventListener('focus', () => setTimeout(() => {
+        if (!input.files || !input.files.length) resolve(null);
+      }, 1000), { once: true });
+      // im Dokument (unsichtbar): manche Safari-Versionen öffnen den Dialog sonst nicht
+      input.hidden = true;
+      document.body.append(input);
+      const cleanup = () => setTimeout(() => input.remove(), 0);
+      input.addEventListener('change', cleanup, { once: true });
+      input.addEventListener('cancel', cleanup, { once: true });
       input.click();
     });
   }

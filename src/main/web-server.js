@@ -97,7 +97,14 @@ function tokenMatches(header, token) {
  * staticRoot: Ordner der Oberfläche.
  * onChange(status): Aufruf bei Verbinden/Trennen eines Geräts.
  */
-function createWebServer({ handlers, staticRoot, onChange = () => {}, log = console, maxBody = MAX_BODY }) {
+/**
+ * onSessionEnd(session): Gerät endgültig weg (abgelöst, Freigabe aus, neuer Code oder nach einem
+ * Verbindungsabbruch nicht innerhalb von reconnectGrace ms zurück) – seine laufenden Aufträge abbrechen.
+ */
+function createWebServer({
+  handlers, staticRoot, onChange = () => {}, onSessionEnd = () => {}, log = console,
+  maxBody = MAX_BODY, reconnectGrace = 30000,
+}) {
   let server = null;
   let token = null;
   let port = 0;
@@ -116,6 +123,20 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
   }
 
   const changed = () => { try { onChange(status()); } catch (err) { log.warn(err); } };
+
+  // Sitzungsende: sofort (abgelöst, gestoppt) oder nach einer Frist – ein Handy mit gesperrtem Bildschirm
+  // oder kurz weg aus dem WLAN verbindet mit derselben Sitzung neu und soll seine Arbeit behalten
+  let endTimer = null;
+  function sessionEnded(session, { now = false } = {}) {
+    clearTimeout(endTimer);
+    endTimer = null;
+    const fire = () => { try { onSessionEnd(session); } catch (err) { log.warn(err); } };
+    if (now) { fire(); return; }
+    endTimer = setTimeout(() => {
+      endTimer = null;
+      if (!active || active.id !== session) fire();
+    }, reconnectGrace);
+  }
 
   function sendError(res, code, message) {
     if (res.headersSent) { res.destroy(); return; }
@@ -159,10 +180,13 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
     const client = { id: session, address: remoteOf(req), res, closed: false, since: Date.now() };
     active = client;
     if (prev && !prev.closed) {
-      push(prev, 'web-replaced', null);
+      // dieselbe Sitzung verbindet neu (alter Strom noch nicht als tot erkannt) – kein Gerätewechsel
+      if (prev.id !== session) push(prev, 'web-replaced', null);
       prev.closed = true;
       prev.res.end();
     }
+    if (prev && prev.id !== session) sessionEnded(prev.id, { now: true });
+    else if (endTimer) { clearTimeout(endTimer); endTimer = null; } // rechtzeitig zurück
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
       'Cache-Control': 'no-store',
@@ -178,6 +202,7 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
       client.closed = true;
       if (!wasActive) return; // abgelöst oder Server gestoppt – schon gemeldet
       active = null;
+      sessionEnded(client.id);
       changed();
     };
     res.on('error', () => {}); // Schreiben nach Verbindungsabbruch
@@ -201,7 +226,9 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
     if (!SESSION_PATTERN.test(session)) return sendError(res, 400, 'Sitzung fehlt');
 
     if (name === 'events') return openEvents(req, res, session);
-    if (!active || active.closed || active.id !== session) {
+    // kein Ereignisstrom offen (z. B. kurz nach einem Verbindungsabbruch): neu verbinden und wiederholen
+    if (!active || active.closed) return sendError(res, 503, 'Nicht verbunden – verbinde neu …');
+    if (active.id !== session) {
       return sendError(res, 409, 'Ein anderes Gerät ist verbunden. Seite neu laden, um es zu übernehmen.');
     }
     if (!CHANNEL_PATTERN.test(name) || !Object.hasOwn(handlers, name)) return sendError(res, 404, `Unbekannter Kanal: ${name}`);
@@ -293,9 +320,14 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
     const srv = server;
     server = null;
     if (active) {
+      const gone = active;
       active.closed = true;
       active.res.end();
       active = null;
+      sessionEnded(gone.id, { now: true });
+    } else if (endTimer) {
+      clearTimeout(endTimer);
+      endTimer = null;
     }
     await new Promise((resolve) => {
       srv.close(() => resolve());
@@ -310,10 +342,12 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
   function rotateToken() {
     token = newToken();
     if (active) {
+      const gone = active;
       push(active, 'web-replaced', null);
       active.closed = true;
       active.res.end();
       active = null;
+      sessionEnded(gone.id, { now: true });
     }
     changed();
     return status();

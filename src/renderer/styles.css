@@ -1306,3 +1306,25 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   .emb-view-hint-touch { display: none; }
 }
 .menu-item[hidden] { display: none; }
+
+/* Startfläche: Handy ohne „hierher ziehen“ und ohne gestrichelten Rahmen, dafür zwei große Knöpfe */
+.drop-mobile { display: none; }
+@media (max-width: 760px) {
+  .dropzone { padding: 16px; }
+  .dropzone-inner { border: 0; padding: 0; max-width: 300px; }
+  .drop-icon, .drop-title, .drop-sub { display: none; }
+  .drop-mobile { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .drop-mobile .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; font-size: 15px; }
+  .drop-mobile .btn-icon { width: 20px; height: 20px; }
+  .drop-formats { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+}
+@media (max-width: 760px) {
+  /* Presets kompakt: niedrige Zeilen, wenig Abstand – mehr Platz für die Einstellungen */
+  .presets-group { padding: 6px 10px 8px; }
+  .presets-head { margin-bottom: 6px; gap: 6px; }
+  .presets-head .segmented.small button { padding: 3px 10px; font-size: 12px; }
+  .preset-tools { gap: 4px; }
+  .preset-tools .tool-btn { min-width: 30px; min-height: 30px; width: 30px; height: 30px; }
+  #preset-select { min-height: 34px; padding-top: 4px; padding-bottom: 4px; font-size: 15px; }
+  #preset-hint { margin-top: 4px; }
+}

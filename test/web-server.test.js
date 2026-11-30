@@ -149,16 +149,19 @@ function openEvents(port, token, session) {
 
 async function withServer(handlers, fn) {
   const changes = [];
+  const ended = [];
   const srv = createWebServer({
     handlers,
     staticRoot: path.join(__dirname, '..', 'src', 'renderer'),
     onChange: (s) => changes.push(s),
+    onSessionEnd: (session) => ended.push(session),
     log: { warn: () => {} },
     maxBody: 1024 * 1024,
+    reconnectGrace: 150,
   });
   const st = await srv.start({ port: 0 });
   try {
-    await fn({ port: st.port, token: st.token, srv, changes });
+    await fn({ port: st.port, token: st.token, srv, changes, ended });
   } finally {
     await srv.stop();
   }
@@ -193,8 +196,8 @@ test('Server: API nur mit Zugangscode und aktiver Sitzung', async () => {
   await withServer(handlers, async ({ port, token }) => {
     assert.equal((await call(port, 'x'.repeat(43), 'sitzung-1', 'app-version', [])).status, 401);
     assert.equal((await request(port, { method: 'POST', path: '/api/app-version' })).status, 401);
-    // gültiger Code, aber noch kein Ereignisstrom → nicht aktiv
-    assert.equal((await call(port, token, 'sitzung-1', 'app-version', [])).status, 409);
+    // gültiger Code, aber kein Ereignisstrom offen → 503 (neu verbinden), nicht „anderes Gerät“
+    assert.equal((await call(port, token, 'sitzung-1', 'app-version', [])).status, 503);
     const ev = await openEvents(port, token, 'sitzung-1');
     const ok = await call(port, token, 'sitzung-1', 'app-version', []);
     assert.equal(ok.status, 200);
@@ -249,6 +252,29 @@ test('Server: Ereignisse vom PC an das verbundene Gerät (send)', async () => {
     srv.send('history-changed', null);
     assert.equal((await ev.next('history-changed')).payload, null);
     ev.close();
+  });
+});
+
+test('Server: Sitzungsende – abgelöst sofort, Verbindungsabbruch erst nach der Frist', async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await withServer({ ping: () => 'pong' }, async ({ port, token, ended }) => {
+    // kurz weg und rechtzeitig mit derselben Sitzung zurück: Arbeit bleibt
+    let a = await openEvents(port, token, 'geraet-x');
+    a.close();
+    await wait(50);
+    a = await openEvents(port, token, 'geraet-x');
+    await wait(250);
+    assert.deepEqual(ended, []);
+    // anderes Gerät übernimmt: sofort beendet
+    const b = await openEvents(port, token, 'geraet-y');
+    await a.next('web-replaced');
+    assert.deepEqual(ended, ['geraet-x']);
+    // weg und nicht zurück: nach der Frist beendet
+    b.close();
+    await wait(50);
+    assert.deepEqual(ended, ['geraet-x']);
+    await wait(250);
+    assert.deepEqual(ended, ['geraet-x', 'geraet-y']);
   });
 });
 

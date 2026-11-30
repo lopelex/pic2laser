@@ -808,7 +808,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 
 - Unten wechselt die Leiste zwischen **Bearbeiten** (Vorschau oben, Einstellungen darunter),
   **Vorschau** (groß) und **Historie**.
-- **Kamera** öffnet die Kamera-App des Handys, **Bild öffnen** die Fotos oder Dateien.
+- **Kamera** (oder **Foto aufnehmen** auf der Startfläche) öffnet die Kamera-App des Handys,
+  **Bild öffnen** bzw. **Bild auswählen** die Fotos oder Dateien.
 - Unter **Bearbeiten** zeigt die Vorschau Original und Ergebnis übereinander (**Geteilt**), unter **Vorschau**
   groß das **Ergebnis**. Oben lässt sich das je Seite umstellen.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
@@ -828,7 +829,10 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 
 - Es kann immer nur ein Gerät verbunden sein. Öffnet ein zweites Gerät Pic2Laser, zeigt das erste
   einen Hinweis. Dort **Neu laden** tippen, um wieder zu übernehmen.
-- **Abbrechen** am Handy stoppt auch Berechnungen, die gerade am PC laufen.
+- **Abbrechen** am Handy stoppt auch KI-Berechnungen, die gerade am PC laufen (der KI-Prozess ist
+  gemeinsam). Die Vektorisierung von PC und Handy läuft getrennt.
+- Ist die Verbindung kurz weg (Bildschirm gesperrt, WLAN gewechselt), verbindet sich die Seite von selbst
+  wieder.
 - Herausziehen, „Speicherordner öffnen“ und Updates gibt es nur am PC.
 - Zugriff haben nur Geräte im eigenen Netz, die den Zugangscode aus dem QR-Code kennen. Wurde der
   QR-Code weitergegeben, im Dialog **Neuer Zugangscode** wählen.

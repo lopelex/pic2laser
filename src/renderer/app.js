@@ -4119,6 +4119,8 @@ function bindCameraDialog() {
   };
   $('#btn-camera').addEventListener('click', WEB ? openWeb : open);
   $('#drop-camera').addEventListener('click', WEB ? openWeb : open);
+  $('#drop-btn-camera').addEventListener('click', WEB ? openWeb : open); // große Knöpfe der Handy-Ansicht
+  $('#drop-btn-open').addEventListener('click', () => $('#drop-open').click());
 }
 
 /** Gemeinsames Verhalten aller Dialoge: [data-close] und Klick auf den abgedunkelten Hintergrund schließen. */
@@ -5987,7 +5989,9 @@ function bindTouchSliders() {
       t.row.classList.add('touch-drag');
       t.x = e.clientX; // ab hier zählen – kein Sprung um die Schwelle
     }
-    const min = Number(t.input.min) || 0, max = Number(t.input.max) || 100;
+    // Standardwerte eines Reglers ohne Angabe: 0 und 100 (0 als echter Wert bleibt erhalten)
+    const min = t.input.min === '' ? 0 : Number(t.input.min);
+    const max = t.input.max === '' ? 100 : Number(t.input.max);
     const width = t.input.getBoundingClientRect().width || 1;
     const before = t.input.value;
     t.input.value = String(t.start + ((e.clientX - t.x) / width) * (max - min)); // der Browser rastet auf step ein
