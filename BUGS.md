@@ -305,6 +305,12 @@ verbindet neu und wiederholt den Aufruf.
 **Folgen:** `change` kam später, das Foto wurde als „abgebrochen“ ignoriert. **Lösung:** Rückfall nur
 ohne `oncancel`, Frist 4 s.
 
+### W6. Tour liegt über der Eingabe des Zugangscodes – ✅ behoben (1.25.1)
+**Ort:** `src/renderer/app.js` (`bindTour`), `src/renderer/web-api.js`. **So tritt es auf:** Pic2Laser am
+Handy zum ersten Mal ohne QR-Code öffnen (Adresse abgetippt). **Folgen:** Die Einführungstour startete
+sofort und lag über dem Feld für den Zugangscode. **Lösung:** Im Browser startet die Tour erst, wenn die
+Verbindung mit gültigem Code steht (`window.api.whenConnected()`).
+
 ### W5. Kleinigkeiten – ✅ behoben
 - Belegter Standard-Port: Ersatzport wurde nicht gemerkt, Lesezeichen am Handy passten nach einem
   Neustart nicht mehr (`main.js`, `webStart`).
