@@ -1305,3 +1305,4 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   .emb-view-tools .btn-small { padding: 2px 8px; font-size: 11px; margin-left: auto; }
   .emb-view-hint-touch { display: none; }
 }
+.menu-item[hidden] { display: none; }

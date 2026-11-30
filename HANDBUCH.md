@@ -810,6 +810,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
   **Vorschau** (groß) und **Historie**.
 - **Kamera** öffnet die Kamera-App des Handys, **Bild öffnen** die Fotos oder Dateien.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
+- **⚙ → Vollbild** blendet die Leisten des Browsers aus (Android, nicht iPhone). Nach dem Neuladen genügt
+  ein Tipp, um wieder ins Vollbild zu kommen; die Zurück-Geste verlässt es.
 - Im Dialog **Stickparameter je Farbe** steht oben die Stichvorschau. Darunter wechselst du zwischen
   **Farben** und **Gewählte Farbe**; ein Tipp auf eine Farbe öffnet gleich ihre Einstellungen.
 - Im **Handbuch** blendet **Inhalt** das Inhaltsverzeichnis ein, **Tour starten** startet die Tour fürs Handy.

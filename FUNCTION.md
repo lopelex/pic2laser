@@ -622,6 +622,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Aufsetzen (gedrückt halten wiederholt). So verstellt Scrollen durch die Einstellungen nichts mehr
   (`bindTouchSliders` in `app.js`).
   - Größere Bedienelemente.
+  - **Vollbild** (⚙ → Vollbild, nur im Browser): blendet Adress- und Navigationsleiste aus, unter
+    Android auch die Systemleiste (`requestFullscreen` mit `navigationUI: 'hide'`, geht ohne HTTPS).
+    Eingeschaltet gemerkt (localStorage). Nach dem Neuladen geht der erste Tipp wieder ins Vollbild,
+    denn ohne Nutzeraktion lässt der Browser es nicht zu. Verlassen per Zurück-Geste oder Menü schaltet
+    das ab. Auf dem iPhone kennt Safari die API für Seiten nicht, dort fehlt der Menüpunkt.
   - Dialog „Stickparameter je Farbe“: oben die Stichvorschau (zwei Finger zoomen, ein Finger verschiebt,
     der Stichpunkt zwischen den Fingern bleibt fest), darunter umschaltbar **Farben** (Stoff, Faden
     schneiden, Farbliste) oder **Gewählte Farbe** (Automatik-Begründung und Regler). Ein Tipp auf eine

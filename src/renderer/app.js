@@ -3628,6 +3628,55 @@ function bindPerf() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Vollbild im Browser (Handy-Zugriff)                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Blendet Adressleiste und Navigationsleiste des Browsers aus (Android: auch die Systemleiste).
+ * Die Fullscreen-API braucht kein HTTPS, aber einen Tipp des Nutzers. Wer Vollbild eingeschaltet hat,
+ * kommt nach dem Neuladen mit dem ersten Tipp wieder hinein. Verlassen (Zurück-Geste, Menü) schaltet
+ * das ab. iPhone-Safari kennt die API für Seiten nicht – dort bleibt der Menüpunkt verborgen.
+ */
+function bindFullscreen() {
+  const btn = $('#btn-fullscreen');
+  if (!WEB || !document.fullscreenEnabled) return;
+  const KEY = 'pic2laser-fullscreen';
+  const want = (on) => { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* egal */ } };
+  const wanted = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+  const enter = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    .catch((err) => toast(`Vollbild nicht möglich: ${err.message}`, true));
+  const render = () => {
+    $('#fullscreen-title').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
+  };
+  btn.hidden = false;
+  render();
+  btn.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      want(false);
+      document.exitFullscreen().catch(() => {});
+    } else {
+      want(true);
+      enter();
+    }
+  });
+  let entering = false;
+  document.addEventListener('fullscreenchange', () => {
+    render();
+    if (document.fullscreenElement) entering = false;
+    else if (!entering) want(false); // vom Nutzer verlassen (Zurück-Geste)
+  });
+  // nach dem Neuladen: erster Tipp geht wieder ins Vollbild (ohne Tipp lässt der Browser es nicht zu)
+  if (wanted()) {
+    const again = () => {
+      if (document.fullscreenElement || !wanted()) return;
+      entering = true;
+      enter().finally(() => { entering = false; });
+    };
+    window.addEventListener('click', again, { once: true, capture: true });
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
 /* ------------------------------------------------------------------ */
 
@@ -5968,6 +6017,7 @@ bindMerge();
 bindPerf();
 refreshPerf();
 bindWebShare();
+bindFullscreen();
 window.api.history.onChanged?.(onHistoryChanged);
 bindMobileTabs();
 bindUpdates();
