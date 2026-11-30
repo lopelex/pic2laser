@@ -238,7 +238,7 @@ const makeTracer = (name) => ({
    * Laufende und wartende Vektorisierungen abbrechen. Der laufende Prozess wird sofort
    * abgekoppelt und beendet – neue Aufträge gehen an einen neuen Prozess.
    */
-  cancel() {
+  cancel({ prestart = true } = {}) {
     if (this.pending) {
       this.pending.reject(new Error('cancelled'));
       this.pending = null;
@@ -249,7 +249,9 @@ const makeTracer = (name) => ({
       this.running.reject(new Error('cancelled'));
       this.running = null;
       old.kill();
-      this.ensureProc(); // Ersatzprozess gleich vorstarten (Start + Laden von Potrace kostet Zeit)
+      // Ersatzprozess gleich vorstarten (Start + Laden von Potrace kostet Zeit) – nicht, wenn keiner mehr
+      // gebraucht wird (Handy weg, App wird beendet)
+      if (prestart) this.ensureProc();
     }
   },
 
@@ -770,7 +772,7 @@ const webServer = createWebServer({
   handlers: webHandlers,
   staticRoot: path.join(__dirname, '..', 'renderer'),
   // Handy weg (abgelöst, Freigabe aus, nicht zurückgekommen): seine Vektorisierungen nicht weiterrechnen
-  onSessionEnd: () => { for (const t of Object.values(webTracers)) t.cancel(); },
+  onSessionEnd: () => { for (const t of Object.values(webTracers)) t.cancel({ prestart: false }); },
   onChange: (s) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('web-state', webState(s));
   },

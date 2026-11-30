@@ -609,9 +609,15 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Aufträge von PC und Handy verdrängen sich nicht, „Abbrechen“ stoppt nur die Vektorisierung des
   eigenen Geräts. Der KI-Prozess ist gemeinsam: Dort stoppt „Abbrechen“ auch die Berechnung des
   anderen Geräts.
-- **Sitzungsende:** Wird das Handy abgelöst, die Freigabe ausgeschaltet oder ein neuer Code erzeugt,
-  bricht seine Vektorisierung sofort ab. Nach einem Verbindungsabbruch erst, wenn es nicht innerhalb
-  von 30 s mit derselben Sitzung zurückkommt.
+- **Sitzungsende:**
+  - Wird das Handy abgelöst, die Freigabe ausgeschaltet oder ein neuer Code erzeugt, bricht seine
+    Vektorisierung sofort ab.
+  - Nach einem Verbindungsabbruch erst, wenn es nicht innerhalb von 30 s mit derselben Sitzung
+    zurückkommt. Verbindet in dieser Frist ein anderes Gerät oder geht die Freigabe aus, sofort.
+  - Ein Ersatzprozess wird dann nicht vorgestartet.
+  - KI-Berechnungen des Handys laufen im gemeinsamen KI-Prozess zu Ende, ihr Ergebnis wird verworfen.
+  - Nach „Neuer Zugangscode“ fragt das Handy direkt nach dem neuen Code
+    (Ereignis `web-token-changed`, nicht „anderes Gerät“).
 - **Port gemerkt:** War 47811 belegt, wird der stattdessen genutzte Port gespeichert. Lesezeichen und
   gespeicherter Code am Handy passen so auch nach einem Neustart.
 - **Im Browser anders:**

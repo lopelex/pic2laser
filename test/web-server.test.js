@@ -278,6 +278,27 @@ test('Server: Sitzungsende – abgelöst sofort, Verbindungsabbruch erst nach de
   });
 });
 
+test('Server: Sitzungsende – während der Frist kommt ein anderes Gerät oder die Freigabe geht aus', async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await withServer({}, async ({ port, token, srv, ended }) => {
+    // Verbindung von A weg, in der Frist verbindet B (oder A nach Neuladen mit neuer Sitzung): A endet sofort
+    const a = await openEvents(port, token, 'geraet-a');
+    a.close();
+    await wait(50);
+    const b = await openEvents(port, token, 'geraet-b');
+    assert.deepEqual(ended, ['geraet-a']);
+    await wait(250);
+    assert.deepEqual(ended, ['geraet-a']); // kein zweites Mal nach der Frist
+    // B weg, in der Frist wird die Freigabe ausgeschaltet: B endet sofort, nicht erst nach der Frist
+    b.close();
+    await wait(50);
+    await srv.stop();
+    assert.deepEqual(ended, ['geraet-a', 'geraet-b']);
+    await wait(250);
+    assert.deepEqual(ended, ['geraet-a', 'geraet-b']);
+  });
+});
+
 test('Server: nur ein Gerät – das neue löst das alte ab', async () => {
   await withServer({ ping: () => 'pong' }, async ({ port, token, srv }) => {
     const a = await openEvents(port, token, 'geraet-a');
@@ -291,7 +312,7 @@ test('Server: nur ein Gerät – das neue löst das alte ab', async () => {
 
     // neuer Zugangscode: verbundenes Gerät fliegt raus, alter Code gilt nicht mehr
     const { token: fresh } = srv.rotateToken();
-    await b.next('web-replaced');
+    await b.next('web-token-changed'); // eigenes Ereignis: Handy fragt nach dem neuen Code
     assert.notEqual(fresh, token);
     assert.equal((await call(port, token, 'geraet-b', 'ping', [])).status, 401);
     assert.equal(srv.status().client, null);

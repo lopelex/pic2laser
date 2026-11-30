@@ -99,7 +99,8 @@ function tokenMatches(header, token) {
  */
 /**
  * onSessionEnd(session): Gerät endgültig weg (abgelöst, Freigabe aus, neuer Code oder nach einem
- * Verbindungsabbruch nicht innerhalb von reconnectGrace ms zurück) – seine laufenden Aufträge abbrechen.
+ * Verbindungsabbruch nicht innerhalb von reconnectGrace ms zurück). main.js bricht dann die
+ * Vektorisierungen des Handys ab; KI-Berechnungen laufen im gemeinsamen KI-Prozess zu Ende.
  */
 function createWebServer({
   handlers, staticRoot, onChange = () => {}, onSessionEnd = () => {}, log = console,
@@ -126,16 +127,26 @@ function createWebServer({
 
   // Sitzungsende: sofort (abgelöst, gestoppt) oder nach einer Frist – ein Handy mit gesperrtem Bildschirm
   // oder kurz weg aus dem WLAN verbindet mit derselben Sitzung neu und soll seine Arbeit behalten
-  let endTimer = null;
+  let pending = null; // { session, timer }: Verbindung weg, Frist läuft
+  const endNow = (session) => { try { onSessionEnd(session); } catch (err) { log.warn(err); } };
+  /** Laufende Frist auflösen: kommt dieselbe Sitzung zurück (keep), bleibt ihre Arbeit; sonst sofort beenden. */
+  function settlePending({ keep } = {}) {
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    const gone = pending.session;
+    pending = null;
+    if (gone !== keep) endNow(gone);
+  }
   function sessionEnded(session, { now = false } = {}) {
-    clearTimeout(endTimer);
-    endTimer = null;
-    const fire = () => { try { onSessionEnd(session); } catch (err) { log.warn(err); } };
-    if (now) { fire(); return; }
-    endTimer = setTimeout(() => {
-      endTimer = null;
-      if (!active || active.id !== session) fire();
-    }, reconnectGrace);
+    settlePending({ keep: session }); // eine andere wartende Sitzung ist damit endgültig weg
+    if (now) { endNow(session); return; }
+    pending = {
+      session,
+      timer: setTimeout(() => {
+        pending = null;
+        if (!active || active.id !== session) endNow(session);
+      }, reconnectGrace),
+    };
   }
 
   function sendError(res, code, message) {
@@ -186,7 +197,7 @@ function createWebServer({
       prev.res.end();
     }
     if (prev && prev.id !== session) sessionEnded(prev.id, { now: true });
-    else if (endTimer) { clearTimeout(endTimer); endTimer = null; } // rechtzeitig zurück
+    settlePending({ keep: session }); // rechtzeitig zurück: Arbeit bleibt; ein anderes Gerät: die alte Sitzung endet
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
       'Cache-Control': 'no-store',
@@ -325,9 +336,8 @@ function createWebServer({
       active.res.end();
       active = null;
       sessionEnded(gone.id, { now: true });
-    } else if (endTimer) {
-      clearTimeout(endTimer);
-      endTimer = null;
+    } else {
+      settlePending(); // Freigabe aus: auch ein gerade getrenntes Gerät ist endgültig weg
     }
     await new Promise((resolve) => {
       srv.close(() => resolve());
@@ -343,7 +353,7 @@ function createWebServer({
     token = newToken();
     if (active) {
       const gone = active;
-      push(active, 'web-replaced', null);
+      push(active, 'web-token-changed', null); // das Handy fragt nach dem neuen Code (nicht „anderes Gerät“)
       active.closed = true;
       active.res.end();
       active = null;

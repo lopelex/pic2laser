@@ -130,6 +130,13 @@
       notice('Pic2Laser wird gerade auf einem anderen Gerät benutzt. Hier neu laden, um es zu übernehmen.', { blocking: true, reload: true });
       return;
     }
+    if (msg.channel === 'web-token-changed') {
+      // am PC wurde ein neuer Zugangscode erzeugt: alten vergessen und nach dem neuen fragen
+      stopped = true;
+      try { localStorage.removeItem(TOKEN_KEY); } catch { /* egal */ }
+      notice('Am PC wurde ein neuer Zugangscode erzeugt. Bitte den neuen Code eingeben oder den QR-Code neu scannen.', { blocking: true, askCode: true });
+      return;
+    }
     for (const cb of listeners[msg.channel] || []) {
       try { cb(msg.payload); } catch (err) { console.error(err); }
     }
@@ -338,10 +345,13 @@
       }, { once: true });
       input.addEventListener('cancel', () => resolve(null), { once: true });
       // ältere Browser (iOS-Safari vor 16.4, manche Android-WebViews) melden „Abbrechen“ nicht: Kommt der
-      // Fokus zurück und ist nach einer Sekunde keine Datei gewählt, gilt die Auswahl als abgebrochen
-      window.addEventListener('focus', () => setTimeout(() => {
-        if (!input.files || !input.files.length) resolve(null);
-      }, 1000), { once: true });
+      // Fokus zurück und ist nach einigen Sekunden keine Datei gewählt, gilt die Auswahl als abgebrochen.
+      // Nur dort – sonst könnte ein großes Kamerafoto, dessen change-Ereignis später kommt, verloren gehen.
+      if (!('oncancel' in input)) {
+        window.addEventListener('focus', () => setTimeout(() => {
+          if (!input.files || !input.files.length) resolve(null);
+        }, 4000), { once: true });
+      }
       // im Dokument (unsichtbar): manche Safari-Versionen öffnen den Dialog sonst nicht
       input.hidden = true;
       document.body.append(input);

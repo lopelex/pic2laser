@@ -3676,12 +3676,14 @@ function bindFullscreen() {
   });
   // nach dem Neuladen: erster Tipp geht wieder ins Vollbild (ohne Tipp lässt der Browser es nicht zu)
   if (wanted()) {
-    const again = () => {
+    const again = (e) => {
+      if (e.target.closest?.('#btn-fullscreen')) return; // den Menüpunkt selbst schaltet sein eigener Klick
+      window.removeEventListener('click', again, true);
       if (document.fullscreenElement || !wanted()) return;
       entering = true;
       enter().finally(() => { entering = false; });
     };
-    window.addEventListener('click', again, { once: true, capture: true });
+    window.addEventListener('click', again, true);
   }
 }
 
@@ -4346,8 +4348,14 @@ function scheduleDragPrepare(delay = 250) {
     if (!r) return;
     const s = state.settings;
     try {
-      const files = await handoverFiles(r, s, true);
+      // Browser: kein Herausziehen – Rasterbilder und Drag-Symbol nicht umsonst erzeugen (Akku am Handy);
+      // die Stickdateien schon, ihre Planung liefert die Stich-Infos
+      const files = await handoverFiles(r, WEB ? { ...s, fmtPng: false, fmtJpg: false, fmtBmp: false } : s, true);
       if (r === state.result) renderEmbInfo(r); // Stiche sind jetzt geplant
+      if (WEB) {
+        dragReady = r === state.result;
+        return;
+      }
       const icon = await dragIcon(r);
       if (r !== state.result) return; // inzwischen neu berechnet
       await window.api.dragPrepare({ baseName: baseName(), files, icon });
