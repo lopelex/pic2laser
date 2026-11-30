@@ -5,6 +5,36 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.25.0 – 30.11.2026
+
+### Neu
+- **Handy-Zugriff:** Pic2Laser lässt sich im Heimnetz freigeben und im Browser von Handy oder Tablet
+  bedienen (⚙ → **Handy-Zugriff…**). Gerechnet wird weiter am PC – Vektorisierung, KI-Modelle, Historie,
+  Presets und „An LightBurn“ laufen dort.
+  - Verbinden per **QR-Code** oder über **Adresse und Zugangscode** zum Abtippen (beides mit „Kopieren“).
+    Das Handy merkt sich den Zugang.
+  - Standardmäßig aus. Zugriff nur aus dem eigenen Netz und nur mit Zugangscode; **Neuer Zugangscode**
+    macht alte ungültig. Immer nur ein Gerät gleichzeitig.
+  - **Kamera** öffnet die Kamera-App des Handys, **Exportieren** lädt die Datei herunter (mehrere Formate
+    als ZIP), **An LightBurn** schickt das Ergebnis ins LightBurn am PC.
+  - Die **Historie** gleicht sich sofort ab: Am Handy Gespeichertes erscheint gleich am PC und umgekehrt.
+  - Kurze Verbindungsabbrüche (Bildschirm gesperrt, WLAN gewechselt) überbrückt die Seite selbst.
+  - Beim ersten Einschalten fragt eventuell die Firewall, ob Pic2Laser Verbindungen annehmen darf.
+- **Handy-Ansicht** (schmale Bildschirme):
+  - Leiste unten mit **Bearbeiten** (Vorschau oben, Einstellungen darunter), **Vorschau** (groß) und
+    **Historie**.
+  - Zoomen mit zwei Fingern, verschieben mit einem.
+  - **Regler** verstellt man durch waagrechtes Ziehen – Scrollen und Antippen verändern nichts mehr.
+  - Startfläche mit **Foto aufnehmen** und **Bild auswählen**.
+  - Platzsparend: Presets in einer Zeile mit **⋯**-Menü, die Vorschau-Leiste schwebt über dem Bild, die
+    Bereiche starten eingeklappt.
+  - Handbuch, Stickparameter-Dialog und Historie sind ans Handy angepasst. Es gibt eine eigene
+    **Einführungstour**.
+  - **Vollbild** (⚙ → Vollbild, Android) blendet die Leisten des Browsers aus.
+
+### Verbessert
+- **Zurücksetzen** klappt jetzt auch alle Bereiche der Seitenleiste ein.
+
 ## 1.24.1 – 29.11.2026
 
 ### Verbessert
