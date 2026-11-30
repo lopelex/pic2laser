@@ -5953,6 +5953,6 @@ function bindTour() {
     if (open && open.id !== 'manual-dialog') return; // nicht über einen anderen Dialog legen
     Manual.toggle();
   });
-  // Am Handy nicht von selbst starten: Die Tour zeigt die Desktop-Oberfläche (über das Handbuch weiter erreichbar)
-  Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes), auto: !MOBILE.matches });
+  // Am Handy mit eigenen Schritten (tour.js, MOBILE_STEPS)
+  Tour.init({ loadDemo: (bytes) => loadImage('beispiel-plakette.svg', bytes) });
 }

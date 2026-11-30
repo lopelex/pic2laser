@@ -690,7 +690,8 @@ Handbuch und startet die Einführungstour.
 
 ### Einführungstour
 
-Läuft beim ersten Start; „Tour starten“ im Handbuch startet sie neu. 17 Schritte, das jeweilige Bedienelement wird
+Läuft beim ersten Start; „Tour starten“ im Handbuch startet sie neu. Am Handy gibt es eine eigene, kürzere
+Tour (11 Schritte) mit den Fingergesten, der Leiste unten und dem Export als Download. 17 Schritte, das jeweilige Bedienelement wird
 hervorgehoben. **Weiter/Zurück** oder Pfeiltasten, **Tour beenden**, × oder Esc bricht ab. Am Ende lädt
 **Beispielbild laden** eine Beispiel-Plakette zum Ausprobieren.
 

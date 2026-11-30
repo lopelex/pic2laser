@@ -496,6 +496,12 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Freistellen, Vorschau, Sticken, Satinstich (Satinsäule, Satinkante, Aufnäher-Rand als Skizze), Dialog „Je Farbe einstellen…“ als nummerierte Skizze mit Erklärung je Bereich, Historie und KI-Modelle). Das jeweilige Bedienelement wird hervorgehoben.
   Liegt es weiter unten in der Einstellungsspalte, scrollt die Spalte langsam dorthin (0,6–2 s, sanft an- und
   auslaufend), der Rahmen wandert mit; bei „Bewegung reduzieren“ im System springt die Ansicht sofort.
+- **Am Handy** (schmale Ansicht, unter 760 px) läuft eine eigene, kürzere Tour mit 11 Schritten
+  (`MOBILE_STEPS` in `tour.js`). Sie erklärt Kamera und Bild öffnen, die Leiste unten, Lasern/Sticken und
+  Presets, Modi, Regler mit dem Finger, Vorschau mit zwei Fingern, Größe, Export als Download/ZIP und
+  „An LightBurn“ zum PC sowie die abgeglichene Historie. Die Tour schaltet dafür selbst zwischen
+  *Bearbeiten* und *Vorschau* um. Die Karte steht in voller Breite über oder unter dem hervorgehobenen
+  Element. Gesehen wird je Browser gemerkt, sie erscheint also auf dem Handy einmal von selbst.
 - **Abbrechen** jederzeit über ×, „Tour beenden“ oder Esc; Pfeiltasten blättern.
 - **Neu starten** über „Tour starten“ im Handbuch (? oben rechts oder F1). Bei späteren Starts erscheint sie nicht mehr
   (gilt ab dem Anzeigen als gesehen, auch bei Abbruch).

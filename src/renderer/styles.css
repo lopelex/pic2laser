@@ -1233,3 +1233,13 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   #view-mode button { flex: 1 1 0; min-width: 0; text-align: center; }
   .preview-toolbar > .zoom { flex: none; }
 }
+
+/* Einführungstour am Handy: Karte in voller Breite, kleinere Bilder, Text scrollt */
+.tour-mobile .tour-card { width: calc(100vw - 16px); max-height: min(62dvh, calc(100dvh - 16px)); }
+.tour-mobile .tour-art { padding: 6px 10px 2px; }
+.tour-mobile .tour-art svg { max-height: 120px; }
+.tour-mobile .tour-body { padding: 10px 14px 2px; }
+.tour-mobile .tour-body h2 { font-size: 15px; }
+.tour-mobile .tour-text p, .tour-mobile .tour-list { font-size: 14px; }
+.tour-mobile .tour-foot { padding: 10px 12px; }
+.tour-mobile .tour-foot .btn { min-height: 38px; }
