@@ -5,6 +5,13 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.25.1 – 30.11.2026
+
+### Behoben
+- **Handy-Zugriff:** Öffnet man Pic2Laser am Handy zum ersten Mal ohne QR-Code, startete die
+  Einführungstour sofort und verdeckte das Feld für den Zugangscode. Sie startet jetzt erst nach der
+  Eingabe eines gültigen Codes.
+
 ## 1.25.0 – 30.11.2026
 
 ### Neu
