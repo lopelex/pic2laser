@@ -625,9 +625,15 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
   - Startfläche ohne „Bild hierher ziehen“: zwei große Knöpfe **Foto aufnehmen** und **Bild auswählen**.
-  - Presets kompakt (niedrige Zeilen), damit mehr Platz für die Einstellungen bleibt.
-  - Kopfzeile und Vorschau-Leiste niedrig gehalten. Die Statuszeile (Pixel, mm, DPI, Größe, Rechenzeit)
-    steht als kleines Schild unten links in der Vorschau statt in einer eigenen Zeile.
+  - Presets in einer Zeile: *Lasern | Sticken*, Auswahl und **⋯**. Hinter ⋯ liegen Preset speichern,
+    Preset löschen, Einstellungen zurücksetzen und Alle Bereiche auf/zu als Menü mit Beschriftung.
+  - Die Vorschau-Leiste (Geteilt · Original · Ergebnis, Zoom, Einpassen) schwebt halbtransparent oben
+    über dem Bild. Das oberste Bild beginnt darunter, die Beschriftungen „Original“/„Ergebnis“ entfallen.
+  - Die Statuszeile (Pixel, mm, DPI, Größe, Rechenzeit) steht als kleines Schild unten links in der
+    Vorschau; `bindMobileTabs` hängt sie dafür in die Vorschau um.
+  - Kopfzeile 42 px, Leiste unten 42 px mit Text neben dem Symbol.
+  - Historie: Suche, Sortierung und „Leeren“ in einer Zeile. Einträge mit größerem Bild, Name bis zwei
+    Zeilen und den Knöpfen (SVG, Umbenennen, Duplizieren, Vereinigen, Löschen) in einer Reihe darunter.
   - Ansicht je Seite: *Bearbeiten* zeigt **Geteilt** (Original und Ergebnis übereinander),
     *Vorschau* nur das **Ergebnis**. Wer umschaltet, behält die Wahl für diese Seite bis zum Neuladen
     (`mobileViewModes` in `app.js`).

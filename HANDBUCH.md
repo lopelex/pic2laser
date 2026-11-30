@@ -823,6 +823,10 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
   nichts. Für einzelne Schritte **−** und **+** antippen.
 - **Exportieren** lädt die Datei herunter. Mehrere Formate kommen zusammen als ZIP.
 - **An LightBurn** schickt das Ergebnis direkt in das LightBurn am PC.
+- Bei den Presets stehen *Lasern | Sticken* und die Auswahl in einer Zeile. **⋯** daneben öffnet Preset
+  speichern, Preset löschen, Einstellungen zurücksetzen und Alle Bereiche auf/zu.
+- In der **Historie** stehen Suche, Sortierung und **Leeren** oben in einer Zeile. Unter jedem Eintrag liegen
+  die Knöpfe ⤓ (SVG laden), ✎ (umbenennen), ⧉ (duplizieren), ⊕ (vereinigen) und ✕ (löschen).
 - Historie und Presets sind dieselben wie am PC. Was am Handy gespeichert, umbenannt oder gelöscht
   wird, erscheint sofort auch in der Historie am PC und umgekehrt.
 

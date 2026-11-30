@@ -3710,6 +3710,29 @@ function setMobileTab(tab) {
 function bindMobileTabs() {
   setMobileTab('edit');
   for (const b of $$('#mobile-tabs button')) b.addEventListener('click', () => setMobileTab(b.dataset.mtab));
+
+  // Statuszeile (Größe, DPI, Zeit): am Handy als Schild unten in der Vorschau. Die Werkzeugleiste
+  // schwebt dort oben über dem Bild, deshalb muss das Schild aus ihr heraus in die Vorschau selbst.
+  const status = $('#status');
+  const placeStatus = () => {
+    if (MOBILE.matches) $('#preview').append(status);
+    else $('.preview-toolbar').append(status);
+  };
+  placeStatus();
+  MOBILE.addEventListener('change', placeStatus);
+
+  // Presets: „⋯“ öffnet Speichern, Löschen, Zurücksetzen und Alle auf/zu als kleines Menü
+  const group = $('.presets-group');
+  const more = $('#btn-preset-more');
+  const setMore = (on) => {
+    group.classList.toggle('tools-open', on);
+    more.setAttribute('aria-expanded', String(on));
+  };
+  more.addEventListener('click', (e) => { e.stopPropagation(); setMore(!group.classList.contains('tools-open')); });
+  $('#preset-actions').addEventListener('click', (e) => { if (e.target.closest('.tool-btn')) setMore(false); });
+  document.addEventListener('pointerdown', (e) => {
+    if (group.classList.contains('tools-open') && !e.target.closest('#preset-actions, #btn-preset-more')) setMore(false);
+  });
 }
 
 /* ------------------------------------------------------------------ */

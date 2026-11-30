@@ -1352,3 +1352,88 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   }
   .preview-toolbar > .status:empty { display: none; }
 }
+
+.preset-more { display: none; }
+@media (max-width: 760px) {
+  /* Presets in einer Zeile: Lasern|Sticken · Auswahl · ⋯ (die vier Werkzeuge als Menü dahinter) */
+  .presets-group { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 6px; align-items: center; padding: 6px 8px; }
+  .presets-head { display: contents; }
+  .presets-head .preset-tab { grid-column: 1; grid-row: 1; }
+  .presets-group > .row:not(.preset-save) { grid-column: 2; grid-row: 1; margin: 0; }
+  .preset-more { display: inline-flex; grid-column: 3; grid-row: 1; width: 32px; height: 30px; font-size: 18px; line-height: 1; }
+  .presets-group.tools-open .preset-more { color: var(--text); border-color: var(--accent); }
+  .preset-save, #preset-hint { grid-column: 1 / -1; }
+  .preset-save { margin-top: 6px; }
+  .presets-head .preset-tools {
+    display: none; position: absolute; right: 8px; top: calc(100% - 2px); z-index: 30;
+    flex-direction: column; align-items: stretch; gap: 2px; padding: 4px; min-width: 210px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  }
+  .presets-group.tools-open .preset-tools { display: flex; }
+  .presets-head .preset-tools .tool-btn {
+    width: auto; height: 40px; min-height: 40px; padding: 0 10px; gap: 10px; justify-content: flex-start;
+    border: 0; color: var(--text); font-size: 14px;
+  }
+  .presets-head .preset-tools .tool-btn:disabled { opacity: .4; }
+  .presets-head .preset-tools .tool-btn::after { content: attr(aria-label); }
+  .presets-head .preset-tools .btn-icon { width: 18px; height: 18px; }
+
+  /* Vorschau-Leiste schwebt oben über dem Bild; die Beschriftungen „Original“/„Ergebnis“ entfallen */
+  .preview { flex-basis: calc(42% + 36px); }
+  .preview-toolbar {
+    position: absolute; top: 6px; left: 6px; right: 6px; z-index: 7;
+    border: 0; border-radius: 10px; padding: 3px 4px;
+    background: rgba(22, 24, 29, .74); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .pane-label { display: none; }
+  /* oberstes sichtbares Bild beginnt unter der Leiste */
+  .panes[data-view=split] #pane-original .pane-scroll,
+  .panes[data-view=original] #pane-original .pane-scroll,
+  .panes[data-view=result] #pane-result .pane-scroll { padding-top: 44px; }
+  .busy { top: auto; bottom: 8px; }
+  .dropzone { padding-top: 48px; }
+  /* Statuszeile liegt am Handy direkt in der Vorschau (bindMobileTabs) */
+  .preview > .status {
+    position: absolute; left: 6px; bottom: 6px; z-index: 6; margin: 0;
+    max-width: calc(100% - 12px); padding: 1px 7px; border-radius: 9px;
+    background: rgba(0, 0, 0, .62); color: #e6e8ec; font-size: 10px; pointer-events: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preview > .status:empty { display: none; }
+
+  /* Leiste unten niedriger: Text neben dem Symbol */
+  .mobile-tabs { height: calc(42px + env(safe-area-inset-bottom)); }
+  .mobile-tabs button { flex-direction: row; gap: 6px; font-size: 12px; }
+  .mobile-tabs button .btn-icon { width: 18px; height: 18px; }
+  body[data-mtab=history] .history { bottom: calc(42px + env(safe-area-inset-bottom)); }
+  .progress { bottom: calc(42px + env(safe-area-inset-bottom)); }
+  .toast, .web-notice:not(.blocking) { bottom: calc(54px + env(safe-area-inset-bottom)); }
+  body:has(.progress:not([hidden])) .toast { bottom: calc(98px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  /* Historie: Kopf in einer Zeile (Suche · Sortierung · Leeren) – „Historie“ steht schon unten in der Leiste */
+  .history { padding: 0; }
+  .history-top { flex-direction: row; align-items: center; gap: 6px; padding: 8px 10px; }
+  .history-head { display: contents; }
+  .history-head h3 { display: none; }
+  .history-tools { order: 1; flex: 1; min-width: 0; }
+  .history-tools select { flex: none; width: auto; }
+  .history-tools input { min-width: 80px; }
+  #btn-clear-history { order: 2; flex: none; }
+  .history-scroll { padding: 8px 10px; }
+  /* Eintrag: Bild links, rechts Name (bis zwei Zeilen) und Angaben, darunter die Knöpfe in einer Reihe */
+  .history-item {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-areas: "thumb info" "thumb actions";
+    gap: 4px 10px; align-items: start; padding: 8px; border-color: var(--border); background: var(--panel-2);
+  }
+  .history-item .thumb { grid-area: thumb; width: 64px; height: 64px; }
+  .history-item .info { grid-area: info; }
+  .history-item .name {
+    white-space: normal; font-size: 14px; line-height: 1.25;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .history-item .meta { font-size: 12px; }
+  .history-item .actions { grid-area: actions; display: flex; gap: 2px; margin-left: -6px; opacity: 1; }
+  .history-item .actions .icon-btn { width: 36px; height: 32px; font-size: 16px; }
+}
