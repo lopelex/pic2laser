@@ -1227,3 +1227,9 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   .slider-row > input[type=range] { pointer-events: none; }
   .slider-row.touch-drag > input[type=range] { filter: brightness(1.25); }
 }
+@media (max-width: 760px) {
+  /* Ansicht-Umschalter füllt die Zeile, Zoom rechts daneben */
+  .preview-toolbar > #view-mode { flex: 1 1 auto; display: flex; }
+  #view-mode button { flex: 1 1 0; min-width: 0; text-align: center; }
+  .preview-toolbar > .zoom { flex: none; }
+}
