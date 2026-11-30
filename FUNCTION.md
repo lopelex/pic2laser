@@ -612,7 +612,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Handy-Ansicht** (unter 760 px Breite, auch im Fenster):
   - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
-  - Die Vorschau startet mit **Ergebnis**. „Geteilt“ zeigt Original und Ergebnis übereinander.
+  - Ansicht je Seite: *Bearbeiten* zeigt **Geteilt** (Original und Ergebnis übereinander),
+    *Vorschau* nur das **Ergebnis**. Wer umschaltet, behält die Wahl für diese Seite bis zum Neuladen
+    (`mobileViewModes` in `app.js`).
   - Zwei Finger zoomen, ein Finger verschiebt. Der Bildpunkt zwischen den Fingern bleibt dabei fest
     (absolut gerechnet, nicht schrittweise – sonst laufen gerundete Scrollpositionen weg).
   - Fortschritt und „Abbrechen“ unten über der Leiste.

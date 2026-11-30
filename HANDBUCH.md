@@ -809,7 +809,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 - Unten wechselt die Leiste zwischen **Bearbeiten** (Vorschau oben, Einstellungen darunter),
   **Vorschau** (groß) und **Historie**.
 - **Kamera** öffnet die Kamera-App des Handys, **Bild öffnen** die Fotos oder Dateien.
-- Die Vorschau zeigt zuerst das **Ergebnis**; **Geteilt** und **Original** sind oben wählbar.
+- Unter **Bearbeiten** zeigt die Vorschau Original und Ergebnis übereinander (**Geteilt**), unter **Vorschau**
+  groß das **Ergebnis**. Oben lässt sich das je Seite umstellen.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
 - **⚙ → Vollbild** blendet die Leisten des Browsers aus (Android, nicht iPhone). Nach dem Neuladen genügt
   ein Tipp, um wieder ins Vollbild zu kommen; die Zurück-Geste verlässt es.

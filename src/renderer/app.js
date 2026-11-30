@@ -190,7 +190,7 @@ const state = {
   history: [],
   generation: 0,
   zoom: 1,
-  viewMode: MOBILE.matches ? 'result' : 'split', // Handy: nur das Ergebnis – geteilt wäre jede Hälfte sehr klein
+  viewMode: 'split',
   resultUrl: null,
 };
 
@@ -3680,7 +3680,19 @@ function bindFullscreen() {
 /* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
 /* ------------------------------------------------------------------ */
 
+/** Ansicht der Vorschau: 'split' (geteilt), 'original' oder 'result'. */
+function setViewMode(mode) {
+  state.viewMode = mode;
+  for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === mode);
+  $('#panes').dataset.view = mode;
+}
+
+// Handy: Ansicht je Seite – beim Bearbeiten Original und Ergebnis zum Vergleichen, in der großen Vorschau
+// nur das Ergebnis. Wer umschaltet, behält seine Wahl für diese Seite (bis zum Neuladen).
+const mobileViewModes = { edit: 'split', view: 'result' };
+
 function setMobileTab(tab) {
+  if (MOBILE.matches && mobileViewModes[tab] && state.viewMode !== mobileViewModes[tab]) setViewMode(mobileViewModes[tab]);
   document.body.dataset.mtab = tab;
   for (const b of $$('#mobile-tabs button')) b.classList.toggle('active', b.dataset.mtab === tab);
   requestAnimationFrame(renderMarkers); // Vorschau hat jetzt eine andere Größe
@@ -5444,13 +5456,12 @@ function bindMerge() {
 function bindView() {
   for (const btn of $$('#view-mode button')) {
     btn.addEventListener('click', () => {
-      state.viewMode = btn.dataset.value;
-      for (const b of $$('#view-mode button')) b.classList.toggle('active', b === btn);
-      $('#panes').dataset.view = state.viewMode;
+      setViewMode(btn.dataset.value);
+      // Handy: jede Seite der Leiste unten merkt sich ihre Ansicht
+      if (MOBILE.matches && mobileViewModes[document.body.dataset.mtab]) mobileViewModes[document.body.dataset.mtab] = btn.dataset.value;
     });
   }
-  $('#panes').dataset.view = state.viewMode;
-  for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === state.viewMode);
+  setViewMode(state.viewMode);
 
   // Knöpfe: zur nächsten Zoomstufe, Mittelpunkt der Ansicht bleibt stehen
   $('#zoom-in').addEventListener('click', () => setZoomValue(ZOOM_STEPS.find((z) => z > state.zoom + 0.01) ?? ZOOM_MAX));
