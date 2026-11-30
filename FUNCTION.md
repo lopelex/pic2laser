@@ -621,7 +621,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Senkrecht wird gescrollt, bloßes Antippen tut nichts. −/+ zählen beim Loslassen, nicht schon beim
   Aufsetzen (gedrückt halten wiederholt). So verstellt Scrollen durch die Einstellungen nichts mehr
   (`bindTouchSliders` in `app.js`).
-  - Größere Bedienelemente; die Einführungstour startet dort nicht von selbst.
+  - Größere Bedienelemente.
+  - Handbuch: Kopf mit ✕ oben rechts, darunter **Inhalt** · Suche · **Tour starten**. Das
+    Inhaltsverzeichnis liegt über dem Text und schließt sich nach Antippen eines Kapitels.
+    Beim Öffnen springt der Cursor nicht ins Suchfeld (sonst verdeckt die Tastatur das Handbuch).
 - **Übertragung:** `src/renderer/wire.js` bildet den Structured Clone von IPC nach. Ein JSON-Kopf,
   dahinter die Typed Arrays roh (8-Byte-ausgerichtet), dazu BigInt, NaN und Infinity. Ereignisse
   (`model-progress`) kommen über einen offenen `POST /api/events`-Strom

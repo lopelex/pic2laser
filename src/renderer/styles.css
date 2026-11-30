@@ -1243,3 +1243,29 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 .tour-mobile .tour-text p, .tour-mobile .tour-list { font-size: 14px; }
 .tour-mobile .tour-foot { padding: 10px 12px; }
 .tour-mobile .tour-foot .btn { min-height: 38px; }
+
+/* Handbuch: Knopf „Inhalt“ nur am Handy */
+.manual-toc-btn { display: none; }
+@media (max-width: 760px) {
+  /* Kopf: Titel mit ✕ oben rechts, darunter Inhalt · Suche · Tour starten */
+  .manual-dialog .dialog-head { position: relative; flex-wrap: wrap; gap: 8px; padding: 12px 12px 10px; }
+  .manual-dialog .dialog-head .dialog-sub { display: none; }
+  .manual-dialog .dialog-head > div:first-child { padding-right: 40px; }
+  .manual-dialog .dialog-close { position: absolute; top: 8px; right: 8px; }
+  .manual-tools { flex: 1 0 100%; gap: 6px; }
+  .manual-toc-btn { display: inline-flex; }
+  #manual-search { flex: 1 1 0; width: 0; min-width: 0; }
+  .manual-tools { min-width: 0; }
+  .manual-tools .btn { flex: none; }
+  .manual-hits { min-width: 0; }
+  .manual-hits:empty { display: none; }
+  /* Inhaltsverzeichnis über dem Text statt daneben */
+  .manual-body { grid-template-columns: 1fr; position: relative; }
+  .manual-nav { display: none; position: absolute; inset: 0; z-index: 2; border-right: 0; }
+  .manual-dialog.toc-open .manual-nav { display: flex; }
+  .manual-nav a { font-size: 14px; padding: 7px 10px; white-space: normal; }
+  .manual-content { padding: 4px 14px 32px; font-size: 14px; }
+  .manual-content table { font-size: 12px; }
+}
+/* Tour und Dialoge: sichtbare Höhe (Adressleiste am Handy), ältere Browser ohne dvh nehmen vh */
+.tour { height: 100vh; height: 100dvh; }
