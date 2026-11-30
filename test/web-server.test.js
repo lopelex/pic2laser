@@ -242,6 +242,16 @@ test('Server: Binärdaten hin und zurück, Fehler und Ereignisse', async () => {
   });
 });
 
+test('Server: Ereignisse vom PC an das verbundene Gerät (send)', async () => {
+  await withServer({}, async ({ port, token, srv }) => {
+    srv.send('history-changed', null); // niemand verbunden – darf nichts tun
+    const ev = await openEvents(port, token, 'geraet-c');
+    srv.send('history-changed', null);
+    assert.equal((await ev.next('history-changed')).payload, null);
+    ev.close();
+  });
+});
+
 test('Server: nur ein Gerät – das neue löst das alte ab', async () => {
   await withServer({ ping: () => 'pong' }, async ({ port, token, srv }) => {
     const a = await openEvents(port, token, 'geraet-a');

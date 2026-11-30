@@ -77,5 +77,11 @@ contextBridge.exposeInMainWorld('api', {
     clear: () => ipcRenderer.invoke('history-clear'),
     exportSvg: (id) => ipcRenderer.invoke('history-export-svg', id),
     openFolder: (id) => ipcRenderer.invoke('history-open-folder', id),
+    // Historie wurde geändert (hier, am Handy oder im Browser) – Liste neu laden
+    onChanged: (cb) => {
+      const handler = () => cb();
+      ipcRenderer.on('history-changed', handler);
+      return () => ipcRenderer.removeListener('history-changed', handler);
+    },
   },
 });

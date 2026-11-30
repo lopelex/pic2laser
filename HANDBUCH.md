@@ -811,7 +811,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
 - **Exportieren** lädt die Datei herunter. Mehrere Formate kommen zusammen als ZIP.
 - **An LightBurn** schickt das Ergebnis direkt in das LightBurn am PC.
-- Historie und Presets sind dieselben wie am PC.
+- Historie und Presets sind dieselben wie am PC. Was am Handy gespeichert, umbenannt oder gelöscht
+  wird, erscheint sofort auch in der Historie am PC und umgekehrt.
 
 **Gut zu wissen**
 

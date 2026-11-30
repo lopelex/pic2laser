@@ -25,10 +25,25 @@ const DESKTOP_ONLY = new Set([
 ]);
 const webHandlers = {};
 /** Wie ipcMain.handle; zusätzlich für den Web-Zugriff (außer DESKTOP_ONLY). */
+// Kanäle, die die Historie ändern: danach bekommen Fenster und Handy „history-changed“ und laden
+// die Liste neu – so erscheint ein am Handy gespeicherter Eintrag sofort auch am PC und umgekehrt
+const HISTORY_CHANGES = new Set(['history-save', 'history-duplicate', 'history-rename', 'history-delete', 'history-clear']);
+function historyChanged() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('history-changed');
+  webServer.send('history-changed', null);
+}
+
 const ipc = {
   handle(channel, fn) {
-    ipcMain.handle(channel, fn);
-    if (!DESKTOP_ONLY.has(channel)) webHandlers[channel] = fn;
+    const handler = HISTORY_CHANGES.has(channel)
+      ? async (...args) => {
+        const result = await fn(...args);
+        historyChanged();
+        return result;
+      }
+      : fn;
+    ipcMain.handle(channel, handler);
+    if (!DESKTOP_ONLY.has(channel)) webHandlers[channel] = handler;
   },
 };
 

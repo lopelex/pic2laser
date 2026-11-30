@@ -383,6 +383,7 @@
         return name;
       },
       openFolder: async () => { throw new Error('Im Browser nicht verfügbar'); },
+      onChanged: (cb) => on('history-changed', cb),
     },
   };
 })();

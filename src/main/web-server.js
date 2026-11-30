@@ -319,7 +319,12 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
     return status();
   }
 
-  return { start, stop, status, rotateToken };
+  /** Ereignis an das verbundene Gerät (z. B. „history-changed“, wenn am PC gespeichert wurde). */
+  function send(channel, payload) {
+    if (active && !active.closed) push(active, channel, payload);
+  }
+
+  return { start, stop, status, rotateToken, send };
 }
 
 module.exports = { createWebServer, isPrivateAddress, lanAddresses, tokenMatches, TOKEN_PATTERN };

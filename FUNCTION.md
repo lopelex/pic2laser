@@ -587,6 +587,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
   Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
   (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+- **Historie abgeglichen:** Nach jedem Speichern, Duplizieren, Umbenennen, Löschen oder Leeren
+  schickt der Hauptprozess `history-changed` an das Fenster und an das verbundene Gerät. Beide laden die
+  Liste neu (`HISTORY_CHANGES` in `main.js`, `onHistoryChanged` in `app.js`). Ein am Handy gesicherter
+  Eintrag erscheint so sofort am PC und umgekehrt. Wurde der gerade geöffnete Eintrag anderswo gelöscht,
+  gilt das Bild wieder als ungespeichert.
 - **Ein Gerät gleichzeitig:** Wer den Ereignisstrom zuletzt öffnet, ist aktiv. Andere Sitzungen
   bekommen 409, das vorige Gerät einen Hinweis mit „Neu laden“, um wieder zu übernehmen.
   Der Dialog am PC zeigt, welches Gerät verbunden ist. „Abbrechen“ am Handy stoppt auch Berechnungen

@@ -4565,6 +4565,21 @@ async function refreshHistory() {
   renderHistory();
 }
 
+/**
+ * Historie wurde anderswo geändert (Handy-Zugriff ↔ PC, oder hier selbst): Liste neu laden, kurz
+ * gesammelt. Wurde der gerade geöffnete Eintrag gelöscht, gilt das Bild wieder als ungespeichert –
+ * sonst würde das nächste Speichern einen Eintrag aktualisieren, den es nicht mehr gibt.
+ */
+let historySyncTimer = null;
+function onHistoryChanged() {
+  clearTimeout(historySyncTimer);
+  historySyncTimer = setTimeout(async () => {
+    const id = state.historyId;
+    await refreshHistory();
+    if (id && state.historyId === id && !state.history.some((e) => e.id === id)) state.historyId = null;
+  }, 150);
+}
+
 const dateFmt = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 const nameCollator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 const HISTORY_SORTS = ['date-desc', 'date-asc', 'name-asc', 'name-desc'];
@@ -5841,6 +5856,7 @@ bindMerge();
 bindPerf();
 refreshPerf();
 bindWebShare();
+window.api.history.onChanged?.(onHistoryChanged);
 bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
