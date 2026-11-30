@@ -190,7 +190,7 @@ const state = {
   history: [],
   generation: 0,
   zoom: 1,
-  viewMode: 'split',
+  viewMode: MOBILE.matches ? 'result' : 'split', // Handy: nur das Ergebnis – geteilt wäre jede Hälfte sehr klein
   resultUrl: null,
 };
 
@@ -5450,6 +5450,7 @@ function bindView() {
     });
   }
   $('#panes').dataset.view = state.viewMode;
+  for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === state.viewMode);
 
   // Knöpfe: zur nächsten Zoomstufe, Mittelpunkt der Ansicht bleibt stehen
   $('#zoom-in').addEventListener('click', () => setZoomValue(ZOOM_STEPS.find((z) => z > state.zoom + 0.01) ?? ZOOM_MAX));
