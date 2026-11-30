@@ -1333,3 +1333,22 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   input[type=number], input[type=search], input[type=text], select { font-size: 14px; min-height: 32px; }
   #preset-select { font-size: 13px; min-height: 30px; }
 }
+@media (max-width: 760px) {
+  /* Kopf und Vorschau-Leiste platzsparend: niedrigere Kopfzeile, eine schmale Werkzeugzeile,
+     Statuszeile (Größe, DPI, Zeit) als kleines Schild unten in der Vorschau statt eigener Zeile */
+  .topbar { height: 42px; padding: 0 4px; }
+  .topbar-actions .btn { height: 32px; min-width: 36px; }
+  .topbar-actions .btn-help { width: 36px; }
+  body[data-mtab=history] .history { top: calc(42px + env(safe-area-inset-top)); }
+  .preview-toolbar { padding: 3px 6px; gap: 6px; }
+  .segmented.small button { padding: 3px 8px; }
+  .zoom { gap: 4px; }
+  #zoom-label { min-width: 34px; font-size: 11px; }
+  .zoom .btn-small { height: 26px; padding: 2px 8px; }
+  .preview-toolbar > .status {
+    position: absolute; left: 6px; bottom: 6px; z-index: 6; flex: none; margin: 0;
+    max-width: calc(100% - 12px); padding: 1px 7px; border-radius: 9px;
+    background: rgba(0, 0, 0, .62); color: #e6e8ec; font-size: 10px; pointer-events: none;
+  }
+  .preview-toolbar > .status:empty { display: none; }
+}

@@ -626,6 +626,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
   - Startfläche ohne „Bild hierher ziehen“: zwei große Knöpfe **Foto aufnehmen** und **Bild auswählen**.
   - Presets kompakt (niedrige Zeilen), damit mehr Platz für die Einstellungen bleibt.
+  - Kopfzeile und Vorschau-Leiste niedrig gehalten. Die Statuszeile (Pixel, mm, DPI, Größe, Rechenzeit)
+    steht als kleines Schild unten links in der Vorschau statt in einer eigenen Zeile.
   - Ansicht je Seite: *Bearbeiten* zeigt **Geteilt** (Original und Ergebnis übereinander),
     *Vorschau* nur das **Ergebnis**. Wer umschaltet, behält die Wahl für diese Seite bis zum Neuladen
     (`mobileViewModes` in `app.js`).
