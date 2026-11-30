@@ -641,6 +641,7 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
 
 - **Im Heimnetz freigeben** – schaltet den Zugriff ein. Die Einstellung bleibt nach einem Neustart erhalten.
 - **QR-Code** – mit der Kamera des Handys scannen. Hat der PC mehrere Netzwerke, die Adresse des WLANs wählen.
+- **Adresse** und **Zugangscode** – zum Abtippen oder Kopieren (**Kopieren**), falls der QR-Code nicht geht.
 - **Verbunden: …** – welches Gerät gerade verbunden ist.
 - **Neuer Zugangscode** – alte QR-Codes werden ungültig, verbundene Geräte müssen neu scannen.
 
@@ -797,7 +798,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 1. Pic2Laser am PC starten, **⚙ → Handy-Zugriff…** öffnen und **Im Heimnetz freigeben** einschalten.
    Fragt die Firewall nach, Verbindungen im privaten Netz erlauben.
 2. Den QR-Code mit der Kamera des Handys scannen und den Link öffnen. Handy und PC müssen im selben
-   WLAN sein.
+   WLAN sein. Ohne QR-Code: die angezeigte **Adresse** im Browser des Handys öffnen und den
+   **Zugangscode** eingeben (Striche und Groß-/Kleinschreibung sind egal).
 3. Das Handy merkt sich den Zugang. Beim nächsten Mal reicht die Adresse ohne QR-Code, am besten
    als Lesezeichen oder auf dem Home-Bildschirm.
 

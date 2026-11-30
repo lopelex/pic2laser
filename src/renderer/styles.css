@@ -1198,3 +1198,19 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
   #zoom-label { font-size: 12px; }
   .zoom .btn-small { height: 28px; font-size: 12px; }
 }
+
+/* Handy-Zugriff: Adresse und Zugangscode zum Kopieren bzw. Eingeben */
+.web-copy { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; width: 100%; }
+.web-copy-label { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.web-copy code {
+  font: 13px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  user-select: all; overflow-wrap: anywhere; min-width: 0;
+}
+.web-code { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: min(360px, 100%); }
+.web-code input {
+  flex: 1 1 220px; min-width: 0; padding: 8px 10px; font-size: 16px; letter-spacing: .04em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text);
+}
+.web-code-error { flex: 1 0 100%; margin: 0; color: var(--danger); font-size: 13px; }
+.web-code-error:empty { display: none; }

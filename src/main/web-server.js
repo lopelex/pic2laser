@@ -76,10 +76,15 @@ function lanAddresses() {
   return out.sort((a, b) => Number(b.startsWith('192.168.')) - Number(a.startsWith('192.168.')));
 }
 
-const newToken = () => crypto.randomBytes(32).toString('base64url');
+// Zugangscode, der sich auch abtippen lässt: 20 Zeichen aus Ziffern und Kleinbuchstaben ohne die
+// leicht verwechselbaren i, l, o, u (Crockford-Base32) – 100 Bit, im Heimnetz nicht zu erraten.
+// Angezeigt in Vierergruppen (abcd-efgh-…); web-api.js entfernt Striche und Leerzeichen beim Eingeben.
+const TOKEN_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
+const TOKEN_PATTERN = /^[0-9a-hjkmnp-tv-z]{20}$/;
+const newToken = () => Array.from(crypto.randomBytes(20), (b) => TOKEN_ALPHABET[b & 31]).join('');
 
 function tokenMatches(header, token) {
-  const m = /^Bearer ([A-Za-z0-9_-]{16,128})$/.exec(header || '');
+  const m = /^Bearer ([0-9a-z]{16,128})$/.exec(header || '');
   if (!m || !token) return false;
   const a = Buffer.from(m[1]);
   const b = Buffer.from(token);
@@ -259,7 +264,8 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
   /** Startet den Server (Port belegt → freier Port). Rückgabe: status(). */
   async function start({ port: wanted = 0, token: savedToken } = {}) {
     if (server) return status();
-    token = savedToken && /^[A-Za-z0-9_-]{32,128}$/.test(savedToken) ? savedToken : newToken();
+    // gespeicherter Code in älterer Form (lang, nicht abtippbar) → neuer Code
+    token = savedToken && TOKEN_PATTERN.test(savedToken) ? savedToken : newToken();
     const srv = http.createServer(onRequest);
     srv.requestTimeout = 0; // KI-Berechnungen können Minuten dauern
     srv.headersTimeout = 30000;
@@ -316,4 +322,4 @@ function createWebServer({ handlers, staticRoot, onChange = () => {}, log = cons
   return { start, stop, status, rotateToken };
 }
 
-module.exports = { createWebServer, isPrivateAddress, lanAddresses, tokenMatches };
+module.exports = { createWebServer, isPrivateAddress, lanAddresses, tokenMatches, TOKEN_PATTERN };

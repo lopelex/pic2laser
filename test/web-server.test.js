@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const http = require('http');
 const path = require('path');
 const Wire = require('../src/renderer/wire.js');
-const { createWebServer, isPrivateAddress, tokenMatches } = require('../src/main/web-server.js');
+const { createWebServer, isPrivateAddress, tokenMatches, TOKEN_PATTERN } = require('../src/main/web-server.js');
 
 /* ---- Übertragungsformat ---- */
 
@@ -65,6 +65,19 @@ test('Private Adressen', () => {
   for (const a of ['8.8.8.8', '172.32.0.1', '172.15.0.1', '::ffff:1.2.3.4', '2001:db8::1', '', undefined, '192.169.0.1']) {
     assert.ok(!isPrivateAddress(a), String(a));
   }
+});
+
+test('Zugangscode: abtippbar, keine verwechselbaren Zeichen', async () => {
+  const seen = new Set();
+  for (let i = 0; i < 50; i++) {
+    const srv = createWebServer({ handlers: {}, staticRoot: __dirname, log: { warn: () => {} } });
+    const { token } = await srv.start({ port: 0 });
+    await srv.stop();
+    assert.match(token, TOKEN_PATTERN);
+    assert.doesNotMatch(token, /[ilou]/);
+    seen.add(token);
+  }
+  assert.equal(seen.size, 50);
 });
 
 test('Zugangscode-Vergleich', () => {
@@ -250,7 +263,7 @@ test('Server: nur ein Gerät – das neue löst das alte ab', async () => {
 });
 
 test('Server: gespeicherter Zugangscode bleibt, Port belegt → anderer Port', async () => {
-  const saved = 'Z'.repeat(43);
+  const saved = 'abcd0123efgh4567jkmn';
   const a = createWebServer({ handlers: {}, staticRoot: __dirname, log: { warn: () => {} } });
   const sa = await a.start({ port: 0, token: saved });
   assert.equal(sa.token, saved);
@@ -258,6 +271,12 @@ test('Server: gespeicherter Zugangscode bleibt, Port belegt → anderer Port', a
   const sb = await b.start({ port: sa.port, token: 'zu-kurz' });
   assert.notEqual(sb.port, sa.port);
   assert.notEqual(sb.token, 'zu-kurz');
+  assert.match(sb.token, TOKEN_PATTERN);
+  // alter, langer Code (vor dem abtippbaren Format) wird ersetzt
+  const c = createWebServer({ handlers: {}, staticRoot: __dirname, log: { warn: () => {} } });
+  const sc = await c.start({ port: 0, token: 'A'.repeat(43) });
+  assert.match(sc.token, TOKEN_PATTERN);
+  await c.stop();
   await a.stop();
   await b.stop();
   assert.equal(a.status().running, false);

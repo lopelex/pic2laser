@@ -3654,6 +3654,8 @@ function bindWebShare() {
       const url = `http://${chosen}:${s.port}/#t=${s.token}`;
       $('#web-qr').replaceChildren(qrSvg(url));
       if (addrs.length < 2) $('#web-qr').title = `http://${chosen}:${s.port}`;
+      $('#web-url').textContent = `http://${chosen}:${s.port}`;
+      $('#web-code').textContent = s.token.match(/.{1,4}/g).join('-'); // in Vierergruppen zum Abtippen
     }
     $('#web-client').textContent = s.client ? `Verbunden: ${s.client.address}` : 'Noch kein Gerät verbunden.';
     $('#web-summary').textContent = !on ? 'Aus' : s.client ? `Verbunden (${s.client.address})` : s.running ? 'Freigegeben' : 'Fehler';
@@ -3670,6 +3672,16 @@ function bindWebShare() {
     try { render(await api.set(e.target.checked)); } finally { e.target.disabled = false; }
   });
   $('#web-address').addEventListener('change', (e) => { chosen = e.target.value; render(st); });
+  const copy = async (text, what) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${what} kopiert`);
+    } catch {
+      toast(`${what} ließ sich nicht kopieren`, true);
+    }
+  };
+  $('#btn-web-copy-url').addEventListener('click', () => copy($('#web-url').textContent, 'Adresse'));
+  $('#btn-web-copy-code').addEventListener('click', () => copy($('#web-code').textContent, 'Zugangscode'));
   $('#btn-web-rotate').addEventListener('click', async () => {
     render(await api.rotate());
     toast('Neuer Zugangscode – verbundene Geräte müssen den QR-Code neu scannen');

@@ -576,9 +576,14 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Der Code steht im #-Teil (wird nie an einen Server geschickt), das Handy merkt ihn sich und
   entfernt ihn aus der Adresszeile. Bei mehreren Netzwerken ist die Adresse wählbar.
   Port belegt → ein freier Port.
+- **Ohne QR-Code:** Der Dialog zeigt die Adresse und den Zugangscode (in Vierergruppen), beides mit
+  „Kopieren“. Öffnet das Handy die Adresse ohne gespeicherten Code, fragt die Seite danach.
+  Striche, Leerzeichen und Großschreibung sind egal, O und I/L werden als 0 und 1 gelesen.
+  Ein falscher oder veralteter Code führt wieder zur Eingabe.
 - **Sicherheit:** Standardmäßig aus. Nur Gegenstellen aus privaten Netzen (10/8, 172.16/12,
   192.168/16, 169.254/16, fc00::/7, fe80::/10, localhost). Jeder API-Aufruf braucht den Zugangscode
-  (`Authorization: Bearer`, 256 Bit, Vergleich in konstanter Zeit). Keine CORS-Freigaben.
+  (`Authorization: Bearer`, Vergleich in konstanter Zeit). Der Code hat 20 Zeichen aus Ziffern und
+  Kleinbuchstaben ohne i, l, o, u (Crockford-Base32, 100 Bit) und lässt sich so auch abtippen. Keine CORS-Freigaben.
   Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
   Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
   (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.

@@ -16,13 +16,20 @@
 
   document.documentElement.dataset.web = '1';
 
-  /* ---- Zugangscode: kommt per QR-Code im #-Teil der Adresse, danach aus dem Speicher ---- */
+  /* ---- Zugangscode: per QR-Code im #-Teil der Adresse, von Hand eingegeben oder aus dem Speicher ---- */
   const TOKEN_KEY = 'pic2laser-web-token';
+  /** Eingabe → Code: Striche/Leerzeichen weg, klein; o → 0, i/l → 1 (kommen im Code nicht vor). */
+  const normalizeCode = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z]/g, '')
+    .replace(/o/g, '0').replace(/[il]/g, '1');
+  const validCode = (c) => /^[0-9a-z]{16,128}$/.test(c);
+  function storeToken(t) {
+    token = t;
+    try { localStorage.setItem(TOKEN_KEY, t); } catch { /* privater Modus: nur für diese Seite */ }
+  }
   let token = null;
-  const fromHash = /[#&]t=([A-Za-z0-9_-]{32,128})/.exec(location.hash);
-  if (fromHash) {
-    token = fromHash[1];
-    try { localStorage.setItem(TOKEN_KEY, token); } catch { /* privater Modus: nur für diese Seite */ }
+  const fromHash = /[#&]t=([0-9A-Za-z-]{16,160})/.exec(location.hash);
+  if (fromHash && validCode(normalizeCode(fromHash[1]))) {
+    storeToken(normalizeCode(fromHash[1]));
     history.replaceState(null, '', location.pathname + location.search); // Code nicht in Verlauf/Lesezeichen
   } else {
     try { token = localStorage.getItem(TOKEN_KEY); } catch { /* egal */ }
@@ -34,9 +41,9 @@
 
   /* ---- Hinweis-Leiste (fehlender Code, Verbindung getrennt, anderes Gerät) ---- */
   let banner = null;
-  function notice(text, { blocking = false, reload = false } = {}) {
+  function notice(text, { blocking = false, reload = false, askCode = false } = {}) {
     if (!document.body) {
-      document.addEventListener('DOMContentLoaded', () => notice(text, { blocking, reload }), { once: true });
+      document.addEventListener('DOMContentLoaded', () => notice(text, { blocking, reload, askCode }), { once: true });
       return;
     }
     if (!banner) {
@@ -57,9 +64,44 @@
       b.addEventListener('click', () => location.reload());
       banner.append(b);
     }
+    if (askCode) banner.append(codeForm());
     banner.hidden = false;
+    if (askCode) banner.querySelector('input')?.focus();
   }
-  const clearNotice = () => { if (banner && !banner.classList.contains('blocking')) banner.hidden = true; };
+
+  /** Eingabefeld für den Zugangscode (steht am PC unter ⚙ → Handy-Zugriff). */
+  function codeForm() {
+    const form = document.createElement('form');
+    form.className = 'web-code';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Zugangscode';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'none';
+    input.spellcheck = false;
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('aria-label', 'Zugangscode');
+    const btn = document.createElement('button');
+    btn.type = 'submit';
+    btn.className = 'btn btn-primary';
+    btn.textContent = 'Verbinden';
+    const err = document.createElement('p');
+    err.className = 'web-code-error';
+    form.append(input, btn, err);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = normalizeCode(input.value);
+      if (!validCode(code)) {
+        err.textContent = 'Der Code hat 20 Zeichen (Ziffern und Buchstaben).';
+        return;
+      }
+      storeToken(code);
+      stopped = false;
+      notice('Verbinde …', { blocking: true });
+      connect();
+    });
+    return form;
+  }
 
   /* ---- Ereignisstrom ---- */
   const listeners = {}; // Kanal → Set(cb)
@@ -76,7 +118,7 @@
   function dispatch(msg) {
     if (msg.channel === 'web-hello') {
       wasConnected = true;
-      clearNotice();
+      if (banner) banner.hidden = true; // auch „Verbinde …“ nach der Code-Eingabe
       readyResolve();
       return;
     }
@@ -93,7 +135,7 @@
   async function connect() {
     if (!token) {
       stopped = true;
-      notice('Kein Zugangscode. Bitte in Pic2Laser am PC unter Zahnrad → „Handy-Zugriff“ den QR-Code scannen.', { blocking: true });
+      notice('Zugangscode eingeben: Er steht in Pic2Laser am PC unter ⚙ → „Handy-Zugriff“. Oder dort den QR-Code scannen.', { blocking: true, askCode: true });
       return;
     }
     let res;
@@ -105,7 +147,7 @@
     if (res.status === 401) {
       stopped = true;
       try { localStorage.removeItem(TOKEN_KEY); } catch { /* egal */ }
-      notice('Der Zugangscode ist nicht mehr gültig. Bitte den QR-Code in Pic2Laser am PC neu scannen.', { blocking: true });
+      notice('Der Zugangscode stimmt nicht oder ist nicht mehr gültig. Bitte den aktuellen Code aus Pic2Laser am PC (⚙ → „Handy-Zugriff“) eingeben oder den QR-Code neu scannen.', { blocking: true, askCode: true });
       return;
     }
     if (!res.ok || !res.body) return reconnect();

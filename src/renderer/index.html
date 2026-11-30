@@ -923,8 +923,19 @@
         <div class="web-connect" id="web-connect" hidden>
           <div class="web-qr" id="web-qr" role="img" aria-label="QR-Code mit Adresse und Zugangscode"></div>
           <div class="web-connect-text">
-            <p class="hint">Mit der Kamera des Handys scannen. Handy und PC müssen im selben WLAN sein.</p>
+            <p class="hint">Mit der Kamera des Handys scannen – oder die Adresse im Browser des Handys öffnen und den
+              Zugangscode eingeben. Handy und PC müssen im selben WLAN sein.</p>
             <select id="web-address" title="Adresse dieses PCs im Heimnetz (bei mehreren Netzwerken die des WLANs wählen)"></select>
+            <div class="web-copy">
+              <span class="web-copy-label">Adresse</span>
+              <code id="web-url"></code>
+              <button class="btn btn-small" id="btn-web-copy-url" title="Adresse kopieren – im Browser des Handys eingeben">Kopieren</button>
+            </div>
+            <div class="web-copy">
+              <span class="web-copy-label">Zugangscode</span>
+              <code id="web-code"></code>
+              <button class="btn btn-small" id="btn-web-copy-code" title="Zugangscode kopieren – das Handy fragt beim ersten Öffnen danach">Kopieren</button>
+            </div>
             <p class="perf-status" id="web-client"></p>
             <button class="btn btn-small" id="btn-web-rotate" title="Neuen Zugangscode erzeugen: Bisher verbundene Geräte müssen den neuen QR-Code scannen">Neuer Zugangscode</button>
           </div>
