@@ -1490,6 +1490,9 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
     state.source.bitmap.close();
   }
   const url = URL.createObjectURL(blob);
+  // Pipette und Farbwähler gehören zum alten Bild (Farbänderungen gelten nur je Bild)
+  if (ColorPop.input) closeColorPop(false);
+  armEyedrop(null);
   state.source = { name, ext, bytes, bitmap, url, savedId: historyId };
   state.historyId = historyId;
   state.historyName = null; // setzt openHistoryEntry bzw. saveToHistory
@@ -5832,8 +5835,14 @@ function buildColorPop() {
     closeColorPop(false);
   }, true);
   window.addEventListener('resize', () => ColorPop.input && closeColorPop(true));
-  // Seitenleiste gescrollt: Farbwähler hinge sonst neben dem Farbfeld in der Luft
-  document.addEventListener('scroll', (e) => { if (ColorPop.input && !el.contains(e.target)) closeColorPop(true); }, true);
+  // Seitenleiste gescrollt (auch beim Fokussieren eines halb sichtbaren Farbfelds): dem Farbfeld folgen,
+  // erst schließen, wenn es nicht mehr zu sehen ist
+  document.addEventListener('scroll', (e) => {
+    if (!ColorPop.input || el.contains(e.target)) return;
+    const r = ColorPop.input.getBoundingClientRect();
+    if (!ColorPop.input.isConnected || r.bottom < 0 || r.top > window.innerHeight) closeColorPop(true);
+    else placeColorPop();
+  }, true);
   window.addEventListener('blur', () => ColorPop.input && closeColorPop(true));
 }
 
@@ -5872,8 +5881,13 @@ function openColorPop(input, startHex = null) {
   renderColorPop();
   el.hidden = false;
   input.classList.add('cpop-open');
-  // unter dem Farbfeld, sonst darüber; nie aus dem Fenster
-  const r = input.getBoundingClientRect();
+  placeColorPop();
+}
+
+/** Unter dem Farbfeld, sonst darüber; nie aus dem Fenster. */
+function placeColorPop() {
+  const el = ColorPop.el;
+  const r = ColorPop.input.getBoundingClientRect();
   const w = el.offsetWidth, hh = el.offsetHeight, gap = 6;
   let x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
   let y = r.bottom + gap;
