@@ -5,6 +5,15 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.26.1 – 01.12.2026
+
+### Behoben
+- **Sticken – Dialog „Je Farbe einstellen…“:** Die Stichvorschau reagiert deutlich schneller.
+  - Nach dem Verstellen eines Reglers sind die Stiche etwa viermal so schnell neu geplant, besonders
+    bei Satinkante, Konturfüllung und Satinsäulen.
+  - Zoomen und Verschieben laufen flüssig, auch bei großen Mustern; kurz nach der Bewegung wird die
+    Vorschau wieder scharf.
+
 ## 1.26.0 – 01.12.2026
 
 ### Neu
