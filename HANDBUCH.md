@@ -111,8 +111,8 @@ Oben fest der Bereich **Presets** – Umschalter **Lasern | Sticken**, rechts da
 verarbeitet wird:
 
 1. **Modus** – bestimmt, welche Abschnitte darunter erscheinen.
-2. **Vorbereitung** – wirkt auf das Bild, bevor der Modus es umwandelt: Altes Foto restaurieren →
-   KI-Vergrößerung → Freistellen → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
+2. **Vorbereitung** – wirkt auf das Bild, bevor der Modus es umwandelt: Verzerrung korrigieren →
+   Altes Foto restaurieren → KI-Vergrößerung → Freistellen → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
    „Reihenfolge“ auch erst nach dem Freistellen laufen.) Bei **Linien (KI)** und **Relief** wirken
    Bildanpassung und Gesichter auf die von der KI erzeugte Strichzeichnung bzw. Tiefenkarte.
 3. Die Regler des gewählten Modus (Linien, Wellen, Farben, Relief, Dithering).
@@ -205,7 +205,7 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | Bereich in der Seitenleiste | Abschnitte |
 |---|---|
 | (immer offen) | Modus |
-| **Vorbereitung** | Altes Foto restaurieren, KI-Verbesserung, Freistellen, Bildanpassung, Gesichter |
+| **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Bildanpassung, Gesichter |
 | (immer offen) | Regler des Modus, z. B. Linien – die übrigen Modi stehen in [Abschnitt 6](#6-lasern) |
 | **Vektorisierung**, **Formen verbessern** | je ein eigener Bereich |
 | **Schrift & Konturen** | Schrift & Logos, Motivkontur, Umrisslinie |
@@ -236,8 +236,33 @@ Häkchen **Altes Foto restaurieren**, dann:
 - **Reihenfolge:** vor dem Freistellen oder danach (dann wird aus dem unbearbeiteten Original freigestellt).
 - Darunter steht, was gemacht wurde; das Original zeigt das restaurierte Bild.
 
-### KI-Verbesserung
+### Verbesserung
 
+- **Verzerrung korrigieren** – zieht eine schräg fotografierte oder gewölbte Fläche gerade (Schild, Blatt,
+  Etikett, Gravur auf einer Flasche oder einem Becher). Das läuft vor allen anderen Schritten; danach
+  arbeitet die App mit dem entzerrten Bild.
+  - **Form der Fläche:** *Flach (schräg fotografiert)* oder *Gewölbt (Zylinder, z. B. Flasche, Becher)*.
+  - **Auf die Fläche zuschneiden** (Standard an): Nur die Fläche zwischen den Ecken bleibt, der Rest
+    des Fotos fällt weg. Ausgeschaltet wird das ganze Foto mit entzerrt: Die Fläche ist gerade, die
+    Umgebung bleibt erhalten (meist schräg gedehnt), Bereiche außerhalb des Fotos sind durchsichtig.
+    Beim Zylinder reicht das Bild höchstens bis zu den sichtbaren Rändern des Zylinders. Die Breite
+    in mm gilt dann für das ganze Bild, nicht nur für die Fläche.
+  - **Ecken:** Beim Einschalten sucht die App die größte viereckige Fläche, die sich vom Hintergrund
+    abhebt. Findet sie keine, liegen die Punkte auf den Bildecken und **Ecken anpassen** ist gleich aktiv.
+    **Neu erkennen** sucht noch einmal.
+  - **Ecken anpassen:** Das Original zeigt das unveränderte Foto mit Ziehpunkten. Die runden Punkte auf
+    die Ecken der Fläche ziehen; das Ergebnis rechnet nach jedem Loslassen neu. Bei abgerundeten Ecken
+    die Punkte dorthin legen, wo sich die geraden Kanten treffen würden. Die gestrichelten Hilfslinien
+    zeigen, wo Viertel der Breite und die halbe Höhe nach dem Entzerren liegen. **Fertig** (oder Esc)
+    zeigt wieder das entzerrte Bild.
+  - **Gewölbt:** Zusätzlich gibt es gelbe Punkte in der Mitte der oberen und unteren Kante – auf die
+    gebogene Kante ziehen. **Wölbung (Bogen)** sagt, wie weit sich die Fläche um den Zylinder legt
+    (0° = flach, 180° = die ganze sichtbare Vorderseite). Sind Schrift oder Muster am Rand noch
+    gestaucht, die Wölbung erhöhen; wirken sie am Rand zu breit, verringern.
+  - Breite und Höhe ergeben sich aus den gemessenen Kanten; ein schräger Blick lässt sich daraus nicht
+    ganz genau zurückrechnen. Stimmt das Seitenverhältnis nicht, unter **Ausgabe** die echte Breite
+    eintragen und die Höhe prüfen.
+  - Klickpunkte fürs Freistellen werden beim Ändern der Ecken verworfen (sie gehören zum alten Bild).
 - **KI-Vergrößerung 4× (Real-ESRGAN)** für kleine oder unscharfe Bilder.
 
 ### Freistellen (Hintergrund entfernen)

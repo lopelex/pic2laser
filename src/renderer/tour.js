@@ -296,6 +296,23 @@ const Tour = (() => {
       ${t(76, 142, 'Foto mit Hintergrund')} ${t(244, 142, 'nur das Motiv')}
     `),
 
+    // Verzerrung korrigieren: schräges Schild mit Ziehpunkten → gerades Rechteck
+    persp: svg(`
+      <g transform="translate(14 22)">
+        <rect width="132" height="104" rx="8" fill="${C.panel}"/>
+        <path d="M14 30 L118 20 L112 82 L22 74 Z" fill="#f59e0b" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M28 52 L102 47" stroke="#45507c" stroke-width="9" stroke-linecap="round"/>
+        ${[[14, 30], [118, 20], [112, 82], [22, 74]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="rgba(56,189,248,.35)" stroke="#fff" stroke-width="2"/>`).join('')}
+      </g>
+      ${arrow(152, 74, 172)}
+      <g transform="translate(180 22)">
+        <rect width="128" height="104" rx="8" fill="${C.panel}"/>
+        <rect x="12" y="24" width="104" height="56" rx="3" fill="#f59e0b"/>
+        <path d="M26 52 L102 52" stroke="#45507c" stroke-width="9" stroke-linecap="round"/>
+      </g>
+      ${t(80, 142, 'schräg fotografiert')} ${t(244, 142, 'gerade gezogen')}
+    `),
+
     // Regler, Doppelklick, ⓘ
     tune: svg(`
       ${frame(10, 10, 300, 130, C.panel)}
@@ -594,13 +611,22 @@ const Tour = (() => {
         </ul>`,
     },
     {
+      title: 'Verzerrung korrigieren',
+      art: ART.persp,
+      target: () => groupByTitle('Verbesserung'),
+      html: `<p>Schräg fotografierte Schilder, Blätter oder Etiketten – auch gewölbte auf Flaschen und Bechern –
+        zieht <b>Verzerrung korrigieren</b> im Abschnitt <b>Verbesserung</b> gerade, bevor alles andere läuft.</p>
+        <p>Die Ecken werden automatisch gesucht. Mit <b>Ecken anpassen</b> ziehst du die Punkte im Original
+        auf die Ecken der Fläche; bei „Gewölbt“ zusätzlich die Mitten oben und unten auf die gebogene Kante.</p>`,
+    },
+    {
       title: 'Freistellen',
       art: ART.cutout,
       target: () => groupByTitle('Freistellen'),
       html: `<p>Entfernt den Hintergrund – automatisch per KI, durch Anklicken des Objekts, nach Farbe oder speziell
         den Himmel. Der entfernte Bereich wird in der Vorschau rot schraffiert. Mit <b>Maske verfeinern</b>
         verschiebst und glättest du die Schnittkante.</p>
-        <p>Freistellen liegt im Bereich <b>Vorbereitung</b> – zusammen mit Restaurieren, KI-Vergrößerung,
+        <p>Freistellen liegt im Bereich <b>Vorbereitung</b> – zusammen mit Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
         Bildanpassung und Gesichtern. Eingeklappt zeigt seine Kopfzeile, was davon eingeschaltet ist.</p>`,
     },
     {

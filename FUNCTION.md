@@ -202,8 +202,32 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Original“** (niedrig = stärker restauriert, hoch = Person bleibt besser erkennbar; Standard 70 %).
 - Die Originalansicht zeigt das restaurierte Bild; darunter steht, was gemacht wurde.
 
-## KI-Verbesserung
+## Verbesserung
 
+- **Verzerrung korrigieren** (`perspective.js`, ohne KI): entzerrt eine schräg fotografierte (flache)
+  oder gewölbte Fläche (Zylinder: Etikett auf Flasche/Becher), bevor irgendein anderer Schritt läuft.
+  - **Flach:** Homographie aus den vier Ecken auf ein Rechteck. **Gewölbt:** obere und untere Kante
+    sind quadratische Kurven durch Ecken und Mittelpunkt (zwei zusätzliche Ziehpunkte); waagrecht
+    wird über den Bogen abgewickelt (Bildlage ~ sin(Winkel), Regler **Wölbung** 0–180°), senkrecht
+    zwischen den Kurven linear verbunden.
+  - **Auf die Fläche zuschneiden** (`perspCrop`, Standard an). Aus: `Perspective.extent` sucht auf einem
+    400 × 400-Raster in Flächeneinheiten (bis 3 Flächen weit daneben), welche Punkte im Foto liegen, und
+    entzerrt deren umschließendes Rechteck. Flach: Punkte hinter dem Horizont (w ≤ 0) entfallen;
+    Zylinder: höchstens bis ±90° um die Mitte. Dafür bis zum 3-Fachen der Originalpixel (max. 36 MP).
+  - **Ausgabegröße:** Mittel der gegenüberliegenden Kantenlängen in Bildpixeln, beim Zylinder als
+    Bogenlänge (Sehne × Bogen/sin) und mit der Höhe in der Mitte; höchstens 36 MP bzw. das 1,5-Fache
+    des Originals. Bilinear abgetastet, Bereiche außerhalb des Fotos bleiben durchsichtig.
+  - **Ecken automatisch:** Bild auf 800 px, Abstand jeder Farbe zur Randfarbe (Median), Schwelle nach
+    Otsu, größte zusammenhängende Fläche, konvexe Hülle, größtes einbeschriebenes Viereck (muss ≥ 85 %
+    der Fläche decken, sonst „nichts erkannt“). Danach je Kante eine Ausgleichsgerade durch die
+    Randpunkte (ohne die Eckbereiche) – die Ecken sind die Schnittpunkte, abgerundete Ecken liegen
+    also dort, wo sich die Kanten treffen.
+  - **Ecken anpassen:** Das Original zeigt das unveränderte Bild mit Ziehpunkten, Umriss und
+    Hilfslinien (über `Perspective.mapper` gezeichnet). Loslassen setzt `perspPoints`; Klickpunkte
+    fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören.
+  - Einstellungen: `perspective`, `perspShape` ('flat'/'cylinder'), `perspArc`, `perspCrop`, `perspPoints`
+    (je Bild: sechs Punkte als Anteil der Bildgröße – vier Ecken, Mitte oben, Mitte unten; wird nicht
+    in Presets gespeichert, wohl aber in der Historie).
 - **KI-Vergrößerung 4×** (Real-ESRGAN) für kleine oder unscharfe Bilder – kachelweise.
 
 ## Gesichter
@@ -564,7 +588,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   und Downloads; das letzte Ergebnis bleibt erhalten.
 - **Übersichtliche Seitenleiste:** Längere Erklärungen sind eingeklappt und lassen sich je Abschnitt
   über das ⓘ in der Überschrift einblenden (Zustand wird gemerkt). Statusmeldungen bleiben sichtbar.
-  Reihenfolge wie die Verarbeitung: Modus, dann **Vorbereitung** (Restaurieren, KI-Vergrößerung,
+  Reihenfolge wie die Verarbeitung: Modus, dann **Vorbereitung** (Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
   Freistellen, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus, **Vektorisierung** und
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
@@ -790,6 +814,7 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ app.js            Oberfläche, Zustand, Ablauf eines Durchlaufs, Export, Historie
  ├─ processing.js     Bildverarbeitung (Anpassungen, Schwellwert, Dithering, Kanten, Umriss)
  ├─ segmentation.js   Masken, Freistellen nach Farbe, Himmel entfernen, Klickpunkte
+ ├─ perspective.js    Verzerrung korrigieren: Entzerren (flach/Zylinder), Ecken erkennen (Fenster, Worker, Tests)
  ├─ colors.js         Modus Farben: Farbreduktion, Garnpalette, Aufräumen, Ebenenmasken (nur im Worker)
  ├─ ai.js             Vor-/Nachbereitung aller KI-Modelle, ruft window.api.models.run
  ├─ restore.js        Altes Foto restaurieren
@@ -815,7 +840,10 @@ verwenden, nur `OffscreenCanvas`. Die Content-Security-Policy erlaubt nur lokale
 Jede Einstellungsänderung ruft `setSetting` → `scheduleProcess` (120 ms entprellt) → `runProcess`.
 
 1. `state.generation` wird erhöht; jeder Schritt prüft danach `stale()` und bricht ab, wenn
-   inzwischen ein neuerer Durchlauf begonnen hat.
+   inzwischen ein neuerer Durchlauf begonnen hat. `syncPerspective` sucht bei „Verzerrung korrigieren“
+   fehlende Ecken und entzerrt das Bild im Pipeline-Worker (eigene Spur `persp`). Das Ergebnis ersetzt
+   `state.source.bitmap`/`url` (das unveränderte Bild bleibt in `state.source.raw`) und leert den
+   Cache – alle folgenden Schritte sehen nur noch das entzerrte Bild.
 2. `refreshSystem` + `applyLimits`: Grenzen der Leistungsstufe anwenden.
 3. `planSteps` plant die Schritte mit geschätzter Dauer für Fortschritt und Restzeit (`Run`, `Timing`).
 4. `workingBitmap`: Restaurieren (`restore.js`) und KI-Vergrößerung.
