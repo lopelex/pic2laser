@@ -5,6 +5,22 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.26.2 – 01.12.2026
+
+### Neu
+- **Farbwähler mit Pipette** (App): Ein Klick auf ein Farbfeld (Ebenenliste im Modus Farben, Aufnäher-Rand)
+  öffnet einen eigenen Farbwähler mit Farbfläche, Farbton, R/G/B und Hex.
+  - Die **Pipette** übernimmt die Farbe per Klick aus dem Original; eine **Lupe** zeigt dabei die Pixel
+    vergrößert. Bei Garnpaletten rastet die Farbe auf das nächste Garn ein.
+  - Enter oder Klick daneben übernimmt, Esc verwirft.
+- **Farbe im Original anklicken** (Modus Farben): markiert die passende Farbe in der Ebenenliste.
+- **Browser-Zugriff:** Symbol im Browser-Tab und auf dem Home-Bildschirm des Handys; am iPhone öffnet
+  Pic2Laser vom Home-Bildschirm ohne Browserleisten.
+
+### Behoben
+- Die Pipette im Farbwähler tat in der App nichts (Electron unterstützt sie nicht). Im Browser bleibt der
+  eingebaute Farbwähler, dort funktioniert seine Pipette.
+
 ## 1.26.1 – 01.12.2026
 
 ### Behoben
