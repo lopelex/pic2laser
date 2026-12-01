@@ -1495,3 +1495,26 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
   .history-item .actions { grid-area: actions; display: flex; gap: 2px; margin-left: -6px; opacity: 1; }
   .history-item .actions .icon-btn { width: 36px; height: 32px; font-size: 16px; }
 }
+
+/* ---------- Verzerrung korrigieren: Ecken anpassen ---------- */
+.persp-buttons { margin: 6px 0 4px; flex-wrap: wrap; }
+.persp-outline { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.persp-outline .edge { fill: rgba(56, 189, 248, .12); stroke: #38bdf8; stroke-width: 2; stroke-linejoin: round; }
+.persp-outline .grid { fill: none; stroke: rgba(56, 189, 248, .75); stroke-width: 1; stroke-dasharray: 5 4; }
+.persp-handle {
+  position: absolute;
+  width: 20px; height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, .35);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1.5px #0284c7, 0 1px 4px rgba(0, 0, 0, .55);
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.persp-handle.mid { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: rgba(250, 204, 21, .6); box-shadow: 0 0 0 1.5px #a16207, 0 1px 4px rgba(0, 0, 0, .55); }
+.persp-handle.drag { cursor: grabbing; background: rgba(56, 189, 248, .7); }
+/* beim Ziehen größere Trefferfläche auf Touch-Geräten */
+@media (pointer: coarse) { .persp-handle { width: 28px; height: 28px; margin: -14px 0 0 -14px; } }

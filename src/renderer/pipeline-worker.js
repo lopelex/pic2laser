@@ -1,14 +1,48 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, Sine, Colors */
+/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective */
 
 /**
  * Web Worker für die rechenintensive Bildverarbeitung, damit die Oberfläche
  * während der Berechnung bedienbar bleibt.
  */
-importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'colors.js');
+importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'colors.js', 'perspective.js');
+
+/** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
+function bitmapData(bitmap, maxSide = 0) {
+  const f = maxSide ? Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height)) : 1;
+  const w = Math.max(1, Math.round(bitmap.width * f)), h = Math.max(1, Math.round(bitmap.height * f));
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return { data: ctx.getImageData(0, 0, w, h).data, w, h };
+}
 
 const handlers = {
+  /**
+   * Verzerrung korrigieren: Bild entzerren. pts: sechs Punkte als Anteil der Bildgröße,
+   * opts: { shape, arc, crop }. Ergebnis: Bild (ImageBitmap) und PNG für die Anzeige im Original.
+   */
+  async perspWarp({ source, pts, opts, maxPixels }) {
+    const { data, w, h } = bitmapData(source);
+    const px = pts.map((p) => ({ x: p.x * w, y: p.y * h }));
+    const ext = Perspective.extent(px, opts, w, h);
+    const { w: ow, h: oh } = Perspective.outputSize(px, opts, maxPixels, ext);
+    const out = Perspective.warp(data, w, h, px, opts, ow, oh, ext);
+    const canvas = new OffscreenCanvas(ow, oh);
+    canvas.getContext('2d').putImageData(new ImageData(out, ow, oh), 0, 0);
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    const bitmap = canvas.transferToImageBitmap();
+    return { result: { bitmap, blob }, transfer: [bitmap] };
+  },
+
+  /** Verzerrung korrigieren: Ecken der größten viereckigen Fläche finden (oder null). */
+  async perspDetect({ source }) {
+    const { data, w, h } = bitmapData(source, 800);
+    return { result: Perspective.detect(data, w, h), transfer: [] };
+  },
+
   /**
    * Komplette Rasterverarbeitung eines Durchlaufs.
    * payload: { source, mask (Freistellen), lineMask (nur für die Motivkontur), s: Einstellungen }

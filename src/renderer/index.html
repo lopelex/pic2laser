@@ -190,8 +190,29 @@
           </div>
         </section>
 
-        <section class="group compact" data-sum="KI-Vergrößerung">
-          <h3>KI-Verbesserung</h3>
+        <section class="group" id="group-improve">
+          <h3>Verbesserung</h3>
+          <label class="check" title="Schräg fotografierte oder gewölbte Flächen (Schild, Blatt, Etikett auf Flasche oder Becher) gerade ziehen – vor allen anderen Schritten"><input type="checkbox" data-key="perspective" /> Verzerrung korrigieren</label>
+          <div data-show="perspective" id="persp-box">
+            <label class="field">
+              <span>Form der Fläche</span>
+              <select data-key="perspShape">
+                <option value="flat">Flach (schräg fotografiert)</option>
+                <option value="cylinder">Gewölbt (Zylinder, z. B. Flasche, Becher)</option>
+              </select>
+            </label>
+            <label class="slider" data-if="perspShape:cylinder" title="Wie weit sich die Fläche um den Zylinder legt: 0° = flach, 180° = die ganze sichtbare Vorderseite. Größer = die Ränder werden stärker auseinandergezogen.">
+              <span>Wölbung (Bogen) <output data-for="perspArc"></output></span>
+              <input type="range" data-key="perspArc" min="0" max="180" step="5" />
+            </label>
+            <label class="check" title="Aus: Das ganze Foto wird mit entzerrt – die Fläche wird gerade, die Umgebung bleibt erhalten (schräg gedehnt). Bereiche außerhalb des Fotos bleiben durchsichtig."><input type="checkbox" data-key="perspCrop" /> Auf die Fläche zuschneiden</label>
+            <div class="row persp-buttons">
+              <button type="button" class="btn btn-small" id="btn-persp-edit" aria-pressed="false">Ecken anpassen</button>
+              <button type="button" class="btn btn-small" id="btn-persp-detect" title="Ecken der größten viereckigen Fläche automatisch neu suchen">Neu erkennen</button>
+            </div>
+            <p class="hint info">Die Ecken werden automatisch gesucht. Mit <b>Ecken anpassen</b> zeigt das Original das unveränderte Bild: die runden Punkte auf die Ecken der Fläche ziehen. Bei „Gewölbt“ die Punkte oben und unten in der Mitte auf die gebogene Kante legen und die Wölbung einstellen. Die Breite und Höhe in mm danach unter <b>Ausgabe</b> prüfen.</p>
+            <p class="hint status" id="persp-info"></p>
+          </div>
           <label class="check"><input type="checkbox" data-key="upscale" /> KI-Vergrößerung 4× (Real-ESRGAN)</label>
           <p class="hint info">Für kleine oder unscharfe Bilder: ergibt glattere Kanten und mehr Details. Dauert je nach Bildgröße einige Sekunden.</p>
         </section>
@@ -1125,6 +1146,7 @@
   <script src="ai.js"></script>
   <script src="restore.js"></script>
   <script src="segmentation.js"></script>
+  <script src="perspective.js"></script>
   <script src="colors.js"></script>
   <script src="encoders.js"></script>
   <script src="embroidery.js"></script>

@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI, qrcode */
+/* global Processing, Encoders, Segmentation, AI, Perspective, qrcode */
 
 // Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
 // kein Drag & Drop nach außen, Export als Download
@@ -59,7 +59,12 @@ const DEFAULTS = Object.freeze({
   bgBorder: true,
   bgSeeds: [],
   samPoints: [],
-  // KI-Verbesserung
+  // Verbesserung
+  perspective: false, // Verzerrung korrigieren (vor allen anderen Schritten)
+  perspShape: 'flat', // 'flat' = schräg fotografierte Fläche, 'cylinder' = gewölbt (Flasche, Becher)
+  perspArc: 90, // Zylinder: sichtbarer Bogen der Fläche in Grad
+  perspCrop: true, // true = nur die Fläche behalten, false = ganzes Foto mit entzerren
+  perspPoints: null, // je Bild: sechs Punkte (Anteil der Bildgröße) – Ecken TL, TR, BR, BL, Mitte oben, Mitte unten
   upscale: false,
   // Linien
   edgeMethod: 'ai',
@@ -253,6 +258,7 @@ const FORMATTERS = {
   alphaMax: (v) => Number(v).toFixed(2),
   optTolerance: (v) => Number(v).toFixed(2),
   workRes: (v) => `${v} px`,
+  perspArc: (v) => (Number(v) ? `${v}°` : 'flach'),
   maskThreshold: (v) => Number(v).toFixed(2),
   maskShiftMm: (v) => (Number(v) ? `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1).replace('.', ',')} mm` : 'aus'),
   maskSmoothMm: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm` : 'aus'),
@@ -361,6 +367,7 @@ function syncControls() {
   $('#btn-clear-sam').textContent = pts ? `Punkte zurücksetzen (${pts})` : 'Punkte zurücksetzen';
   $('#btn-clear-sam').disabled = !pts;
   updatePickUi();
+  syncPerspUi();
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
   refreshInfoToggles();
   updateHeightField();
@@ -548,6 +555,9 @@ function stageActive(id) {
       if (g.querySelector(':scope > label.check input[type=checkbox]')?.checked) parts.push(g.dataset.sum);
     } else if (title === 'Freistellen') {
       if (s.bgRemove !== 'none') parts.push(`Freistellen (${BG_SHORT[s.bgRemove] || s.bgRemove})`);
+    } else if (title === 'Verbesserung') {
+      if (s.perspective) parts.push('Verzerrung');
+      if (s.upscale) parts.push('KI-Vergrößerung');
     } else if (title === 'Bildanpassung') {
       if (ADJUST_KEYS.some((k) => s[k] !== DEFAULTS[k])) parts.push('Bildanpassung');
     }
@@ -632,9 +642,10 @@ function setSetting(key, value) {
   // Trennung und würden sonst zufällig auf eine andere Ebene treffen
   if (key === 'colorPalette' && (value === 'gray') !== (state.settings.colorPalette === 'gray')) state.settings.colorEdits = [];
   state.settings[key] = value;
+  if (PERSP_KEYS.includes(key)) perspChanged(key);
   persistSettings();
   syncControls();
-  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove') renderMarkers();
+  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || PERSP_KEYS.includes(key)) renderMarkers();
   updatePresetHint();
   if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
     scheduleEmbRefresh(); // Stiche neu planen (Vorschau, Herausziehen) – ohne neue Berechnung
@@ -700,6 +711,7 @@ function bindControls() {
   const pickPoints = () => (usesSeeds(state.settings.bgRemove) ? state.settings.bgSeeds : state.settings.samPoints);
   const pickActive = () => !!state.source && (usesSeeds(state.settings.bgRemove) || isSam(state.settings.bgRemove));
   const pick = (e, negative) => {
+    if (state.perspEdit) return; // Ecken anpassen: Klicks gehören den Ziehpunkten
     // Pipette (Modus Farbflächen) hat Vorrang, solange sie für eine Farbe scharf ist
     if (Eyedrop.target || (!pickActive() && colorPickActive())) { eyedropClick(e); return; }
     if (!pickActive()) return;
@@ -717,6 +729,7 @@ function bindControls() {
   };
   $('#img-original').addEventListener('click', (e) => pick(e, e.altKey));
   $('#img-original').addEventListener('contextmenu', (e) => {
+    if (state.perspEdit) return;
     if (Eyedrop.target) { e.preventDefault(); armEyedrop(null, true); return; } // Rechtsklick bricht die Pipette ab
     if (!isSam(state.settings.bgRemove)) return;
     e.preventDefault();
@@ -724,7 +737,7 @@ function bindControls() {
   });
   // Mauszeiger: Hand über einem Punkt (anklicken = entfernen), sonst Fadenkreuz
   $('#img-original').addEventListener('mousemove', (e) => {
-    const over = !Eyedrop.target && pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
+    const over = !state.perspEdit && !Eyedrop.target && pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
     e.currentTarget.style.cursor = over ? 'pointer' : '';
     e.currentTarget.title = over ? 'Klicken, um diesen Punkt zu entfernen' : '';
   });
@@ -750,6 +763,7 @@ function bindControls() {
     const keep = outputPrefs(state.settings);
     for (const k of Object.keys(keep)) if (k.startsWith('emb')) delete keep[k]; // Stickeinstellungen zurücksetzen
     state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [] };
+    setPerspEdit(false);
     state.activePreset = null;
     state.cancelRetries = 0;
     dragReady = false;
@@ -1221,7 +1235,7 @@ const BUILTIN_PRESETS = [
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
-const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers'];
+const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints'];
 
 function presetSettingsFromCurrent() {
   const out = { ...state.settings };
@@ -1250,6 +1264,7 @@ function applyPreset(key) {
     samPoints: cur.samPoints,
     colorEdits: cur.colorEdits,
     embLayers: cur.embLayers,
+    perspPoints: cur.perspPoints,
   };
   // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
   if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
@@ -1485,15 +1500,14 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
     return;
   }
 
-  if (state.source) {
-    URL.revokeObjectURL(state.source.url);
-    state.source.bitmap.close();
-  }
+  if (state.source) freeSource(state.source);
+  setPerspEdit(false);
   const url = URL.createObjectURL(blob);
   // Pipette und Farbwähler gehören zum alten Bild (Farbänderungen gelten nur je Bild)
   if (ColorPop.input) closeColorPop(false);
   armEyedrop(null);
-  state.source = { name, ext, bytes, bitmap, url, savedId: historyId };
+  // raw: unverändertes Bild; bitmap/url: Arbeitsbild (bei „Verzerrung korrigieren“ entzerrt, siehe syncPerspective)
+  state.source = { name, ext, bytes, bitmap, url, raw: { bitmap, url }, perspSig: '', perspJob: null, savedId: historyId };
   state.historyId = historyId;
   state.historyName = null; // setzt openHistoryEntry bzw. saveToHistory
   state.result = null;
@@ -1520,11 +1534,13 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.lastViewBase = null; // altes (restauriertes) Bild nicht im Speicher halten
   state.lastTextBlocks = null;
   state.lastView = null;
+  $('#persp-info').textContent = '';
+  state.perspFound = null; // Ergebnis der Eckensuche gehört zum vorigen Bild
 
   if (settings) {
     state.settings = withDefaults(settings);
   } else {
-    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {} }; // Klickpunkte, Farb- und Stickänderungen gelten nur für ein Bild
+    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
     if (svgWidthMm && svgWidthMm >= 1 && svgWidthMm <= 2000) {
       state.settings.widthMm = round1(svgWidthMm);
@@ -1651,6 +1667,7 @@ const Pipeline = (() => {
   const work = makeLane(); // Umwandlung: render, colorMask, refineMask
   const view = makeLane(); // Vorschau des Originals: cutout
   const mix = makeLane(); // Vereinigen mit einem Historie-Ergebnis
+  const persp = makeLane(); // Verzerrung korrigieren: Ecken erkennen, Bild entzerren
 
   return {
     /** Alle laufenden Aufträge sofort abbrechen. */
@@ -1658,6 +1675,15 @@ const Pipeline = (() => {
       work.cancel();
       view.cancel();
       mix.cancel();
+      persp.cancel();
+    },
+    async perspWarp(source, pts, opts, maxPixels) {
+      const src = await createImageBitmap(source);
+      return persp.call('perspWarp', { source: src, pts, opts, maxPixels }, [src]);
+    },
+    async perspDetect(source) {
+      const src = await createImageBitmap(source);
+      return persp.call('perspDetect', { source: src }, [src]);
     },
     merge(payload) {
       return mix.call('merge', payload, [payload.bits, payload.gray8].filter(Boolean).map((a) => a.buffer));
@@ -2174,6 +2200,20 @@ async function runProcess() {
   if (!state.source) return;
   const gen = ++state.generation;
   AI.beginRun();
+  // Verzerrung korrigieren: Arbeitsbild vor allen anderen Schritten entzerren (tauscht state.source.bitmap
+  // und leert den Cache – deshalb vor dem Durchlauf-Kontext)
+  try {
+    await syncPerspective();
+  } catch (err) {
+    if (gen !== state.generation) return;
+    setBusy(false);
+    if (!isCancelled(err)) {
+      console.error(err);
+      toast(`Verzerrung korrigieren fehlgeschlagen: ${cleanError(err)}`, true);
+    }
+    return;
+  }
+  if (gen !== state.generation || !state.source) return;
   const settingsSnap = { ...state.settings }; // Einstellungen, zu denen das Ergebnis gehört (Export/Historie)
   // Durchlauf-Kontext: eigener Cache-Verweis und Generation (siehe cached / isStaleRun)
   const s = { ...state.settings, gen, maskKey: null };
@@ -3667,6 +3707,12 @@ async function updateOriginalView(s, mask, base = state.source.bitmap) {
   const faceBoxes = (s.faces || []).map((f) => ({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2 }));
   const hideBg = ui.hideBackground;
   const key = `${mask ? s.maskKey : 'plain'}|${JSON.stringify(markers)}|${JSON.stringify(boxes)}|${JSON.stringify(faceBoxes)}|${restoreKey(s)}|${hideBg}`;
+  // Ecken anpassen: das Original zeigt das unveränderte Bild (setPerspEdit baut die Ansicht danach neu)
+  if (state.perspEdit) {
+    state.originalViewKey = null;
+    state.originalViewPending = null;
+    return;
+  }
   if (state.originalViewKey === key) {
     state.originalViewPending = null; // eine noch laufende, andere Ansicht ist überholt
     return;
@@ -3693,12 +3739,283 @@ async function updateOriginalView(s, mask, base = state.source.bitmap) {
     return;
   }
   // inzwischen neues Bild oder neuere Ansicht angefordert → dieses Ergebnis verwerfen
-  if (state.source !== source || state.originalViewPending !== key) return;
+  if (state.source !== source || state.originalViewPending !== key || state.perspEdit) return;
   if (state.originalUrl) URL.revokeObjectURL(state.originalUrl);
   state.originalUrl = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
   state.originalViewKey = key;
   img.src = state.originalUrl;
   $('#pane-original').classList.toggle('checker', !!mask && hideBg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Verzerrung korrigieren (Perspektive, Zylinder)                     */
+/* ------------------------------------------------------------------ */
+
+const PERSP_KEYS = ['perspective', 'perspShape', 'perspArc', 'perspCrop', 'perspPoints'];
+const PERSP_FULL = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+const round4 = (v) => Math.round(v * 10000) / 10000;
+
+/** Kennung der Entzerrung ('' = keine). Beim flachen Entzerren zählen nur die vier Ecken. */
+function perspSig(s) {
+  if (!s.perspective || !Perspective.valid(s.perspPoints)) return '';
+  const cyl = s.perspShape === 'cylinder';
+  const pts = (cyl ? s.perspPoints : s.perspPoints.slice(0, 4)).map((p) => `${round4(p.x)},${round4(p.y)}`).join(';');
+  const crop = s.perspCrop === false ? ':ganz' : '';
+  return cyl ? `cyl:${s.perspArc}${crop}:${pts}` : `flat${crop}:${pts}`;
+}
+
+/** Bild freigeben (unverändertes und ggf. entzerrtes). */
+function freeSource(src) {
+  if (src.bitmap !== src.raw.bitmap) {
+    src.bitmap.close();
+    URL.revokeObjectURL(src.url);
+  }
+  src.raw.bitmap.close();
+  URL.revokeObjectURL(src.raw.url);
+  src.perspJob = null;
+}
+
+/** Alle Zwischenergebnisse, die am Arbeitsbild hängen, verwerfen. */
+function resetImageState() {
+  state.cache = new Map();
+  state.inflight = new Map();
+  state.mask = null;
+  state.maskRaw = null;
+  state.originalViewKey = null;
+  state.originalViewPending = null;
+  state.lastViewBase = null;
+  state.lastTextBlocks = null;
+  state.lastView = null;
+  resetOriginalDrag();
+}
+
+/**
+ * Eine Einstellung der Entzerrung wurde geändert (setSetting). Ändert sich dadurch das Arbeitsbild,
+ * passen Klickpunkte fürs Freistellen nicht mehr dazu – sie werden verworfen.
+ */
+function perspChanged(key) {
+  const s = state.settings;
+  if (key === 'perspective' && !s.perspective) setPerspEdit(false);
+  const src = state.source;
+  if (!src || perspSig(s) === src.perspSig) return;
+  if (key === 'perspPoints' && !s.perspPoints && !s.perspective) return;
+  if (s.bgSeeds.length || s.samPoints.length) {
+    s.bgSeeds = [];
+    s.samPoints = [];
+    toast('Klickpunkte fürs Freistellen zurückgesetzt – das entzerrte Bild hat andere Maße.');
+  }
+}
+
+/**
+ * Arbeitsbild an „Verzerrung korrigieren“ anpassen: fehlende Ecken suchen, Bild entzerren und gegen
+ * state.source.bitmap tauschen (bzw. das unveränderte Bild zurückholen). Läuft vor jedem Durchlauf.
+ */
+async function syncPerspective() {
+  const src = state.source;
+  if (!src) return;
+  const s = state.settings;
+  if (s.perspective && !Perspective.valid(s.perspPoints)) {
+    setBusy(true);
+    $('#persp-info').textContent = 'Ecken werden gesucht …';
+    const corners = await Pipeline.perspDetect(src.raw.bitmap);
+    if (state.source !== src || !state.settings.perspective || Perspective.valid(state.settings.perspPoints)) return;
+    state.settings.perspPoints = Perspective.withMids(corners || PERSP_FULL);
+    persistSettings();
+    if (!corners) {
+      toast('Keine schräge Fläche erkannt – bitte die vier Punkte im Original auf die Ecken der Fläche ziehen.');
+      setPerspEdit(true);
+    }
+    state.perspFound = !!corners;
+    renderMarkers();
+  }
+  const sig = perspSig(state.settings);
+  if (src.perspSig === sig) return;
+  let next = src.raw;
+  if (sig) {
+    if (!src.perspJob || src.perspJob.sig !== sig) {
+      const raw = src.raw.bitmap;
+      // ganzes Foto: Ränder werden durch die Entzerrung oft stark gedehnt – mehr Pixel zulassen
+      const maxPixels = Math.min(36e6, raw.width * raw.height * (state.settings.perspCrop === false ? 3 : 1.5));
+      const st = state.settings;
+      const job = { sig, p: Pipeline.perspWarp(raw, st.perspPoints, { shape: st.perspShape, arc: st.perspArc, crop: st.perspCrop !== false }, maxPixels) };
+      job.p.catch(() => { if (src.perspJob === job) src.perspJob = null; });
+      src.perspJob = job;
+    }
+    const job = src.perspJob;
+    setBusy(true);
+    const r = await job.p;
+    // inzwischen anderes Bild, andere Ecken oder schon getauscht (paralleler Durchlauf)
+    if (state.source !== src || perspSig(state.settings) !== sig || src.perspSig === sig) return;
+    if (!r.url) r.url = URL.createObjectURL(r.blob);
+    next = { bitmap: r.bitmap, url: r.url };
+  }
+  if (src.bitmap !== src.raw.bitmap) {
+    src.bitmap.close();
+    URL.revokeObjectURL(src.url);
+  }
+  if (src.perspJob && src.perspJob.sig !== sig) src.perspJob = null; // Ergebnis eben freigegeben
+  src.bitmap = next.bitmap;
+  src.url = next.url;
+  src.perspSig = sig;
+  resetImageState();
+  if (!state.perspEdit) $('#img-original').src = src.url;
+  $('#persp-info').textContent = sig
+    ? `Entzerrt auf ${src.bitmap.width} × ${src.bitmap.height} px${state.perspFound === false ? ' – Ecken bitte von Hand setzen.' : '.'}`
+    : '';
+  updateHeightField();
+  refreshStages();
+}
+
+/**
+ * Ecken anpassen: Das Original zeigt das unveränderte Bild mit ziehbaren Punkten
+ * (Ecken, beim Zylinder zusätzlich die Mitten der oberen und unteren Kante).
+ */
+function setPerspEdit(on) {
+  on = !!on && !!state.source && !!state.settings.perspective;
+  if (!!state.perspEdit !== on) {
+    state.perspEdit = on;
+    document.body.classList.toggle('persp-edit', on);
+    const img = $('#img-original');
+    if (on) {
+      armEyedrop(null, true);
+      hideLoupe();
+      img.src = state.source.raw.url;
+      $('#pane-original').classList.remove('checker');
+      if (state.viewMode === 'result') setViewMode('split');
+    } else if (state.source) {
+      state.originalViewKey = null;
+      const v = state.lastView;
+      if (v) updateOriginalView(v.s, v.mask, v.base).catch((err) => console.error(err));
+      else img.src = state.source.url;
+    }
+    updatePickUi();
+    renderMarkers();
+  }
+  syncPerspUi();
+}
+
+function syncPerspUi() {
+  const btn = $('#btn-persp-edit');
+  if (!btn) return;
+  btn.textContent = state.perspEdit ? 'Fertig' : 'Ecken anpassen';
+  btn.setAttribute('aria-pressed', String(!!state.perspEdit));
+  btn.classList.toggle('btn-primary', !!state.perspEdit);
+  btn.disabled = !state.source;
+  $('#btn-persp-detect').disabled = !state.source;
+}
+
+/** Ziehpunkte und Umriss der Fläche über dem Original (Ecken anpassen). geo: Lage des Bildinhalts. */
+function renderPerspHandles(layer, geo) {
+  const s = state.settings;
+  if (!Perspective.valid(s.perspPoints)) return;
+  const cyl = s.perspShape === 'cylinder';
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'persp-outline');
+  const outline = document.createElementNS(NS, 'path');
+  outline.setAttribute('class', 'edge');
+  const grid = document.createElementNS(NS, 'path');
+  grid.setAttribute('class', 'grid');
+  svg.append(grid, outline);
+  layer.append(svg);
+  const toPx = (p) => ({ x: geo.ox + p.x * geo.dw, y: geo.oy + p.y * geo.dh });
+  let pts = s.perspPoints.map((p) => ({ ...p }));
+  const handles = [];
+
+  const draw = () => {
+    const map = Perspective.mapper(pts.map(toPx), { shape: s.perspShape, arc: s.perspArc });
+    if (map) {
+      // überkreuzte Ecken: hinter dem Horizont gibt es keinen Punkt (null) – dort Linie unterbrechen
+      const line = (f, n = 32) => {
+        let d = '', gap = true;
+        for (let i = 0; i <= n; i++) {
+          const p = f(i / n);
+          if (!p) { gap = true; continue; }
+          d += `${gap ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+          gap = false;
+        }
+        return d;
+      };
+      // Umriss als ein Pfad rundherum (oben, rechts, unten, links)
+      const ring = (t) => {
+        const k = Math.min(3, Math.floor(t * 4)), f = t * 4 - k;
+        return k === 0 ? map(f, 0) : k === 1 ? map(1, f) : k === 2 ? map(1 - f, 1) : map(0, 1 - f);
+      };
+      outline.setAttribute('d', `${line(ring, 128)}Z`);
+      // Hilfslinien: so liegen Viertel der Breite und die halbe Höhe nach dem Entzerren
+      grid.setAttribute('d', [0.25, 0.5, 0.75].map((u) => line((t) => map(u, t), 8)).join('') + line((t) => map(t, 0.5)));
+    }
+    handles.forEach((h, i) => {
+      const p = toPx(pts[i]);
+      h.style.left = `${p.x}px`;
+      h.style.top = `${p.y}px`;
+    });
+  };
+
+  const names = ['oben links', 'oben rechts', 'unten rechts', 'unten links', 'Mitte oben', 'Mitte unten'];
+  const count = cyl ? 6 : 4;
+  for (let i = 0; i < count; i++) {
+    const h = document.createElement('div');
+    h.className = `persp-handle${i >= 4 ? ' mid' : ''}`;
+    h.title = `Ecke ${names[i]} – ziehen`;
+    if (i >= 4) h.title = `${names[i]} – auf die gebogene Kante ziehen`;
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation(); // kein Verschieben der Ansicht
+      h.setPointerCapture(e.pointerId);
+      h.classList.add('drag');
+      const img = $('#img-original');
+      const start = { ...pts[i] };
+      const move = (ev) => {
+        const r = img.getBoundingClientRect();
+        const sc = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+        const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+        const x = Math.max(-0.05, Math.min(1.05, (ev.clientX - (r.left + (r.width - dw) / 2)) / dw));
+        const y = Math.max(-0.05, Math.min(1.05, (ev.clientY - (r.top + (r.height - dh) / 2)) / dh));
+        pts[i] = { x, y };
+        if (i < 4) {
+          // Zylinder: die Wölbung der Kante bleibt (Mitte wandert halb mit); flach: Mitten = Kantenmitten
+          const m = i < 2 ? Perspective.MT : Perspective.MB;
+          if (cyl) pts[m] = { x: pts[m].x + (x - start.x) / 2, y: pts[m].y + (y - start.y) / 2 };
+          else pts = Perspective.withMids(pts);
+          start.x = x;
+          start.y = y;
+        }
+        draw();
+      };
+      const up = () => {
+        h.removeEventListener('pointermove', move);
+        h.removeEventListener('pointerup', up);
+        h.removeEventListener('pointercancel', up);
+        h.classList.remove('drag');
+        setSetting('perspPoints', pts.map((p) => ({ x: round4(p.x), y: round4(p.y) })));
+      };
+      h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', up);
+      h.addEventListener('pointercancel', up);
+    });
+    handles.push(h);
+    layer.append(h);
+  }
+  draw();
+}
+
+function bindPerspective() {
+  $('#btn-persp-edit').addEventListener('click', () => setPerspEdit(!state.perspEdit));
+  $('#btn-persp-detect').addEventListener('click', () => {
+    if (!state.source) return;
+    state.perspFound = null;
+    setSetting('perspPoints', null); // syncPerspective sucht neu
+  });
+  // Esc beendet „Ecken anpassen“ (vor dem Abbrechen laufender Berechnungen)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !state.perspEdit || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setPerspEdit(false);
+  }, true);
+  syncPerspUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -5544,14 +5861,14 @@ const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipett
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
 function colorPickActive() {
   const r = state.baseResult;
-  return !!state.source && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
+  return !!state.source && !state.perspEdit && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
 }
 
 /** Zustand der Original-Ansicht: Klickpunkte fürs Freistellen, Pipette oder Farbe in der Liste zeigen. */
 function updatePickUi() {
   const s = state.settings;
   if (Eyedrop.target && !state.source) armEyedrop(null, true);
-  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source;
+  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source && !state.perspEdit;
   const pane = $('#pane-original');
   pane.classList.toggle('pickable', bgPick || colorPickActive() || !!Eyedrop.target);
   pane.dataset.pick = Eyedrop.target ? 'eyedrop' : bgPick ? (isSam(s.bgRemove) ? 'sam' : s.bgRemove) : 'colorlist';
@@ -5560,6 +5877,7 @@ function updatePickUi() {
 
 /** Pipette scharf schalten (target: { apply(hex), cancel() }) oder ausschalten (null; cancelled: abgebrochen). */
 function armEyedrop(target, cancelled = false) {
+  if (target && state.perspEdit) setPerspEdit(false); // Pipette braucht das Arbeitsbild, nicht das unveränderte
   const old = Eyedrop.target;
   Eyedrop.target = target || null;
   if (old && old !== target && cancelled && old.cancel) old.cancel();
@@ -6244,12 +6562,16 @@ function renderMarkers() {
     ? state.settings.bgSeeds.map((p) => ({ ...p, positive: false }))
     : isSam(mode) ? state.settings.samPoints : [];
   layer.textContent = '';
-  if (!points.length || !img.naturalWidth) return;
+  if (!img.naturalWidth || (!points.length && !state.perspEdit)) return;
   // Lage des Bildinhalts (object-fit: contain) innerhalb des <img>
   const iw = img.clientWidth, ih = img.clientHeight;
   const sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
   const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
   const ox = img.offsetLeft + (iw - dw) / 2, oy = img.offsetTop + (ih - dh) / 2;
+  if (state.perspEdit) {
+    renderPerspHandles(layer, { ox, oy, dw, dh });
+    return;
+  }
   for (const p of points) {
     const m = document.createElement('div');
     m.className = `marker ${p.positive ? 'plus' : 'minus'}`;
@@ -6613,6 +6935,7 @@ bindResultDrag();
 bindOriginalDrag();
 bindCancel();
 bindEyedrop();
+bindPerspective();
 bindColorPop();
 bindMerge();
 bindPerf();
