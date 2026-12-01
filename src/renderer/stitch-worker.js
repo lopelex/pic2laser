@@ -6,7 +6,7 @@
  * Web Worker für die Stichplanung: Vektorpfade → Polygone (mm), Formanalyse, Automatik je Ebene und
  * Embroidery.plan. Die Oberfläche bleibt bedienbar, auch wenn große Motive Sekunden brauchen.
  *
- * Nachricht: { geoId, geo?, target, fabric, manual, trimMm, patch? }
+ * Nachricht: { id, geoId, geo?, target, fabric, manual, trimMm, patch? } – id kommt in jeder Antwort zurück
  *  - geo ({ layers: [{ d, kind, pad, hex, name, own }], mmPerPx }) nur beim ersten Auftrag je geoId
  *    (und nach einem Neustart des Workers) – danach liegt die Geometrie hier im Zwischenspeicher
  *  - target: Motivbreite in mm (0 = Bildgröße), manual: von Hand gesetzte Werte je Ebene (mit Aufnäher-Rand
@@ -67,7 +67,7 @@ function patchRings(g, sc, gap, bridge) {
   return r;
 }
 
-function plan({ geoId, geo, target, fabric, manual, trimMm, patch }) {
+function plan({ id, geoId, geo, target, fabric, manual, trimMm, patch }) {
   const g = geometry(geoId, geo);
   if (!g) return { needGeo: true };
   const sc = scaled(g, Number(target) || 0);
@@ -95,7 +95,7 @@ function plan({ geoId, geo, target, fabric, manual, trimMm, patch }) {
     const now = Date.now();
     if (frac > 0 && now - last < 100) return;
     last = now;
-    self.postMessage({ progress: { frac, name, units } });
+    self.postMessage({ id, progress: { frac, name, units } });
   };
   const pat = Embroidery.plan(layers, { trimMm, onProgress });
   return { pat: pack(pat), autos, f: sc.f };
@@ -120,11 +120,12 @@ function pack(pat) {
 }
 
 self.onmessage = (e) => {
+  const { id } = e.data;
   try {
     const result = plan(e.data);
-    if (result.needGeo) self.postMessage({ ok: false, needGeo: true });
-    else self.postMessage({ ok: true, result }, [result.pat.packed.buffer]);
+    if (result.needGeo) self.postMessage({ id, ok: false, needGeo: true });
+    else self.postMessage({ id, ok: true, result }, [result.pat.packed.buffer]);
   } catch (err) {
-    self.postMessage({ ok: false, error: String((err && err.message) || err) });
+    self.postMessage({ id, ok: false, error: String((err && err.message) || err) });
   }
 };

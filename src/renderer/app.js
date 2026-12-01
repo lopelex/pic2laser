@@ -2462,9 +2462,12 @@ function embSource({ mode, colors, fillPath, stroke = null, outline, outlineOnly
 /*
  * Stichplanung im Worker (stitch-worker.js): Polygone, Formanalyse, Automatik und Stiche. Die Geometrie
  * eines Ergebnisses geht nur einmal hinüber und bleibt dort zwischengespeichert. Gleiche Anfragen teilen
- * sich eine Planung; eine neue Planung bricht die laufende ab (Worker neu gestartet).
+ * sich eine Planung. Eine neue Planung für dasselbe Ergebnis (z. B. Regler im Dialog) lässt den Worker
+ * mit seinen Zwischenspeichern weiterlaufen und folgt dem laufenden Auftrag; für ein anderes Ergebnis
+ * wird der Worker beendet und neu gestartet.
  */
-const stitchPlanner = { worker: null, sent: new Set(), job: null, seq: 0 };
+// busy: der Worker rechnet noch (evtl. an einem abgelösten Auftrag), queued: danach zu sendender Auftrag
+const stitchPlanner = { worker: null, sent: new Set(), job: null, seq: 0, jobSeq: 0, busy: false, queued: null };
 
 const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {}, s.widthMm, !!s.embPatch, s.embPatch ? s.embPatchHex : '']);
 
@@ -2490,6 +2493,8 @@ function cancelStitchPlan(user = false) {
   sp.worker.terminate();
   sp.worker = null;
   sp.sent = new Set();
+  sp.busy = false;
+  sp.queued = null;
   const job = sp.job;
   sp.job = null;
   StitchProgress.stop(job, false);
@@ -2520,7 +2525,15 @@ function planStitches(r, s = state.settings) {
   if (r.embCache && r.embCache.key === key) return Promise.resolve(r.embCache.pat);
   const sp = stitchPlanner;
   if (sp.job && sp.job.r === r && sp.job.key === key) return sp.job.promise;
-  cancelStitchPlan();
+  if (sp.job && sp.job.r === r && sp.worker) {
+    // Gleiche Geometrie (z. B. Regler im Dialog „Je Farbe einstellen…“): Worker nicht beenden – er behält
+    // Geometrie, Formanalyse und Abstandsfelder. Der laufende Auftrag rechnet zu Ende (Ergebnis verworfen),
+    // danach folgt nur der neueste.
+    const old = sp.job;
+    sp.job = null;
+    StitchProgress.stop(old, false);
+    old.reject(stitchCancelled(false));
+  } else cancelStitchPlan();
   stitchPlanner.userCancelled = false;
   const e = r.emb;
   if (!e.geoId) e.geoId = ++sp.seq;
@@ -2533,7 +2546,8 @@ function planStitches(r, s = state.settings) {
     patch: s.embPatch ? { hex: s.embPatchHex || '#000000' } : null,
     trimMm: s.embTrimMm,
   };
-  const job = { r, key };
+  const job = { r, key, id: ++sp.jobSeq };
+  msg.id = job.id;
   job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
   job.promise.catch(() => {}); // abgebrochen und von niemandem erwartet: keine Fehlermeldung
   sp.job = job;
@@ -2545,11 +2559,16 @@ function planStitches(r, s = state.settings) {
       sp.sent.add(e.geoId);
     }
     w.postMessage(msg);
+    sp.busy = true;
     delete msg.geo;
   };
   w.onmessage = (ev) => {
-    if (sp.job !== job) return;
     const d = ev.data;
+    if (!d.progress) sp.busy = false;
+    if (d.id !== job.id || sp.job !== job) { // Antwort auf einen abgelösten Auftrag
+      if (!d.progress && sp.queued) { const q = sp.queued; sp.queued = null; q(); }
+      return;
+    }
     if (d.progress) { StitchProgress.update(job, d.progress); return; }
     if (!d.ok && d.needGeo) { post(true); return; }
     sp.job = null;
@@ -2563,14 +2582,16 @@ function planStitches(r, s = state.settings) {
   };
   w.onerror = (ev) => {
     ev.preventDefault();
-    if (sp.worker === w) { sp.worker = null; sp.sent = new Set(); }
+    if (sp.worker === w) { sp.worker = null; sp.sent = new Set(); sp.busy = false; sp.queued = null; }
     w.terminate();
     if (sp.job !== job) return;
     sp.job = null;
     StitchProgress.stop(job, false);
     job.reject(new Error(ev.message || 'Fehler bei der Stichplanung'));
   };
-  post(!sp.sent.has(e.geoId));
+  const first = () => post(!sp.sent.has(e.geoId));
+  if (sp.busy) sp.queued = first; // Worker rechnet noch am abgelösten Auftrag
+  else first();
   StitchProgress.start(job);
   return job.promise;
 }
@@ -3051,18 +3072,44 @@ function animateEmbView(target) {
     const scale = Math.exp(Math.log(from.scale) + (Math.log(target.scale) - Math.log(from.scale)) * e);
     const cx = c0.x + (c1.x - c0.x) * e, cy = c0.y + (c1.y - c0.y) * e;
     embDlg.view = { scale, ox: W / 2 - cx * scale, oy: H / 2 - cy * scale };
-    drawEmbCanvas();
-    if (k < 1) requestAnimationFrame(frame);
+    // während der Animation nur das Zwischenbild bewegen, am Ende scharf
+    if (k < 1) {
+      if (!blitEmbRaster()) drawEmbCanvas();
+      requestAnimationFrame(frame);
+    } else drawEmbCanvas();
   };
   requestAnimationFrame(frame);
 }
 
-function drawEmbCanvas() {
+/**
+ * Zeichnen der Stichvorschau in zwei Stufen: drawEmbCanvas() zeichnet alle Stiche scharf in ein
+ * Zwischenbild (mit Rand für das Verschieben) und kopiert es aufs Canvas. Beim Zoomen, Verschieben
+ * und in Zoom-Animationen (requestEmbDraw) wird nur dieses Zwischenbild skaliert und verschoben –
+ * das kostet unabhängig von der Stichzahl fast nichts. Ruht die Ansicht 150 ms, folgt das scharfe Bild.
+ */
+const EMB_RASTER_MARGIN = 0.25; // Rand je Seite (Anteil der Ansicht), damit beim Verschieben nichts fehlt
+const embRaster = { canvas: null, view: null, pat: null, W: 0, H: 0, dpr: 1 };
+let embDrawQueued = false, embSharpTimer = 0;
+
+/** Ansicht geändert: im nächsten Bild das Zwischenbild versetzt zeigen, nach einer Pause scharf zeichnen. */
+function requestEmbDraw() {
+  clearTimeout(embSharpTimer);
+  embSharpTimer = setTimeout(drawEmbCanvas, 150);
+  if (embDrawQueued) return;
+  embDrawQueued = true;
+  requestAnimationFrame(() => {
+    embDrawQueued = false;
+    if (!blitEmbRaster()) drawEmbCanvas();
+  });
+}
+
+/** Sichtbares Canvas auf die Größe der Ansicht bringen; null, wenn die Ansicht keine Größe hat. */
+function embCanvasCtx() {
   const view = $('#emb-view');
   const canvas = $('#emb-canvas');
   const dpr = window.devicePixelRatio || 1;
   const W = view.clientWidth, H = view.clientHeight;
-  if (!W || !H) return;
+  if (!W || !H) return null;
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
@@ -3070,12 +3117,50 @@ function drawEmbCanvas() {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  return { ctx, W, H, dpr };
+}
+
+/** Zwischenbild in der aktuellen Ansicht zeigen (skaliert/verschoben); false = keins passend vorhanden. */
+function blitEmbRaster() {
+  const er = embRaster;
+  const pat = embDlg.pat, v = embDlg.view;
+  if (!er.canvas || !v || er.pat !== pat) return false;
+  const c = embCanvasCtx();
+  if (!c) return true;
+  if (c.W !== er.W || c.H !== er.H || c.dpr !== er.dpr) return false;
+  const k = v.scale / er.view.scale;
+  const mx = er.W * EMB_RASTER_MARGIN, my = er.H * EMB_RASTER_MARGIN;
+  c.ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  c.ctx.imageSmoothingEnabled = true;
+  c.ctx.drawImage(er.canvas, v.ox - k * (er.view.ox + mx), v.oy - k * (er.view.oy + my),
+    (er.W + 2 * mx) * k, (er.H + 2 * my) * k);
+  return true;
+}
+
+/** Alle Stiche scharf in der aktuellen Ansicht zeichnen (auch nach neuer Planung, Farbwahl, „Blass“). */
+function drawEmbCanvas() {
+  clearTimeout(embSharpTimer);
+  const c = embCanvasCtx();
+  if (!c) return;
   const pat = embDlg.pat;
-  if (!pat || !pat.stats.stitches) return;
+  if (!pat || !pat.stats.stitches) { embRaster.pat = null; return; }
   if (!embDlg.view) fitEmbView(true);
   const v = embDlg.view;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  Embroidery.draw(ctx, pat, v.scale, v.ox, v.oy, $('#emb-dim').checked ? embDlg.sel : -1);
+  const er = embRaster;
+  const mx = c.W * EMB_RASTER_MARGIN, my = c.H * EMB_RASTER_MARGIN;
+  const rw = Math.round((c.W + 2 * mx) * c.dpr), rh = Math.round((c.H + 2 * my) * c.dpr);
+  if (!er.canvas) er.canvas = document.createElement('canvas');
+  if (er.canvas.width !== rw || er.canvas.height !== rh) {
+    er.canvas.width = rw;
+    er.canvas.height = rh;
+  }
+  const rc = er.canvas.getContext('2d');
+  rc.setTransform(1, 0, 0, 1, 0, 0);
+  rc.clearRect(0, 0, rw, rh);
+  rc.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  Embroidery.draw(rc, pat, v.scale, v.ox + mx, v.oy + my, $('#emb-dim').checked ? embDlg.sel : -1);
+  Object.assign(er, { view: { ...v }, pat, W: c.W, H: c.H, dpr: c.dpr });
+  blitEmbRaster();
 }
 
 function bindEmbDialog() {
@@ -3175,7 +3260,7 @@ function bindEmbDialog() {
     const scale = Math.min(60, Math.max(0.02, v.scale * f));
     const k = scale / v.scale;
     embDlg.view = { scale, ox: mx - (mx - v.ox) * k, oy: my - (my - v.oy) * k };
-    drawEmbCanvas();
+    requestEmbDraw();
   }, { passive: false });
   let drag = null;
   // zwei Finger: zoomen; der Stichpunkt unter der Fingermitte bleibt dort (absolut gerechnet)
@@ -3210,12 +3295,12 @@ function bindEmbDialog() {
       if (!pinch.d) return;
       const scale = Math.min(60, Math.max(0.02, pinch.scale * (m.d / pinch.d)));
       embDlg.view = { scale, ox: m.x - pinch.px * scale, oy: m.y - pinch.py * scale };
-      drawEmbCanvas();
+      requestEmbDraw();
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;
     embDlg.view = { ...embDlg.view, ox: drag.ox + e.clientX - drag.x, oy: drag.oy + e.clientY - drag.y };
-    drawEmbCanvas();
+    requestEmbDraw();
   });
   const end = (e) => {
     fingers.delete(e.pointerId);
@@ -3230,7 +3315,7 @@ function bindEmbDialog() {
     if (e.target.closest('.emb-view-tools')) return;
     animateEmbView(embFitView(false));
   });
-  new ResizeObserver(() => { if ($('#emb-dialog').open) drawEmbCanvas(); }).observe(view);
+  new ResizeObserver(() => { if ($('#emb-dialog').open) requestEmbDraw(); }).observe(view);
 }
 
 function showResult(blob, pixelated) {
