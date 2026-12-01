@@ -5,6 +5,27 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.26.0 – 01.12.2026
+
+### Neu
+- **Pixel-Look** (Modus Farben): rastert die Farbflächen auf gleich große quadratische Felder –
+  Retro-Pixel-Optik mit exakt geraden Kanten.
+  - **Pixelgröße** 0,5–20 mm; jedes Feld bekommt die Farbe, die darin überwiegt.
+  - **Fuge** aus: Felder einer Farbe verschmelzen zu einer Fläche (zum Sticken empfohlen, oft weniger
+    Stiche als ohne Pixel-Look). Mit Fuge wird jedes Feld ein eigenes Quadrat (Mosaik-Optik).
+  - Überlappung wirkt ohne Fuge, die Motivkontur rastet mit ein und liegt obenauf.
+  - Deutlich kleinere SVG-Dateien – LightBurn kommt damit besser zurecht.
+- **Farbpalette Graustufen** zum Lasern: Die Stufen folgen der Helligkeit, jede Ebene heißt nach ihrer
+  Schwärze (z. B. *Grau 60 %*). Mit **An LightBurn** kommt jede Stufe als eigene Ebene an, dort die
+  Leistung je Ebene einstellen.
+- **Neue Presets:** zum Lasern *Graustufen-Gravur – Ebenen für LightBurn*, *Pixel-Logo / Icon (Retro)*,
+  *Pixel-Porträt in Graustufen* und *Mosaik mit Fuge*; zum Sticken die Gruppe *Pixel-Look* mit
+  *Pixel-Logo / Icon* und *Pixel-Motiv (Tier, Figur)*.
+
+### Behoben
+- **Sticken – Satinsäulen:** In seltenen Fällen landeten Stiche kilometerweit neben dem Motiv (über eine
+  Million Stiche, Vorschau nur eine diagonale Linie). Trat vor allem mit Treppenkanten auf.
+
 ## 1.25.1 – 30.11.2026
 
 ### Behoben
