@@ -855,6 +855,9 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
   gemeinsam). Die Vektorisierung von PC und Handy läuft getrennt.
 - Ist die Verbindung kurz weg (Bildschirm gesperrt, WLAN gewechselt), verbindet sich die Seite von selbst
   wieder.
+- Auf dem Home-Bildschirm (iPhone: Teilen → **Zum Home-Bildschirm**, Android: Menü → **Zum Startbildschirm
+  hinzufügen**) erscheint Pic2Laser mit eigenem Symbol. Am iPhone öffnet es sich dann ohne Browserleisten.
+  Eventuell fragt es dort einmal nach dem Zugangscode. Offline geht es nicht, der PC rechnet ja mit.
 - Herausziehen, „Speicherordner öffnen“ und Updates gibt es nur am PC.
 - Zugriff haben nur Geräte im eigenen Netz, die den Zugangscode aus dem QR-Code kennen. Wurde der
   QR-Code weitergegeben, im Dialog **Neuer Zugangscode** wählen.
