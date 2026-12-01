@@ -216,6 +216,7 @@ function renderColor({ source, mask, lineMask, textSource, s }) {
     keep: textKeep,
     textColors,
   });
+  if (s.colorPixel) return renderPixel({ s, w, h, labels, layers, opaque, hasMask: !!mask, contourBits, mmPerPx });
   const masks = Colors.layerMasks(labels, w, h, layers, (Number(s.colorOverlapMm) || 0) / mmPerPx, Processing.dilate);
   const bits = new Uint8Array(w * h);
   for (const m of masks) for (let i = 0; i < bits.length; i++) if (m.bits[i]) bits[i] = 1;
@@ -237,6 +238,63 @@ function renderColor({ source, mask, lineMask, textSource, s }) {
   if (s.outline) {
     let src = null;
     if (mask) {
+      src = new Uint8Array(w * h);
+      for (let i = 0; i < src.length; i++) src[i] = opaque[i];
+    }
+    out.sil = outlineSilhouette(s, w, h, src || bits, null, null);
+  }
+  const transfer = [bits, ...out.colorMasks, out.sil && out.sil.bits].filter(Boolean).map((a) => a.buffer);
+  return { result: out, transfer };
+}
+
+/**
+ * Farben im Pixel-Look: Farbflächen auf ein Raster aus gleich großen Feldern (colorPixelMm)
+ * einrasten. Die Pfade entstehen direkt aus dem Raster (exakt gerade Kanten, keine Vektorisierung).
+ * Die Motivkontur rastet mit ein (eigene Felder obenauf, Vorrang vor den Farben), damit keine
+ * Farbe unter ihr doppelt gelasert oder gestickt wird.
+ */
+const CONTOUR = 254; // Label der Motivkontur im Feldraster (Farben nutzen 0 … 23, leer = 255)
+
+function renderPixel({ s, w, h, labels, layers, opaque, hasMask, contourBits, mmPerPx }) {
+  const cellPx = Math.max(1, (Number(s.colorPixelMm) || 2) / mmPerPx);
+  const outlineOnly = !!(s.outline && s.outlineOnly);
+  const lineOn = !!contourBits && !outlineOnly;
+  // Kontur-Feld, wenn sie mindestens halb so viel abdeckt wie eine mittig durchlaufende Linie
+  const linePx = Math.min(cellPx, (Number(s.subjectLineMm) || 0) / mmPerPx);
+  const over = lineOn ? { bits: contourBits, label: CONTOUR, minPx: Math.max(1, 0.5 * linePx * cellPx) } : null;
+  const px = Colors.pixelate(labels, w, h, cellPx, over);
+  const gapPx = (Number(s.colorPixelGapMm) || 0) / mmPerPx;
+  // Fläche je Farbe neu zählen (in Feldern). Farben ohne Feld bleiben in der Liste (Bearbeitungen
+  // bleiben sichtbar und rücknehmbar), erzeugen aber keinen Pfad.
+  const cells = new Float64Array(256);
+  for (const l of px.grid) cells[l]++;
+  const cellArea = px.cell * px.cell;
+  const kept = layers
+    .map((l) => ({ ...l, area: cells[l.label] * cellArea }))
+    .sort((a, b) => b.area - a.area);
+  const vis = kept.filter((l) => !l.off);
+  // Reihenfolge von unten nach oben (für die Überlappung); Kontur ganz oben, Ausgeblendetes zählt als leer
+  const rank = new Int32Array(256).fill(-1);
+  vis.forEach((l, i) => { rank[l.label] = i; });
+  rank[CONTOUR] = lineOn ? vis.length : -1;
+  const overlap = { px: (Number(s.colorOverlapMm) || 0) / mmPerPx, rank };
+  const pixelLabels = Colors.unpixelate(px, w, h);
+  const bits = new Uint8Array(w * h);
+  for (let i = 0; i < bits.length; i++) if (rank[pixelLabels[i]] >= 0) bits[i] = 1;
+  let total = 0;
+  for (const l of kept) total += l.area;
+  const path = (label) => (cells[label] ? Colors.pixelPath(px, label, w, h, gapPx, overlap) : '');
+  const out = {
+    w, h, bits, gray8: null, alpha8: null, trace: false, imagePng: null, imageB64: null, sil: null, strokePath: null,
+    colorLayers: kept.map((l) => ({ ...l, share: total ? l.area / total : 0 })),
+    // Motivkontur als letzter Pfad (wird zur Ebene „Motivkontur“)
+    colorPaths: outlineOnly ? [] : [...vis.map((l) => path(l.label)), ...(lineOn ? [path(CONTOUR)] : [])],
+    colorMasks: [],
+    colorContour: lineOn,
+  };
+  if (s.outline) {
+    let src = null;
+    if (hasMask) {
       src = new Uint8Array(w * h);
       for (let i = 0; i < src.length; i++) src[i] = opaque[i];
     }

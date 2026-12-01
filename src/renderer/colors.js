@@ -9,7 +9,7 @@
  *       (Kantenglättung) erklärt ist
  *  3. Mischfarben an Kanten (schmale Säume, die zwischen zwei anderen Farben liegen) auflösen,
  *     Hintergrund (vom Bildrand aus) entfernen
- *  4. optional auf eine Garnpalette einrasten, Bearbeitungen (ausblenden, umfärben, zusammenführen)
+ *  4. optional Graustufen (vorab in Grau gerechnet) oder auf eine Garnpalette einrasten, Bearbeitungen (ausblenden, umfärben, zusammenführen)
  *  5. Glätten (Mehrheitsfilter) und Kleinstflächen der Nachbarfarbe zuschlagen
  *  6. Ebenen nach Fläche sortiert (größte unten)
  * Läuft im Pipeline-Worker; ohne DOM-Abhängigkeiten.
@@ -120,6 +120,24 @@ const Colors = (() => {
     if (l > 0.75) return `Hell${name.toLowerCase()}`;
     if (l < 0.28) return `Dunkel${name.toLowerCase()}`;
     return name;
+  }
+
+  /* ---------------- Graustufen ---------------- */
+
+  /** Helligkeit (Rec. 601) als Grauwert [v, v, v]. */
+  const toGray = ([r, g, b]) => { const v = Math.round(0.299 * r + 0.587 * g + 0.114 * b); return [v, v, v]; };
+  /** Name einer Graustufe nach ihrer Schwärze – entspricht dem Anteil der Laserleistung. */
+  const grayName = ([v]) => `Grau ${Math.round((1 - v / 255) * 100)} %`;
+
+  /** Kopie des Bildes in Graustufen (Alpha bleibt). */
+  function grayImage(rgba) {
+    const out = new Uint8ClampedArray(rgba.length);
+    for (let i = 0; i < rgba.length; i += 4) {
+      const v = Math.round(0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]);
+      out[i] = out[i + 1] = out[i + 2] = v;
+      out[i + 3] = rgba[i + 3];
+    }
+    return out;
   }
 
   /* ---------------- Histogramm und k-Means ---------------- */
@@ -381,7 +399,7 @@ const Colors = (() => {
   /**
    * Zerlegt das Bild in Farbflächen.
    * rgba: Pixel (auf Weiß), opaque: 1 = Pixel zählt (nicht transparent/freigestellt)
-   * opts: { count (0 = Auto), palette ('image'|'brother'), smoothPasses, minAreaPx, skipBg,
+   * opts: { count (0 = Auto), palette ('image'|'gray'|'brother'), smoothPasses, minAreaPx, skipBg,
    *         edits: [{ from: '#rrggbb', to?: '#rrggbb', off?: bool, into?: '#rrggbb' }],
    *         keep: Uint8Array|null – Pixel, die Glätten und Kleinstflächen nicht verändern,
    *         textColors: [{ rgb, weight }] – Farben erkannter Schrift (siehe cluster) }
@@ -390,11 +408,16 @@ const Colors = (() => {
    */
   function separate(rgba, opaque, w, h, opts = {}) {
     const n = w * h;
+    // Graustufen: schon vor der Farbtrennung in Grau rechnen – die Stufen folgen der Helligkeit
+    const gray = opts.palette === 'gray';
+    if (gray) rgba = grayImage(rgba);
+    const nameOf = gray ? grayName : colorName;
     const labels = new Uint8Array(n).fill(EMPTY);
     const H = histogram(rgba, opaque);
     if (!H.n) return { labels, layers: [] };
 
-    const must = (opts.textColors || []).slice().sort((a, b) => b.weight - a.weight).map((t) => labOf(...t.rgb));
+    // Schriftfarben als feste Zentren – bei Graustufen ebenfalls in Grau (sonst ein farbiges Zentrum ohne Pixel)
+    const must = (opts.textColors || []).slice().sort((a, b) => b.weight - a.weight).map((t) => labOf(...(gray ? toGray(t.rgb) : t.rgb)));
     const { cen, rgb: cenRgb } = cluster(H, Math.round(Number(opts.count) || 0), must);
     const k = cen.length;
     // Anzeige- und Ausgabefarbe: Mittelwert der zugehörigen Pixel (RGB), nicht die Lab-Rückrechnung
@@ -494,7 +517,7 @@ const Colors = (() => {
     // Farben (Mittelwert) und Herkunft (für Bearbeitungen) je Zentrum
     let rgbs = meanRgb();
     const from = rgbs.map(toHex);
-    const out = rgbs.map((rgb) => ({ rgb, name: colorName(rgb), thread: null }));
+    const out = rgbs.map((rgb) => (gray ? toGray(rgb) : rgb)).map((rgb) => ({ rgb, name: nameOf(rgb), thread: null }));
 
     // Garnpalette: auf das nächste Garn einrasten, gleiche Garne zusammenführen
     const palette = PALETTES[opts.palette];
@@ -541,7 +564,10 @@ const Colors = (() => {
         if (palette) {
           const t = nearestThread(palette, labOf(...to));
           out[c] = { rgb: t.rgb.slice(), name: t.name, thread: t.name };
-        } else out[c] = { rgb: to, name: colorName(to), thread: null };
+        } else {
+          const rgb = gray ? toGray(to) : to;
+          out[c] = { rgb, name: nameOf(rgb), thread: null };
+        }
       }
     }
     // Zusammenführen auflösen (Ketten a → b → c)
@@ -628,7 +654,173 @@ const Colors = (() => {
     return vis.map((l, i) => ({ layer: l, bits: masks[i] }));
   }
 
-  return { separate, layerMasks, colorName, toHex, fromHex, labOf, EMPTY, palettes: PALETTES };
+  /* ---------------- Pixel-Look ---------------- */
+
+  /**
+   * Rastert die Farbflächen auf Felder von cellPx × cellPx Pixeln (cellPx darf gebrochen sein,
+   * damit die Feldgröße in mm genau stimmt). Jedes Feld bekommt die Farbe, die darin überwiegt –
+   * auch „leer“, wenn der Hintergrund überwiegt. Ergebnis: Feldraster gw × gh mit Labels.
+   * over: { bits, label, minPx } – Vorrang (z. B. Motivkontur): Felder mit mindestens minPx
+   * gesetzten Pixeln in bits bekommen label, egal welche Farbe überwiegt.
+   */
+  function pixelate(labels, w, h, cellPx, over = null) {
+    const cell = Math.max(1, Number(cellPx) || 1);
+    const gw = Math.max(1, Math.ceil(w / cell - 1e-9)), gh = Math.max(1, Math.ceil(h / cell - 1e-9));
+    const grid = new Uint8Array(gw * gh).fill(EMPTY);
+    const counts = new Uint32Array(256);
+    const used = [];
+    for (let gy = 0; gy < gh; gy++) {
+      const y0 = Math.floor(gy * cell), y1 = Math.min(h, Math.floor((gy + 1) * cell));
+      for (let gx = 0; gx < gw; gx++) {
+        const x0 = Math.floor(gx * cell), x1 = Math.min(w, Math.floor((gx + 1) * cell));
+        let ob = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0, p = y * w + x0; x < x1; x++, p++) {
+            const l = labels[p];
+            if (!counts[l]++) used.push(l);
+            if (over && over.bits[p]) ob++;
+          }
+        }
+        let best = EMPTY, bc = 0;
+        // bei Gleichstand gewinnt die Farbe vor „leer“, sonst die kleinere Nummer (deterministisch)
+        for (const l of used) {
+          const c = counts[l];
+          if (c > bc || (c === bc && (best === EMPTY || (l !== EMPTY && l < best)))) { best = l; bc = c; }
+          counts[l] = 0;
+        }
+        used.length = 0;
+        grid[gy * gw + gx] = over && ob && ob >= over.minPx ? over.label : best;
+      }
+    }
+    return { grid, gw, gh, cell };
+  }
+
+  /** Feldraster zurück auf Pixel (w × h) – für die Farbliste, Umrisslinie und Rasterexporte. */
+  function unpixelate({ grid, gw, cell }, w, h) {
+    const labels = new Uint8Array(w * h);
+    // dieselben Feldgrenzen wie in pixelate (abgerundet), damit Pixel und Feld zusammenpassen
+    const cellOf = (n, count) => {
+      const of = new Int32Array(n);
+      for (let g = 0, v = 0; v < n; v++) {
+        while (g < count - 1 && v >= Math.floor((g + 1) * cell)) g++;
+        of[v] = g;
+      }
+      return of;
+    };
+    const gxOf = cellOf(w, gw), gyOf = cellOf(h, Math.ceil(grid.length / gw));
+    for (let y = 0; y < h; y++) {
+      const row = gyOf[y] * gw;
+      for (let x = 0, p = y * w; x < w; x++, p++) labels[p] = grid[row + gxOf[x]];
+    }
+    return labels;
+  }
+
+  const fmtN = (v) => String(Math.round(v * 100) / 100);
+
+  /**
+   * SVG-Pfad (Pixel des Arbeitsbildes) einer Farbe im Pixel-Look.
+   * Ohne Fuge: zusammenhängende Felder als eine Fläche mit exakt geraden Kanten (weniger Teile –
+   * wichtig beim Sticken). Mit Fuge (gapPx > 0): jedes Feld ein eigenes Quadrat, ringsum um die
+   * halbe Fuge eingerückt.
+   * overlap: { px, rank } (nur ohne Fuge) – Kanten zu Feldern einer höheren Ebene (rank[Label]
+   * größer als der eigene) rücken um px nach außen, die Farbe reicht also unter die obere
+   * (wie die Überlappung ohne Pixel-Look; beim Sticken gegen Lücken durch Stoffverzug).
+   */
+  function pixelPath({ grid, gw, gh, cell }, label, w, h, gapPx = 0, overlap = null) {
+    const X = (gx) => Math.min(w, gx * cell), Y = (gy) => Math.min(h, gy * cell);
+    const parts = [];
+    if (gapPx > 0) {
+      const g = Math.min(gapPx, cell * 0.9) / 2;
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          if (grid[gy * gw + gx] !== label) continue;
+          const x0 = X(gx) + g, y0 = Y(gy) + g, x1 = X(gx + 1) - g, y1 = Y(gy + 1) - g;
+          if (x1 - x0 <= 0 || y1 - y0 <= 0) continue;
+          parts.push(`M${fmtN(x0)} ${fmtN(y0)}H${fmtN(x1)}V${fmtN(y1)}H${fmtN(x0)}Z`);
+        }
+      }
+      return parts.join('');
+    }
+    // Randkanten im Uhrzeigersinn (y nach unten, Fläche rechts), Eckpunkte als gx + gy·(gw+1)
+    const in_ = (gx, gy) => gx >= 0 && gy >= 0 && gx < gw && gy < gh && grid[gy * gw + gx] === label;
+    const W1 = gw + 1;
+    const next = new Map(); // Startpunkt → Endpunkte der Kanten
+    const add = (a, b) => { const l = next.get(a); if (l) l.push(b); else next.set(a, [b]); };
+    // Überlappung je Kante (Schlüssel Start·NV + Ende): Nachbarfeld gehört zu einer höheren Ebene
+    const NV = W1 * (gh + 1);
+    const off = new Map();
+    const ov = overlap && overlap.px > 0 ? Math.min(overlap.px, cell / 2) : 0;
+    const own = ov ? overlap.rank[label] : 0;
+    const edge = (a, b, nx, ny) => {
+      add(a, b);
+      if (!ov || nx < 0 || ny < 0 || nx >= gw || ny >= gh) return;
+      if (overlap.rank[grid[ny * gw + nx]] > own) off.set(a * NV + b, ov);
+    };
+    for (let gy = 0; gy < gh; gy++) {
+      for (let gx = 0; gx < gw; gx++) {
+        if (!in_(gx, gy)) continue;
+        const tl = gy * W1 + gx, tr = tl + 1, bl = tl + W1, br = bl + 1;
+        if (!in_(gx, gy - 1)) edge(tl, tr, gx, gy - 1);
+        if (!in_(gx + 1, gy)) edge(tr, br, gx + 1, gy);
+        if (!in_(gx, gy + 1)) edge(br, bl, gx, gy + 1);
+        if (!in_(gx - 1, gy)) edge(bl, tl, gx - 1, gy);
+      }
+    }
+    const pt = (k) => [k % W1, Math.floor(k / W1)];
+    for (const start of [...next.keys()]) {
+      while (next.get(start)?.length) {
+        const loop = [start];
+        let cur = start, prev = null;
+        for (;;) {
+          const outs = next.get(cur);
+          if (!outs || !outs.length) break;
+          // Berühren sich zwei Felder nur an der Ecke, rechts abbiegen (hält die Schleifen getrennt)
+          let i = 0;
+          if (outs.length > 1 && prev != null) {
+            const [px, py] = pt(prev), [cx, cy] = pt(cur);
+            const dx = cx - px, dy = cy - py;
+            i = outs.findIndex((o) => { const [ox, oy] = pt(o); return ox - cx === -dy && oy - cy === dx; });
+            if (i < 0) i = 0;
+          }
+          const nx = outs.splice(i, 1)[0];
+          if (!outs.length) next.delete(cur);
+          prev = cur;
+          cur = nx;
+          if (cur === start) break;
+          loop.push(cur);
+        }
+        // Eckpunkte in Pixeln; Kanten mit Überlappung nach außen versetzt (außen = links der
+        // Laufrichtung, Normale (dy, −dx)). Wechselt der Versatz auf einer Geraden, entsteht eine Stufe.
+        const n = loop.length, raw = [];
+        for (let j = 0; j < n; j++) {
+          const a = loop[(j + n - 1) % n], b = loop[j], c = loop[(j + 1) % n];
+          const [ax, ay] = pt(a), [bx, by] = pt(b), [cx, cy] = pt(c);
+          const o1 = off.get(a * NV + b) || 0, o2 = off.get(b * NV + c) || 0;
+          const n1x = by - ay, n1y = ax - bx, n2x = cy - by, n2y = bx - cx;
+          const px = X(bx), py = Y(by);
+          if (n1x === n2x && n1y === n2y) {
+            if (o1 === o2) continue; // Punkt auf einer Geraden
+            raw.push([px + n1x * o1, py + n1y * o1], [px + n2x * o2, py + n2y * o2]);
+          } else if (o1 && o2 && in_(bx + (n1x + n2x < 0 ? -1 : 0), by + (n1y + n2y < 0 ? -1 : 0))) {
+            // Ecke zeigt in ein Feld derselben Farbe (nur diagonal berührend): nicht hineinragen,
+            // sonst überdecken sich die Teilflächen und heben sich (evenodd) gegenseitig auf
+            raw.push([px + n1x * o1, py + n1y * o1], [px, py], [px + n2x * o2, py + n2y * o2]);
+          } else raw.push([px + n1x * o1 + n2x * o2, py + n1y * o1 + n2y * o2]);
+        }
+        // nur Ecken behalten (Punkte auf einer Geraden fallen weg)
+        const m = raw.length, pts = [];
+        for (let j = 0; j < m; j++) {
+          const [ax, ay] = raw[(j + m - 1) % m], [bx, by] = raw[j], [cx, cy] = raw[(j + 1) % m];
+          if (Math.abs((bx - ax) * (cy - by) - (by - ay) * (cx - bx)) > 1e-9) pts.push([bx, by]);
+        }
+        if (pts.length < 4) continue;
+        parts.push('M' + pts.map(([x, y]) => `${fmtN(x)} ${fmtN(y)}`).join('L') + 'Z');
+      }
+    }
+    return parts.join('');
+  }
+
+  return { separate, layerMasks, pixelate, unpixelate, pixelPath, colorName, toHex, fromHex, labOf, EMPTY, palettes: PALETTES };
 })();
 
 if (typeof module !== 'undefined') module.exports = Colors;

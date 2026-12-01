@@ -69,13 +69,28 @@ Alle KI-Funktionen laufen lokal und offline.
   Grauwert 253, Hintergrund 255, ausgelassen wird nur ≥ 253,5). Das SVG enthält offene Linien (`fill="none"`) – in
   LightBurn als **Linie** gravieren. Verfahren nach img2laser (Kyle Larsen, MIT), gerechnet in Rust/WebAssembly.
 - **Farben:** *Anzahl Farben* (2–16 oder **Auto**: erhöht die Anzahl, bis fast jedes Pixel durch eine Farbe
-  oder eine Mischung zweier Farben erklärt ist – höchstens 10), *Farbpalette* (Bildfarben oder
+  oder eine Mischung zweier Farben erklärt ist – höchstens 10), *Farbpalette* (Bildfarben,
+  **Graustufen**: das Bild wird vor der Farbtrennung in Helligkeit nach Rec. 601 umgerechnet, die Ebenen
+  sind grau und heißen nach ihrer Schwärze, „Grau 60 %“ = Anteil der Laserleistung; Umfärben rechnet die neue
+  Farbe ebenfalls in Grau um; oder
   **Brother-Garne**: jede Farbe rastet auf das nächste der 61 PES-Standardgarne ein, gleiche Garne werden
   zusammengeführt; Farbwerte auf dem Bildschirm nur Näherung), *Kanten glätten* (Mehrheitsfilter, mm),
   *Kleinste Fläche* (mm² – kleinere Flächen gehen in der Nachbarfarbe auf, auch kleine Lücken),
   *Überlappung* (mm – untere Ebenen reichen unter die oberen, gegen Lücken durch Stoffverzug; Stickerei
   0,2–0,4 mm) und *Hintergrundfarbe weglassen* (die Farbe, die am Bildrand überwiegt, wird nur dort
-  entfernt, wo sie mit dem Rand verbunden ist – weiße Schrift im Logo bleibt). Gerechnet wird mit den
+  entfernt, wo sie mit dem Rand verbunden ist – weiße Schrift im Logo bleibt). *Pixel-Look* rastert das
+  Ergebnis der Farbtrennung (nach Glätten und Kleinster Fläche) auf ein Raster quadratischer Felder mit
+  *Pixelgröße* in mm (gebrochene Pixelbreiten erlaubt, damit das mm-Maß genau stimmt; Randfelder werden
+  beschnitten). Jedes Feld bekommt die überwiegende Farbe, bei Gleichstand gewinnt eine Farbe vor „leer“.
+  Die Pfade entstehen direkt aus dem Raster (`Colors.pixelate`/`pixelPath`), ohne Potrace: ohne *Fuge*
+  als Umriss der zusammenhängenden Felder je Farbe (exakt gerade Kanten, Löcher als Gegenpfad, nur
+  diagonal berührende Felder bleiben getrennt), mit Fuge als einzelne Quadrate, ringsum um die halbe Fuge
+  eingerückt (höchstens 90 % der Feldgröße). *Überlappung* wirkt nur ohne Fuge: Kanten zu Feldern einer
+  höheren Ebene rücken um das Maß nach außen (höchstens eine halbe Feldgröße). Die Motivkontur rastet mit ein:
+  ein Feld wird Kontur, wenn sie darin mindestens halb so viel abdeckt wie eine mittig durchlaufende Linie –
+  sie hat Vorrang vor den Farben und liegt als eigene Ebene obenauf, die Farben sparen diese Felder aus.
+  Farben, die kein Feld gewinnen, bleiben mit 0 % in der Farbliste (ohne Pfad). Wechsel zwischen Graustufen
+  und einer Farbpalette verwirft die Farbbearbeitungen (sie hängen an den Farben der jeweiligen Trennung). Gerechnet wird mit den
   Farben nach der Bildanpassung (Weichzeichnen, Schärfen, Helligkeit, Kontrast, Gamma je Kanal);
   transparente und freigestellte Bereiche bleiben leer.
   - Kantenglättung und JPEG-Farbsäume erzeugen Mischfarben; schmale Säume, die zwischen zwei anderen

@@ -587,9 +587,10 @@ const Tour = (() => {
       html: `<p><b>Farben</b> zerlegt das Bild in wenige Farbflächen – je Farbe eine eigene Ebene im SVG, die größte
         Fläche liegt unten. Ideal für farbige Logos, mehrfarbige Gravur und als Vorlage zum Sticken.</p>
         <ul class="tour-list">
-          <li><b>Anzahl Farben</b> fest oder <b>Auto</b>, Palette aus dem Bild oder <b>Brother-Garne</b></li>
+          <li><b>Anzahl Farben</b> fest oder <b>Auto</b>, Palette aus dem Bild, <b>Graustufen</b> (Laserleistung je Ebene) oder <b>Brother-Garne</b></li>
           <li><b>Kleinste Fläche</b>, <b>Kanten glätten</b> und <b>Überlappung</b> gegen Lücken</li>
           <li><b>Ebenenliste</b>: Häkchen = ausgeben, Farbfeld = Farbe ändern, ⇢ = zusammenführen</li>
+          <li><b>Pixel-Look</b>: Retro-Pixel aus gleich großen Feldern, Pixelgröße in mm, wahlweise mit Fuge</li>
         </ul>`,
     },
     {

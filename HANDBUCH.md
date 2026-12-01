@@ -377,8 +377,21 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
 
 **Farben** – Farbreduktion, je Farbe eine Ebene:
 
-- **Anzahl Farben** (2–16 oder **Auto**, höchstens 10), **Farbpalette** *Bildfarben* oder *Brother-Garne*,
+- **Anzahl Farben** (2–16 oder **Auto**, höchstens 10), **Farbpalette** *Bildfarben*, *Graustufen* oder *Brother-Garne*,
   **Kanten glätten** (mm), **Kleinste Fläche** (mm²), **Überlappung** (mm), **Hintergrundfarbe weglassen**.
+- **Graustufen** – das Bild wird vorab in Grau umgerechnet, die Stufen folgen der Helligkeit (Rot und Grün
+  gleicher Helligkeit landen in derselben Stufe). Jede Stufe heißt nach ihrer Schwärze, z. B. *Grau 60 %*.
+  Zum Lasern mit **An LightBurn** senden: Jede Stufe kommt als eigene Ebene an, dort die Leistung je Ebene
+  passend zur Schwärze einstellen (z. B. 60 % der vollen Leistung). Beim Import des SVG von Hand ordnet
+  LightBurn ähnliche Grautöne derselben Ebenenfarbe zu – dann fallen Stufen zusammen. Beim Wechsel zwischen
+  Graustufen und Farben werden Farbänderungen (Ausblenden, Umfärben, Zusammenführen) zurückgesetzt. Mit **Pixel-Look** zusammen ergibt das
+  eine Graustufen-Pixelgrafik aus Vektorflächen.
+- **Pixel-Look** – rastert die Farbflächen auf gleich große quadratische Felder (Retro-Pixel-Optik).
+  **Pixelgröße** = Kantenlänge eines Feldes in mm (0,5–20 mm), jedes Feld bekommt die Farbe, die darin
+  überwiegt. **Fuge** aus: Felder einer Farbe verschmelzen zu einer Fläche mit geraden Kanten (zum Sticken
+  empfohlen); mit Fuge wird jedes Feld ein eigenes Quadrat mit Abstand zum Nachbarn. **Überlappung** wirkt nur
+  ohne Fuge. Die **Motivkontur** rastet mit auf die Felder ein und liegt obenauf.
+  Tipp: wenige Farben und eine Pixelgröße, bei der das Motiv 20–60 Felder breit ist.
 - **Ebenenliste** (unten → oben = Reihenfolge): Häkchen = ausgeben, Farbfeld = Farbe ändern,
   ⇢ = mit einer anderen Farbe zusammenführen, ↺ = Änderungen dieser Farbe zurücknehmen.
   **Farbänderungen zurücksetzen** nimmt alle zurück.

@@ -83,11 +83,14 @@ const DEFAULTS = Object.freeze({
   sineNormalize: true, // Helligkeitsumfang des Bildes auf die Wellendichte strecken
   // Farben (Farbflächen, z. B. für Stickerei)
   colorCount: 0, // Anzahl Farben, 0 = automatisch
-  colorPalette: 'image', // 'image' = Bildfarben, 'brother' = Brother-Garnfarben
+  colorPalette: 'image', // 'image' = Bildfarben, 'gray' = Graustufen, 'brother' = Brother-Garnfarben
   colorSmoothMm: 0.15, // Kanten glätten (Mehrheitsfilter)
   colorMinAreaMm2: 0.5, // kleinere Flächen gehen in der Nachbarfarbe auf
   colorOverlapMm: 0.1, // untere Ebenen reichen so weit unter die oberen
   colorSkipBg: true, // Hintergrundfarbe (überwiegt am Bildrand) weglassen
+  colorPixel: false, // Pixel-Look: Farbflächen auf ein Raster gleich großer Felder einrasten
+  colorPixelMm: 2, // Feldgröße (Kantenlänge) im Pixel-Look
+  colorPixelGapMm: 0, // Fuge zwischen den Feldern (0 = Felder einer Farbe verschmelzen)
   colorEdits: [], // je Bild: [{ from, to?, off?, into? }] – Farben ausblenden, umfärben, zusammenführen
   // Umrisslinie
   outline: false,
@@ -268,6 +271,8 @@ const FORMATTERS = {
   colorSmoothMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   colorMinAreaMm2: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm²` : 'aus'),
   colorOverlapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
+  colorPixelMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
+  colorPixelGapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   embTrimMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
   sineStrokeMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
   outlineOffsetMm: (v) => `${Number(v).toFixed(1)} mm`,
@@ -625,6 +630,9 @@ function updateHeightField() {
 function round1(v) { return Math.round(v * 10) / 10; }
 
 function setSetting(key, value) {
+  // Wechsel zwischen Graustufen und Farbe: die Bearbeitungen hängen an Farben der jeweils anderen
+  // Trennung und würden sonst zufällig auf eine andere Ebene treffen
+  if (key === 'colorPalette' && (value === 'gray') !== (state.settings.colorPalette === 'gray')) state.settings.colorEdits = [];
   state.settings[key] = value;
   persistSettings();
   syncControls();
@@ -2201,7 +2209,7 @@ async function runProcess() {
     }
 
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
-    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorContour, contourBits } =
+    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits } =
       await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, work)));
     if (stale()) return;
     const widthMm = Math.max(0.1, s.widthMm);
@@ -2238,7 +2246,9 @@ async function runProcess() {
     if (stale()) return;
     if (fillRes.status === 'rejected') throw fillRes.reason;
     if (outlineRes.status === 'rejected') throw outlineRes.reason;
-    const colors = colorLayers ? colorSvgLayers(colorLayers, fillRes.value || [], colorContour) : null;
+    // Pixel-Look: die Farbpfade kommen fertig aus dem Raster, vektorisiert wurde nur die Motivkontur
+    const colorD = colorPaths ? [...colorPaths, ...(fillRes.value || [])] : fillRes.value || [];
+    const colors = colorLayers ? colorSvgLayers(colorLayers, colorD, colorContour) : null;
     const fillPath = colors ? null : fillRes.value;
     // Farben: Rasterexporte, Vorschaubild und Herausziehen zeigen genau die vektorisierten Flächen
     const rgba8 = colors ? rasterizeColors(colors, w, h) : null;
@@ -5337,7 +5347,7 @@ function renderColorList() {
     const pick = document.createElement('input');
     pick.type = 'color';
     pick.value = l.hex;
-    pick.title = state.settings.colorPalette === 'image' ? 'Farbe ändern' : 'Farbe ändern (rastet auf das nächste Garn ein)';
+    pick.title = { image: 'Farbe ändern', gray: 'Graustufe ändern (wird in Grau umgerechnet)' }[state.settings.colorPalette] || 'Farbe ändern (rastet auf das nächste Garn ein)';
     pick.addEventListener('change', () => editColor(l.from, { to: pick.value }));
 
     const name = document.createElement('span');

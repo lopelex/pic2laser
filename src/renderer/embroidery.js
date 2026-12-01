@@ -1604,9 +1604,12 @@ const Embroidery = (() => {
       const cross = (sx, sy) => {
         const st = Math.min(0.05, fd.res / 2);
         let prev = fd.at(cx, cy);
+        // Mittelpunkt (nach dem Glätten) schon außerhalb, z. B. an Treppenstufen: keine Breite auf dieser
+        // Seite – sonst teilte die Formel unten durch fast null (Stiche kilometerweit daneben)
+        if (prev <= 0) return 0;
         for (let t = st; t <= lim; t += st) {
           const v = fd.at(cx + sx * t, cy + sy * t);
-          if (v <= 0) return t - st + (st * prev) / Math.max(1e-9, prev - v);
+          if (v <= 0) return Math.min(lim, t - st + (st * prev) / Math.max(1e-9, prev - v));
           prev = v;
         }
         return lim;
