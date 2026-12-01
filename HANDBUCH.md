@@ -399,6 +399,15 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
 - **Ebenenliste** (unten → oben = Reihenfolge): Häkchen = ausgeben, Farbfeld = Farbe ändern,
   ⇢ = mit einer anderen Farbe zusammenführen, ↺ = Änderungen dieser Farbe zurücknehmen.
   **Farbänderungen zurücksetzen** nimmt alle zurück.
+- **Farbwähler:** Ein Klick auf ein Farbfeld öffnet Farbfläche, Farbtonleiste, R/G/B und Hex. Übernommen wird
+  mit Enter oder einem Klick daneben, **Esc** verwirft.
+- **Pipette** (im Farbwähler links): danach ins Original klicken – das Farbfeld bekommt die angeklickte Farbe
+  (bei Garnpaletten das nächste Garn). Eine **Lupe** neben dem Mauszeiger zeigt die Pixel vergrößert.
+  **Esc** oder ein Rechtsklick bricht ab und öffnet den Farbwähler wieder. Im Browser (Handy-Zugriff)
+  erscheint stattdessen der Farbwähler des Browsers mit seiner eigenen Pipette.
+- **Farbe im Original anklicken:** Ein Klick ins Original markiert die Zeile der Farbe, zu der die Stelle
+  gehört; die Lupe nennt dazu den Farbnamen. Ist ein Freistellen mit Klickpunkten eingestellt, setzt ein
+  Klick weiter Klickpunkte.
 - LightBurn legt beim Import **je Farbe eine Ebene** an – ideal für mehrfarbige Gravur mit
   unterschiedlicher Leistung je Ebene oder für Farblaser/Druck.
 
@@ -758,6 +767,8 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Klick ins Original** | Klickpunkt setzen | Freistellen „Nach Farbe“ und „Himmel entfernen“: weitere Fläche entfernen; „Objekt anklicken“: Motiv markieren (+) |
 | **Rechtsklick** oder **Alt+Klick** ins Original | Bereich ausschließen (−) | nur bei „Objekt anklicken“ (MobileSAM, SAM 2.1) |
 | **Klick auf einen Klickpunkt** | Punkt entfernen | der Mauszeiger wird über einem Punkt zur Hand |
+| **Klick ins Original** (Modus Farben) | Farbe in der Ebenenliste zeigen | nur ohne Klickpunkte fürs Freistellen; mit Lupe |
+| **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
 | **Strg/Cmd gedrückt halten + Original ziehen** | Original herausziehen | aufbereitetes Original als PNG (restauriert, vergrößert, freigestellt) |
 

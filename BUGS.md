@@ -338,6 +338,14 @@ Verbindung mit gültigem Code steht (`window.api.whenConnected()`).
 - Sitzungsende und Beenden starteten einen unnötigen Ersatzprozess (`cancel({ prestart: false })`).
 - Vollbild nach Neuladen: Tipp auf den Menüpunkt „Vollbild“ löste zwei Anfragen und eine Fehlermeldung aus.
 
+## Pipette im Farbwähler tut nichts (App) – ✅ behoben
+**Ort:** `src/renderer/app.js` (Farbfelder der Ebenenliste, Aufnäher-Rand). **So tritt es auf:** In der App
+auf ein Farbfeld klicken und im Farbwähler die Pipette anklicken. **Folgen:** Nichts passiert, eine Farbe aus
+dem Bild lässt sich nicht aufnehmen. Ursache: Der Farbwähler von Chromium braucht für die Pipette
+`WebContentsDelegate::OpenEyeDropper`, das Electron nicht umsetzt (auch `EyeDropper.open()` bricht ab).
+Im Browser funktioniert sie. **Lösung:** In der App öffnet ein Farbfeld einen eigenen Farbwähler (`ColorPop`)
+mit Pipette fürs Original und Lupe; im Browser bleibt der eingebaute.
+
 ## Stichvorschau „Je Farbe einstellen…“ sehr langsam – ✅ behoben
 **Ort:** `src/renderer/app.js` (`planStitches`, Dialog-Zeichnung), `src/renderer/embroidery.js`
 (`distanceField`, `draw`), `src/renderer/stitch-worker.js`

@@ -360,9 +360,7 @@ function syncControls() {
   const pts = s.samPoints.length;
   $('#btn-clear-sam').textContent = pts ? `Punkte zurücksetzen (${pts})` : 'Punkte zurücksetzen';
   $('#btn-clear-sam').disabled = !pts;
-  const pickable = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source;
-  $('#pane-original').classList.toggle('pickable', pickable);
-  $('#pane-original').dataset.pick = isSam(s.bgRemove) ? 'sam' : s.bgRemove;
+  updatePickUi();
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
   refreshInfoToggles();
   updateHeightField();
@@ -702,6 +700,8 @@ function bindControls() {
   const pickPoints = () => (usesSeeds(state.settings.bgRemove) ? state.settings.bgSeeds : state.settings.samPoints);
   const pickActive = () => !!state.source && (usesSeeds(state.settings.bgRemove) || isSam(state.settings.bgRemove));
   const pick = (e, negative) => {
+    // Pipette (Modus Farbflächen) hat Vorrang, solange sie für eine Farbe scharf ist
+    if (Eyedrop.target || (!pickActive() && colorPickActive())) { eyedropClick(e); return; }
     if (!pickActive()) return;
     const mode = state.settings.bgRemove;
     const hit = markerAt(e.currentTarget, e, pickPoints());
@@ -717,13 +717,14 @@ function bindControls() {
   };
   $('#img-original').addEventListener('click', (e) => pick(e, e.altKey));
   $('#img-original').addEventListener('contextmenu', (e) => {
+    if (Eyedrop.target) { e.preventDefault(); armEyedrop(null, true); return; } // Rechtsklick bricht die Pipette ab
     if (!isSam(state.settings.bgRemove)) return;
     e.preventDefault();
     pick(e, true);
   });
   // Mauszeiger: Hand über einem Punkt (anklicken = entfernen), sonst Fadenkreuz
   $('#img-original').addEventListener('mousemove', (e) => {
-    const over = pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
+    const over = !Eyedrop.target && pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
     e.currentTarget.style.cursor = over ? 'pointer' : '';
     e.currentTarget.title = over ? 'Klicken, um diesen Punkt zu entfernen' : '';
   });
@@ -4356,6 +4357,12 @@ function markerAt(img, e, points) {
 }
 
 function imagePointFromEvent(img, e) {
+  const f = imageFractionFromEvent(img, e);
+  return f && { x: Math.round(f.x * 10000) / 10000, y: Math.round(f.y * 10000) / 10000 };
+}
+
+/** Lage des Mauszeigers im Bild (object-fit: contain) als Anteil 0..1, außerhalb des Bildes null. */
+function imageFractionFromEvent(img, e) {
   const rect = img.getBoundingClientRect();
   const nw = img.naturalWidth, nh = img.naturalHeight;
   if (!nw || !nh) return null;
@@ -4366,7 +4373,7 @@ function imagePointFromEvent(img, e) {
   const x = (e.clientX - ox) / dw;
   const y = (e.clientY - oy) / dh;
   if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+  return { x, y };
 }
 
 function setBusy(on) {
@@ -5451,12 +5458,14 @@ function renderColorList() {
     p.className = 'hint';
     p.textContent = r && r.mode === 'color' ? 'Keine Farben gefunden.' : 'Die Farben erscheinen nach der Umwandlung.';
     box.append(p);
+    updatePickUi();
     return;
   }
   let n = 0;
   for (const l of layers) {
     const row = document.createElement('div');
     row.className = 'color-row' + (l.off ? ' off' : '');
+    row.dataset.from = l.from;
 
     const on = document.createElement('input');
     on.type = 'checkbox';
@@ -5511,6 +5520,396 @@ function renderColorList() {
     row.append(...tools);
     box.append(row);
   }
+  updatePickUi();
+}
+
+/* ------------------------------------------------------------------ */
+/* Pipette (Modus Farbflächen)                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Klick ins Original zeigt die angeklickte Farbe in der Farbliste (Zeile wird markiert).
+ * Die Pipette im Farbwähler (ColorPop) schaltet Eyedrop scharf: Der nächste Klick ins Original übernimmt
+ * die Farbe für dieses Farbfeld. Eine Lupe zeigt dabei die Pixel unter dem Mauszeiger. Gelesen wird das
+ * echte Bild (ggf. restauriert), nicht die Vorschau mit Schraffur und Rahmen.
+ */
+const EYEDROP_ICON = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4"/><path d="M16 4l4 4-2 2-4-4z"/><path d="M14 8l-8.5 8.5L4 20l3.5-1.5L16 10"/></svg>';
+const LOUPE_PX = 11; // Bildpunkte je Seite in der Lupe
+const LOUPE_ZOOM = 12; // Bildschirmpunkte je Bildpunkt
+const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipette scharf ist
+
+/** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
+function colorPickActive() {
+  const r = state.baseResult;
+  return !!state.source && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
+}
+
+/** Zustand der Original-Ansicht: Klickpunkte fürs Freistellen, Pipette oder Farbe in der Liste zeigen. */
+function updatePickUi() {
+  const s = state.settings;
+  if (Eyedrop.target && !state.source) armEyedrop(null, true);
+  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source;
+  const pane = $('#pane-original');
+  pane.classList.toggle('pickable', bgPick || colorPickActive() || !!Eyedrop.target);
+  pane.dataset.pick = Eyedrop.target ? 'eyedrop' : bgPick ? (isSam(s.bgRemove) ? 'sam' : s.bgRemove) : 'colorlist';
+  if (!Eyedrop.target && !(colorPickActive() && !bgPick)) hideLoupe();
+}
+
+/** Pipette scharf schalten (target: { apply(hex), cancel() }) oder ausschalten (null; cancelled: abgebrochen). */
+function armEyedrop(target, cancelled = false) {
+  const old = Eyedrop.target;
+  Eyedrop.target = target || null;
+  if (old && old !== target && cancelled && old.cancel) old.cancel();
+  if (!Eyedrop.target) hideLoupe();
+  if (old !== Eyedrop.target) updatePickUi();
+}
+
+/** Bildpunkte um den Mauszeiger aus dem echten Bild: { d (RGBA, size×size), size, rgb (Mittel 3×3) } oder null. */
+const eyedropCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(LOUPE_PX, LOUPE_PX) : document.createElement('canvas');
+eyedropCanvas.width = eyedropCanvas.height = LOUPE_PX;
+function eyedropSample(img, e) {
+  const bmp = state.lastViewBase || (state.source && state.source.bitmap);
+  const f = imageFractionFromEvent(img, e);
+  if (!bmp || !f) return null;
+  const px = Math.min(bmp.width - 1, Math.floor(f.x * bmp.width));
+  const py = Math.min(bmp.height - 1, Math.floor(f.y * bmp.height));
+  const size = LOUPE_PX, r = size >> 1;
+  const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
+  let d;
+  try {
+    ctx.clearRect(0, 0, size, size);
+    // Teile außerhalb des Bildes bleiben durchsichtig
+    ctx.drawImage(bmp, px - r, py - r, size, size, 0, 0, size, size);
+    d = ctx.getImageData(0, 0, size, size).data;
+  } catch {
+    return null; // Bild inzwischen freigegeben
+  }
+  // Farbe: Mittel der deckenden Pixel im 3×3-Feld – einzelne Rauschpixel (JPEG) verfälschen sie nicht
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (let y = r - 1; y <= r + 1; y++) {
+    for (let x = r - 1; x <= r + 1; x++) {
+      const i = (y * size + x) * 4;
+      if (d[i + 3] < 128) continue;
+      sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; n++;
+    }
+  }
+  return { d, size, rgb: n ? [sr / n, sg / n, sb / n] : null };
+}
+
+/** Ebene, deren (ursprüngliche) Farbe der Pixelfarbe am nächsten liegt – auch zusammengeführte Farben zählen. */
+function nearestColorLayer(rgb) {
+  const layers = (state.baseResult && state.baseResult.colorLayers) || [];
+  const gray = state.settings.colorPalette === 'gray';
+  const lab = Colors.labOf(...rgb);
+  let best = null, bestD = Infinity;
+  for (const l of layers) {
+    for (const hex of [l.from, ...l.merged]) {
+      const c = Colors.fromHex(hex);
+      if (!c) continue;
+      const o = Colors.labOf(...c);
+      // Graustufen: nur die Helligkeit vergleichen (die Ebenen sind nach Helligkeit getrennt)
+      const dd = gray ? (lab[0] - o[0]) ** 2 : (lab[0] - o[0]) ** 2 + (lab[1] - o[1]) ** 2 + (lab[2] - o[2]) ** 2;
+      if (dd < bestD) { bestD = dd; best = l; }
+    }
+  }
+  return best;
+}
+
+function eyedropClick(e) {
+  const smp = eyedropSample(e.currentTarget, e);
+  if (!smp) return;
+  if (!smp.rgb) { toast('Dort ist kein Bild (freigestellter Hintergrund).'); return; }
+  const hex = Colors.toHex(smp.rgb);
+  if (Eyedrop.target) {
+    const t = Eyedrop.target;
+    armEyedrop(null);
+    t.apply(hex);
+    return;
+  }
+  const l = nearestColorLayer(smp.rgb);
+  if (l) showColorRow(l.from);
+}
+
+/** Zeile der Farbliste zeigen und kurz hervorheben. */
+function showColorRow(from) {
+  const row = $$('#color-list .color-row').find((el) => el.dataset.from === from);
+  if (!row) return;
+  revealInStage(row);
+  row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  row.classList.remove('picked');
+  void row.offsetWidth; // Animation neu starten
+  row.classList.add('picked');
+  row.addEventListener('animationend', () => row.classList.remove('picked'), { once: true });
+}
+
+/** Lupe: vergrößerte Pixel unter dem Mauszeiger, Fadenkreuz in der Mitte, darunter die Farbe. */
+function showLoupe(img, e) {
+  const smp = eyedropSample(img, e);
+  if (!smp) { hideLoupe(); return; }
+  const box = $('#loupe');
+  const cv = box.querySelector('canvas');
+  const size = smp.size, z = LOUPE_ZOOM, W = size * z;
+  if (cv.width !== W) cv.width = cv.height = W;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#16181d';
+  ctx.fillRect(0, 0, W, W);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      if (smp.d[i + 3] < 8) continue;
+      ctx.fillStyle = `rgba(${smp.d[i]},${smp.d[i + 1]},${smp.d[i + 2]},${smp.d[i + 3] / 255})`;
+      ctx.fillRect(x * z, y * z, z, z);
+    }
+  }
+  const c = (size >> 1) * z;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(0,0,0,.7)';
+  ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
+  ctx.strokeStyle = '#fff';
+  ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
+  const label = box.querySelector('.loupe-label');
+  if (!smp.rgb) label.textContent = 'kein Bild';
+  else {
+    const hex = Colors.toHex(smp.rgb);
+    const l = Eyedrop.target ? null : nearestColorLayer(smp.rgb);
+    label.textContent = l ? `${hex} → ${l.name}` : hex;
+    box.style.setProperty('--loupe-color', hex);
+  }
+  box.hidden = false;
+  // neben den Mauszeiger, am Fensterrand auf die andere Seite
+  const bw = box.offsetWidth, bh = box.offsetHeight, gap = 18;
+  let x = e.clientX + gap, y = e.clientY + gap;
+  if (x + bw > window.innerWidth - 4) x = e.clientX - gap - bw;
+  if (y + bh > window.innerHeight - 4) y = e.clientY - gap - bh;
+  box.style.left = `${Math.max(4, x)}px`;
+  box.style.top = `${Math.max(4, y)}px`;
+}
+
+function hideLoupe() {
+  const box = $('#loupe');
+  if (box) box.hidden = true;
+}
+
+function bindEyedrop() {
+  const img = $('#img-original');
+  const loupeWanted = () => Eyedrop.target || (colorPickActive() && $('#pane-original').dataset.pick === 'colorlist');
+  img.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || !loupeWanted() || document.body.classList.contains('panning')) { hideLoupe(); return; }
+    showLoupe(img, e);
+  });
+  img.addEventListener('pointerleave', hideLoupe);
+  window.addEventListener('blur', hideLoupe);
+  // Esc schaltet die Pipette ab (vor dem Abbrechen laufender Berechnungen)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !Eyedrop.target || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    armEyedrop(null, true);
+  }, true);
+}
+
+/* ------------------------------------------------------------------ */
+/* Farbwähler (ersetzt den eingebauten von Chromium)                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Electron zeigt für <input type="color"> den Farbwähler von Chromium. Dessen Pipette braucht
+ * WebContentsDelegate::OpenEyeDropper, das Electron nicht umsetzt – der Knopf tut nichts. Deshalb
+ * öffnet in der App jeder Klick auf ein Farbfeld diesen eigenen Farbwähler: Farbfläche, Farbton,
+ * R/G/B und Hex, dazu eine Pipette, die die Farbe per Klick aus dem Original übernimmt (mit Lupe).
+ * Übernommen wird beim Schließen (Klick daneben, Enter) über input + change am Farbfeld – die
+ * bestehenden Handler bleiben damit unverändert. Esc verwirft. Im Browser (Handy-Zugriff) bleibt der
+ * eingebaute Farbwähler – dort funktioniert seine Pipette (sogar außerhalb des Fensters).
+ */
+const ColorPop = { el: null, input: null, hsv: [0, 0, 0], start: '' };
+
+function hsvToRgb([h, s, v]) {
+  const f = (n) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return [f(5), f(3), f(1)];
+}
+
+function rgbToHsv([r, g, b], hue = 0) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  let h = hue; // Grautöne behalten den bisherigen Farbton
+  if (d) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+  }
+  return [h, max ? d / max : 0, max];
+}
+
+function colorPopHex() {
+  return Colors.toHex(hsvToRgb(ColorPop.hsv));
+}
+
+function buildColorPop() {
+  const el = document.createElement('div');
+  el.className = 'cpop';
+  el.hidden = true;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Farbe wählen');
+  el.innerHTML = `
+    <div class="cpop-sv"><div class="cpop-thumb"></div></div>
+    <div class="cpop-row">
+      <button type="button" class="cpop-drop" title="Pipette: Farbe per Klick aus dem Original übernehmen (Esc bricht ab)" aria-label="Pipette">${EYEDROP_ICON}</button>
+      <div class="cpop-swatch"></div>
+      <div class="cpop-hue"><div class="cpop-thumb"></div></div>
+    </div>
+    <div class="cpop-fields">
+      <label><input data-c="0" type="number" min="0" max="255" step="1" /><span>R</span></label>
+      <label><input data-c="1" type="number" min="0" max="255" step="1" /><span>G</span></label>
+      <label><input data-c="2" type="number" min="0" max="255" step="1" /><span>B</span></label>
+      <label class="cpop-hex"><input data-c="hex" type="text" maxlength="7" spellcheck="false" /><span>Hex</span></label>
+    </div>`;
+  document.body.append(el);
+  ColorPop.el = el;
+
+  // Ziehen in Farbfläche und Farbtonleiste
+  const drag = (area, onMove) => {
+    area.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      area.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const r = area.getBoundingClientRect();
+        onMove(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)));
+        renderColorPop();
+      };
+      move(e);
+      const up = () => { area.removeEventListener('pointermove', move); area.removeEventListener('pointerup', up); area.removeEventListener('pointercancel', up); };
+      area.addEventListener('pointermove', move);
+      area.addEventListener('pointerup', up);
+      area.addEventListener('pointercancel', up);
+    });
+  };
+  drag(el.querySelector('.cpop-sv'), (x, y) => { ColorPop.hsv = [ColorPop.hsv[0], x, 1 - y]; });
+  drag(el.querySelector('.cpop-hue'), (x) => { ColorPop.hsv = [Math.min(359.9, x * 360), ColorPop.hsv[1], ColorPop.hsv[2]]; });
+
+  for (const inp of el.querySelectorAll('.cpop-fields input')) {
+    inp.addEventListener('input', () => {
+      if (inp.dataset.c === 'hex') {
+        const rgb = Colors.fromHex(inp.value.trim());
+        if (!rgb) return;
+        ColorPop.hsv = rgbToHsv(rgb, ColorPop.hsv[0]);
+      } else {
+        const rgb = hsvToRgb(ColorPop.hsv);
+        const v = Number(inp.value);
+        if (inp.value === '' || !Number.isFinite(v) || v < 0 || v > 255) return;
+        rgb[Number(inp.dataset.c)] = Math.round(v);
+        ColorPop.hsv = rgbToHsv(rgb, ColorPop.hsv[0]);
+      }
+      renderColorPop(inp);
+    });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closeColorPop(true); } });
+  }
+
+  el.querySelector('.cpop-drop').addEventListener('click', () => {
+    const input = ColorPop.input;
+    if (!input || !state.source) return;
+    const before = ColorPop.start;
+    closeColorPop(false);
+    input.classList.add('picking');
+    armEyedrop({
+      apply: (hex) => { input.classList.remove('picking'); setColorInput(input, hex); },
+      cancel: () => { input.classList.remove('picking'); if (input.isConnected) openColorPop(input, before); },
+    });
+  });
+
+  // Klick daneben übernimmt, Esc verwirft
+  document.addEventListener('pointerdown', (e) => {
+    if (!ColorPop.input || el.contains(e.target) || e.target === ColorPop.input) return;
+    closeColorPop(true);
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (!ColorPop.input || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeColorPop(false);
+  }, true);
+  window.addEventListener('resize', () => ColorPop.input && closeColorPop(true));
+  // Seitenleiste gescrollt: Farbwähler hinge sonst neben dem Farbfeld in der Luft
+  document.addEventListener('scroll', (e) => { if (ColorPop.input && !el.contains(e.target)) closeColorPop(true); }, true);
+  window.addEventListener('blur', () => ColorPop.input && closeColorPop(true));
+}
+
+/** Anzeige des Farbwählers; skip = Eingabefeld, in dem gerade getippt wird (nicht überschreiben). */
+function renderColorPop(skip = null) {
+  const el = ColorPop.el;
+  const [h, s, v] = ColorPop.hsv;
+  const hex = colorPopHex();
+  const rgb = hsvToRgb(ColorPop.hsv);
+  const sv = el.querySelector('.cpop-sv');
+  sv.style.background = `linear-gradient(to top, #000, rgba(0, 0, 0, 0)), linear-gradient(to right, #fff, hsl(${h}, 100%, 50%))`;
+  const st = sv.querySelector('.cpop-thumb');
+  st.style.left = `${s * 100}%`;
+  st.style.top = `${(1 - v) * 100}%`;
+  st.style.background = hex;
+  const ht = el.querySelector('.cpop-hue .cpop-thumb');
+  ht.style.left = `${(h / 360) * 100}%`;
+  ht.style.background = `hsl(${h}, 100%, 50%)`;
+  el.querySelector('.cpop-swatch').style.background = hex;
+  for (const inp of el.querySelectorAll('.cpop-fields input')) {
+    if (inp === skip) continue;
+    inp.value = inp.dataset.c === 'hex' ? hex : String(rgb[Number(inp.dataset.c)]);
+  }
+  const drop = el.querySelector('.cpop-drop');
+  drop.disabled = !state.source;
+  drop.title = state.source ? 'Pipette: Farbe per Klick aus dem Original übernehmen (Esc bricht ab)' : 'Pipette: erst ein Bild öffnen';
+}
+
+function openColorPop(input, startHex = null) {
+  if (!ColorPop.el) buildColorPop();
+  if (ColorPop.input) closeColorPop(true);
+  const el = ColorPop.el;
+  ColorPop.input = input;
+  ColorPop.start = (input.value || '#000000').toLowerCase();
+  ColorPop.hsv = rgbToHsv(Colors.fromHex(startHex || ColorPop.start) || [0, 0, 0]);
+  renderColorPop();
+  el.hidden = false;
+  input.classList.add('cpop-open');
+  // unter dem Farbfeld, sonst darüber; nie aus dem Fenster
+  const r = input.getBoundingClientRect();
+  const w = el.offsetWidth, hh = el.offsetHeight, gap = 6;
+  let x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+  let y = r.bottom + gap;
+  if (y + hh > window.innerHeight - 8) y = Math.max(8, r.top - gap - hh);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+}
+
+/** Schließen; commit = Farbe ans Farbfeld übergeben (nur wenn geändert). */
+function closeColorPop(commit) {
+  const input = ColorPop.input;
+  if (!input) return;
+  ColorPop.input = null;
+  ColorPop.el.hidden = true;
+  input.classList.remove('cpop-open');
+  const hex = colorPopHex();
+  if (commit && hex !== ColorPop.start) setColorInput(input, hex);
+}
+
+/** Farbe setzen wie der eingebaute Farbwähler: input- und change-Ereignis. */
+function setColorInput(input, hex) {
+  input.value = hex;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function bindColorPop() {
+  if (WEB) return;
+  // Klick (auch Enter/Leertaste) auf ein Farbfeld: eigenen Farbwähler statt des eingebauten öffnen
+  document.addEventListener('click', (e) => {
+    const input = e.target instanceof Element && e.target.closest('input[type=color]');
+    if (!input || input.disabled) return;
+    e.preventDefault();
+    if (ColorPop.input === input) closeColorPop(true);
+    else openColorPop(input);
+  }, true);
 }
 
 /** Vereinigen-Einstellung geändert: neu vereinigen (nach einer laufenden Umwandlung). */
@@ -6199,6 +6598,8 @@ bindPresets();
 bindResultDrag();
 bindOriginalDrag();
 bindCancel();
+bindEyedrop();
+bindColorPop();
 bindMerge();
 bindPerf();
 refreshPerf();
