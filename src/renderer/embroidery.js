@@ -838,6 +838,60 @@ const Embroidery = (() => {
   function distanceField(rings, union = null, pad = 0) {
     // union: mehrere Polygongruppen, jede für sich gerade-ungerade gefüllt, zusammen vereinigt
     const sets = union || [rings];
+    const sig = fieldSig(sets, pad);
+    const hit = fieldCache.find((e) => sameSig(e.sig, sig));
+    if (hit) {
+      fieldCache.splice(fieldCache.indexOf(hit), 1);
+      fieldCache.push(hit); // zuletzt benutzt ans Ende
+      return hit.fd;
+    }
+    const fd = computeField(sets, pad);
+    if (fd) {
+      fieldCache.push({ sig, fd });
+      let bytes = 0;
+      for (const e of fieldCache) bytes += e.fd.F.byteLength + e.sig.byteLength;
+      while (fieldCache.length > 1 && bytes > FIELD_CACHE_BYTES) {
+        const old = fieldCache.shift();
+        bytes -= old.fd.F.byteLength + old.sig.byteLength;
+      }
+    }
+    return fd;
+  }
+
+  /**
+   * Zwischenspeicher der Abstandsfelder: Beim Verstellen eines Reglers im Dialog „Je Farbe einstellen…“
+   * wird das ganze Muster neu geplant, die Flächen bleiben aber meist gleich – ohne Speicher kostet das
+   * Feld (Satinkante, Konturfüllung, Satinsäulen) je Farbe und Planung den Großteil der Zeit. Schlüssel
+   * sind die Koordinaten selbst (exakter Vergleich, keine Prüfsumme), das Feld wird nur gelesen.
+   */
+  const fieldCache = [];
+  const FIELD_CACHE_BYTES = 96e6;
+
+  /** Alle Koordinaten, Ringlängen und Gruppengrenzen als ein Float64Array (Schlüssel für fieldCache). */
+  function fieldSig(sets, pad) {
+    let n = 2;
+    for (const rs of sets) { n++; for (const r of rs) n += r.length + 1; }
+    const a = new Float64Array(n);
+    let k = 0;
+    a[k++] = pad;
+    a[k++] = sets.length;
+    for (const rs of sets) {
+      a[k++] = rs.length;
+      for (const r of rs) {
+        a[k++] = r.length;
+        for (let i = 0; i < r.length; i++) a[k++] = r[i];
+      }
+    }
+    return a;
+  }
+
+  function sameSig(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function computeField(sets, pad) {
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (const rs of sets) for (const r of rs) for (let k = 0; k < r.length; k += 2) {
       if (r[k] < bx0) bx0 = r[k];
@@ -2950,19 +3004,35 @@ const Embroidery = (() => {
       ctx.stroke();
       ctx.globalAlpha = 1;
     };
+    // Sichtbarer Bereich (ohne Drehung im Canvas): Stiche ganz außerhalb entfallen – beim Hineinzoomen
+    // der größte Teil. Stiche unter 0,4 Pixel werden mit dem folgenden zusammengefasst (Übersicht großer Muster).
+    const tr = ctx.getTransform ? ctx.getTransform() : null;
+    const cull = tr && !tr.b && !tr.c && tr.a > 0 && tr.d > 0;
+    const m = lw;
+    const vx0 = cull ? -tr.e / tr.a - m : -Infinity, vy0 = cull ? -tr.f / tr.d - m : -Infinity;
+    const vx1 = cull ? (ctx.canvas.width - tr.e) / tr.a + m : Infinity, vy1 = cull ? (ctx.canvas.height - tr.f) / tr.d + m : Infinity;
+    const MIN2 = 0.4 * 0.4;
+    let open = false; // Teilpfad endet an (x, y)
     ctx.beginPath();
     for (const p of pat.ops) {
       if (p.c === STITCH) {
         const l = p.l || 0;
-        if (l !== cur) { stroke(); ctx.beginPath(); cur = l; }
         const px = ox + p.x * scale, py = oy + p.y * scale;
-        if (x === null) ctx.moveTo(px, py);
-        else { ctx.moveTo(x, y); ctx.lineTo(px, py); }
+        if (l !== cur) { stroke(); ctx.beginPath(); cur = l; open = false; }
+        else if (x !== null && (px - x) * (px - x) + (py - y) * (py - y) < MIN2) continue;
+        if (x !== null) {
+          if ((x < vx0 && px < vx0) || (x > vx1 && px > vx1) || (y < vy0 && py < vy0) || (y > vy1 && py > vy1)) open = false;
+          else {
+            if (!open) { ctx.moveTo(x, y); open = true; }
+            ctx.lineTo(px, py);
+          }
+        }
         x = px;
         y = py;
       } else if (p.c === JUMP) {
         x = ox + p.x * scale;
         y = oy + p.y * scale;
+        open = false;
       }
     }
     stroke();

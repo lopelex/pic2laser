@@ -338,6 +338,29 @@ Verbindung mit gültigem Code steht (`window.api.whenConnected()`).
 - Sitzungsende und Beenden starteten einen unnötigen Ersatzprozess (`cancel({ prestart: false })`).
 - Vollbild nach Neuladen: Tipp auf den Menüpunkt „Vollbild“ löste zwei Anfragen und eine Fehlermeldung aus.
 
+## Stichvorschau „Je Farbe einstellen…“ sehr langsam – ✅ behoben
+**Ort:** `src/renderer/app.js` (`planStitches`, Dialog-Zeichnung), `src/renderer/embroidery.js`
+(`distanceField`, `draw`), `src/renderer/stitch-worker.js`
+
+**So tritt es auf:** Im Dialog „Je Farbe einstellen…“ einen Regler verstellen oder die Vorschau
+zoomen/verschieben – besonders bei mehreren Farben mit Satinkante, Konturfüllung oder Satinsäulen.
+
+**Folgen:**
+- Jede Regleränderung plante alle Farben komplett neu. Rund drei Viertel der Zeit kostete das
+  Abstandsfeld, obwohl sich die Flächen beim Verstellen von Winkel, Dichte oder Kante nicht ändern.
+- Kam beim Ziehen eines Reglers ein neuer Auftrag, während der alte noch lief, wurde der Stich-Worker
+  beendet. Damit gingen Geometrie, Formanalyse und Zwischenspeicher verloren, und jede Planung begann kalt.
+- Mausrad und Ziehen zeichneten bei jedem Ereignis alle Stiche neu, auch die außerhalb des Ausschnitts.
+
+**Lösung:** Abstandsfelder werden zwischengespeichert (exakter Vergleich der Koordinaten, höchstens
+ca. 96 MB). Bei gleicher Geometrie bleibt der Worker erhalten: Der laufende Auftrag rechnet zu Ende
+(Ergebnis verworfen), danach folgt nur der neueste (Antworten tragen dafür eine Auftrags-ID). Die
+Vorschau zeichnet alle Stiche nur noch scharf in ein Zwischenbild (mit 25 % Rand je Seite); beim
+Zoomen, Verschieben und in Zoom-Animationen wird nur dieses Bild skaliert und verschoben (unter 1 ms
+statt ca. 100 ms je Bild bei 24.000 Stichen), 150 ms nach der letzten Bewegung folgt das scharfe Bild.
+Dabei entfallen Stiche außerhalb des Ausschnitts und unter 0,4 Pixel. Die Stickdateien bleiben byte-gleich (Fixtures unverändert). Beispiel mit 6 Farben:
+Neuplanung nach einer Regleränderung 600–700 ms → 110–170 ms.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
