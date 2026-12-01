@@ -44,7 +44,7 @@ Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner
 | **Farben** | optional eine Ebene je Farbe (z. B. andere Leistung je Ebene) | jede Farbe ist ein Garnwechsel – möglichst wenige Farben, am besten auf Brother-Garne gerastet |
 | **Größe** | Breite/Höhe gilt für das ganze Bild | Breite gilt nur für das gestickte Motiv ohne Rand und Hintergrund |
 | **Wichtigste Einstellung** | Material, DPI, Gravurart in LightBurn | Stoff (Dichte, Stichlänge, Zugausgleich, Unterlage) |
-| **Presets** | 51 Vorlagen nach Eingangsbild und Material | 29 Vorlagen nach Stoff, Stil und Farbanzahl |
+| **Presets** | 55 Vorlagen nach Eingangsbild und Material | 31 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 
 Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Abschnitt 4](#4-lasern-und-sticken-umschalten--presets)).
 
@@ -178,7 +178,7 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
 | | Lasern | Sticken |
 |---|---|---|
 | Modi | alle sechs | Fläche, Linien, Wellen, Farben (Foto und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf Foto oder Relief, wechselt er auf Fläche) |
-| Vorlagen | 51 Vorlagen, gegliedert nach Eingangsbild | 29 Vorlagen nach Stoff, Stil und Farbanzahl |
+| Vorlagen | 55 Vorlagen, gegliedert nach Eingangsbild | 31 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 | Typische Formate | SVG, PNG, JPG, BMP | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
 
 - **Preset wählen:** Auswahlliste – stellt alle Regler für die Aufgabe ein; jede Vorlage hat eine kurze
@@ -392,6 +392,10 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
   empfohlen); mit Fuge wird jedes Feld ein eigenes Quadrat mit Abstand zum Nachbarn. **Überlappung** wirkt nur
   ohne Fuge. Die **Motivkontur** rastet mit auf die Felder ein und liegt obenauf.
   Tipp: wenige Farben und eine Pixelgröße, bei der das Motiv 20–60 Felder breit ist.
+- **Vorlagen dazu:** zum Lasern in der Gruppe *Farben* *Graustufen-Gravur – Ebenen für LightBurn*,
+  *Pixel-Logo / Icon (Retro)*, *Pixel-Porträt in Graustufen* und *Mosaik mit Fuge (Graustufen)*; zum Sticken
+  die Gruppe *Pixel-Look* mit *Pixel-Logo / Icon* (Felder 2,5 mm) und *Pixel-Motiv (Tier, Figur, 6 Farben)*
+  (Felder 3 mm). Beim Sticken keine kleineren Felder und keine Fuge – sonst Krümel und doppelt so viele Fadenschnitte.
 - **Ebenenliste** (unten → oben = Reihenfolge): Häkchen = ausgeben, Farbfeld = Farbe ändern,
   ⇢ = mit einer anderen Farbe zusammenführen, ↺ = Änderungen dieser Farbe zurücknehmen.
   **Farbänderungen zurücksetzen** nimmt alle zurück.

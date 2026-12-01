@@ -1042,6 +1042,27 @@ const BUILTIN_PRESETS = [
     desc: 'Foto stark vereinfacht zu 6 ruhigen Farbflächen (Poster-Effekt). Mit Freistellen bleibt nur das Motiv.',
     settings: { mode: 'color', colorCount: 6, colorSkipBg: false, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
   },
+  // Graustufen und Pixel-Look: Überlappung aus, sonst graviert der Laser die Ränder doppelt
+  {
+    group: 'Farben', name: 'Graustufen-Gravur – Ebenen für LightBurn',
+    desc: 'Foto in 6 Graustufen als Vektorflächen, je Stufe eine Ebene („Grau 60 %“ = Leistung). Mit „An LightBurn senden“ übertragen und dort die Leistung je Ebene einstellen – ruhige Flächen statt Punktmuster.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 6, colorSkipBg: false, blur: 1, colorSmoothMm: 0.4, colorMinAreaMm2: 2, colorOverlapMm: 0, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
+  },
+  {
+    group: 'Farben', name: 'Pixel-Logo / Icon (Retro)',
+    desc: 'Logo oder Icon als Retro-Pixelgrafik: Farben automatisch, Felder 1,5 mm, gerade Kanten. Schrift wird vorher sauber nachgezogen, weißer Hintergrund entfällt.',
+    settings: { mode: 'color', colorCount: 0, colorSkipBg: true, textClean: true, colorPixel: true, colorPixelMm: 1.5, colorPixelGapMm: 0, colorOverlapMm: 0, workRes: 2000 },
+  },
+  {
+    group: 'Farben', name: 'Pixel-Porträt in Graustufen',
+    desc: 'Porträt freigestellt (MODNet, Download ca. 26 MB) als Pixelbild aus 6 Graustufen, Felder 1,5 mm – je Stufe eine LightBurn-Ebene mit eigener Leistung. Am besten 60–120 mm breit.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 6, colorSkipBg: false, bgRemove: 'modnet', maskLargest: true, blur: 1, colorSmoothMm: 0.3, colorMinAreaMm2: 1, colorPixel: true, colorPixelMm: 1.5, colorPixelGapMm: 0, colorOverlapMm: 0 },
+  },
+  {
+    group: 'Farben', name: 'Mosaik mit Fuge (Graustufen)',
+    desc: 'Foto als Mosaik aus einzelnen Quadraten (2 mm) mit 0,3 mm Fuge in 5 Graustufen – die Fugen bleiben stehen, das Bild wirkt heller und gekachelt. Für Holz und Schiefer.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 5, colorSkipBg: false, blur: 1, colorSmoothMm: 0.3, colorMinAreaMm2: 1, colorPixel: true, colorPixelMm: 2, colorPixelGapMm: 0.3, colorOverlapMm: 0 },
+  },
   // ---- Stickerei: Stickdatei (PES) mit Stoff, Motivbreite und Brother-Garnen ----
   {
     group: 'Stickerei – nach Stoff', name: 'Stickerei – Logo auf T-Shirt (Jersey)',
@@ -1184,6 +1205,18 @@ const BUILTIN_PRESETS = [
     desc: 'Größte Farbtreue mit bis zu 16 Brother-Garnen für Porträts und Fotos, Motiv freigestellt (BEN2, Download ca. 131 MB), 100 mm breit. Ähnliche Garne werden zusammengelegt (oft 10–12 Farben); viele Farbwechsel und ca. 40.000–50.000 Stiche.',
     settings: { ...EMB_LOGO, colorCount: 16, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
   },
+  // Pixel-Look ohne Fuge: zusammenhängende Felder als eine Fläche (wenige Fadenschnitte); mit Fuge würde
+  // jedes Feld einzeln gestickt (doppelt so viele Stiche und Schnitte). Felder ab 2,5 mm, sonst nur Krümel.
+  {
+    group: 'Stickerei – Pixel-Look', name: 'Stickerei – Pixel-Logo / Icon',
+    desc: 'Logo oder Icon als Retro-Pixelgrafik auf Brother-Garne, Felder 2,5 mm, 90 mm breit. Gleich große Felder verschmelzen je Farbe zu einer Fläche mit geraden Kanten – oft sogar weniger Stiche als ohne Pixel-Look. Für Icons und kräftige Formen; Schrift unter etwa 15 mm Höhe wird unleserlich.',
+    settings: { ...EMB_LOGO, textClean: true, colorPixel: true, colorPixelMm: 2.5, colorPixelGapMm: 0, colorMinAreaMm2: 2, colorOverlapMm: 0.3, widthMm: 90 },
+  },
+  {
+    group: 'Stickerei – Pixel-Look', name: 'Stickerei – Pixel-Motiv (Tier, Figur, 6 Farben)',
+    desc: 'Tier, Figur oder Gegenstand freigestellt (BEN2, Download ca. 131 MB) als Pixelgrafik mit bis zu 6 Brother-Garnen, Felder 3 mm, 100 mm breit. Für Porträts ungeeignet – Gesichtszüge gehen in so großen Feldern verloren.',
+    settings: { ...EMB_LOGO, colorCount: 6, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, blur: 0.8, colorSmoothMm: 0.4, colorMinAreaMm2: 3, colorPixel: true, colorPixelMm: 3, colorPixelGapMm: 0, colorOverlapMm: 0.3, widthMm: 100 },
+  },
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
@@ -1217,6 +1250,8 @@ function applyPreset(key) {
     colorEdits: cur.colorEdits,
     embLayers: cur.embLayers,
   };
+  // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
+  if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
   state.activePreset = { key, settings: presetSettingsFromCurrent() };
   state.cancelRetries = 0;
   dragReady = false;

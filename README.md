@@ -43,7 +43,7 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   Mausrad bzw. Strg+Mausrad/Pinch zoomt auf die Mausposition, Verschieben durch Ziehen
   (Strg/Cmd + Ziehen zieht die Datei heraus)
 - **Presets**: mitgelieferte Vorlagen (Logo, Foto, Porträt-Strichzeichnung, Sticker mit Schnittkontur,
-  Holz-Relief, Stickerei auf T-Shirt, Polo, Fleece, Handtuch, Jeans und Leder …) und eigene Presets speichern/überschreiben/löschen (`<userData>/presets.json`)
+  Holz-Relief, Graustufen-Gravur für LightBurn, Pixel-Logo und Mosaik, Stickerei auf T-Shirt, Polo, Fleece, Handtuch, Jeans und Leder, Pixel-Stickerei …) und eigene Presets speichern/überschreiben/löschen (`<userData>/presets.json`)
 - **Sechs Modi**
   - *Fläche*: Schwellwert + Potrace → echte Vektorpfade (Logos, Schrift, Silhouetten)
   - *Linien*: KI-Strichzeichnung (Modelle: Feine Linien, Kräftige Konturen, Zarte Skizze, Tusche-Porträt,

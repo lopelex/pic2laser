@@ -251,11 +251,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Presets
 
-- **78 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
+- **84 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
   startet immer mit *Lasern*). Jede Vorlage hat eine kurze Beschreibung.
-  - *Lasern* (51), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
+  - *Lasern* (55), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
     Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Farben.
-  - *Sticken* (29): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Farben (4–16) – der Vorsatz
+  - *Sticken* (31): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Farben (4–16) · Pixel-Look – der Vorsatz
     „Stickerei – “ entfällt in dieser Liste. Dazu am Ende die beiden Farben-Vorlagen „Farbiges Logo“ und
     „Comic / Illustration – 8 Farben“ als SVG-Ebenen für Stickprogramme (stehen in beiden Listen).
   - Ähnliche Vorlagen gibt es bewusst in beiden Varianten (z. B. Porträt als Tuschezeichnung zum Lasern
@@ -284,6 +284,13 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - *Farben (4–16):* 4 Farben (Logo/Wappen, 90 mm), 6 (Comic/Clipart), 8 (Illustration), 10 (Foto vereinfacht,
     freigestellt), 12 (Foto/Landschaft, 110 mm) und 16 (Porträt/Foto, freigestellt) auf Brother-Garne; mehr
     Farben werden stärker geglättet (kleinste Fläche 2–4 mm²). Gleiche Garne werden zusammengelegt.
+  - *Pixel-Look:* Pixel-Logo/Icon (Felder 2,5 mm, 90 mm) und Pixel-Motiv für Tier/Figur (BEN2, 6 Farben,
+    Felder 3 mm, 100 mm), jeweils ohne Fuge (zusammenhängende Felder als eine Fläche, wenige Fadenschnitte)
+    und mit 0,3 mm Überlappung. Kleinere Felder ergeben beim Sticken nur Krümel; Gesichter gehen bei 3 mm verloren.
+- **Laser-Vorlagen Graustufen und Pixel-Look** (Gruppe Farben, Überlappung aus, damit Ränder nicht doppelt
+  graviert werden): Graustufen-Gravur mit 6 Stufen als Ebenen für LightBurn (Leistung je Ebene), Pixel-Logo/Icon
+  (Retro, Felder 1,5 mm, Schrift sauber), Pixel-Porträt in 6 Graustufen (MODNet, Felder 1,5 mm) und Mosaik mit
+  Fuge (5 Graustufen, Quadrate 2 mm, Fuge 0,3 mm).
 - Darunter Vorlagen für Schilder/Piktogramme (Formen begradigen), pixelige Logos (Glatte Konturen),
   Gummistempel (invertiert), Fahrzeuge mit Schriftzug, Gebäude mit geraden Linien, Ausmalbilder,
   Porträt als Tuschezeichnung oder Bleistiftskizze, freigestelltes Relief als transparentes PNG
