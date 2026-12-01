@@ -630,6 +630,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
   Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
   (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+- **Symbol und Home-Bildschirm:** `index.html` verweist auf `icons/` (Kopien aus `logo/`) und auf
+  `manifest.webmanifest` (`display: standalone`, `start_url: ./`). Kein Service Worker: Der braucht HTTPS
+  (oder localhost), der Server läuft aber über HTTP im Heimnetz. Eine installierbare PWA bietet Chrome
+  deshalb nicht an; Android legt nur eine Verknüpfung an (öffnet im Browser), iOS öffnet die Seite vom
+  Home-Bildschirm ohne Browserleisten, mit eigenem Speicher (Zugangscode dort einmal eingeben).
 - **Historie abgeglichen:** Nach jedem Speichern, Duplizieren, Umbenennen, Löschen oder Leeren
   schickt der Hauptprozess `history-changed` an das Fenster und an das verbundene Gerät. Beide laden die
   Liste neu (`HISTORY_CHANGES` in `main.js`, `onHistoryChanged` in `app.js`). Ein am Handy gesicherter

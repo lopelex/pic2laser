@@ -326,6 +326,13 @@ Handy zum ersten Mal ohne QR-Code öffnen (Adresse abgetippt). **Folgen:** Die E
 sofort und lag über dem Feld für den Zugangscode. **Lösung:** Im Browser startet die Tour erst, wenn die
 Verbindung mit gültigem Code steht (`window.api.whenConnected()`).
 
+### W7. Kein Symbol im Browser – ✅ behoben
+**Ort:** `src/renderer/index.html`, `src/main/web-server.js`. **So tritt es auf:** Pic2Laser im Browser
+öffnen oder auf den Home-Bildschirm legen. **Folgen:** Im Tab stand kein Symbol (`/favicon.ico` → 404), auf dem
+Home-Bildschirm nur ein Buchstabe oder ein Bildschirmfoto. **Lösung:** Symbole in `src/renderer/icons/`
+(aus `logo/`), `<link rel="icon">`, `apple-touch-icon` und `manifest.webmanifest` (`display: standalone`);
+der Server liefert `.webmanifest` aus.
+
 ### W5. Kleinigkeiten – ✅ behoben
 - Belegter Standard-Port: Ersatzport wurde nicht gemerkt, Lesezeichen am Handy passten nach einem
   Neustart nicht mehr (`main.js`, `webStart`).
