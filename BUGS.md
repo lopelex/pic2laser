@@ -251,6 +251,21 @@ dann als schmale Füllung statt als Linie gestickt.
 - **Nicht geprüft:** echte Maschinen, PE-Design, DesignShop 12 (EXP-Schnittcode `80 80 07 00` wie
   pyembroidery) – dafür die Prüfdateien in `test/fixtures/` und die Checkliste.
 
+### S6. Satinsäule: Stiche kilometerweit neben dem Motiv – ❗ wichtig – ✅ behoben
+**Ort:** `src/renderer/embroidery.js`, `columnRails` (Breite quer zur Mittellinie, `cross`)
+
+**So tritt es auf:** Farben im Pixel-Look ohne Fuge, Gruppenfoto 160 mm breit, Pixel 2 mm, Stickformat PES.
+Die Treppenkanten ergeben viele schmale, längliche Teile, die als Satinsäule gestickt werden. Nach dem
+Glätten der Mittellinie liegt ein Mittelpunkt knapp außerhalb der Fläche (Abstandswert ≤ 0). Die Breite
+wurde dann mit `st · prev / (prev − v)` gerechnet, mit fast gleichen negativen Werten also durch fast null
+geteilt.
+
+**Folgen:** 1,17 Mio. Stiche statt 80.000, Motivgröße über 200 m, die Vorschau zeigt nur eine diagonale
+Linie; die Stickdatei ist unbrauchbar. Mit Potrace-Konturen bisher nicht beobachtet, möglich war es aber auch dort.
+
+**Lösung:** Liegt der Mittelpunkt außerhalb, hat die Säule auf dieser Seite die Breite 0; das Ergebnis ist
+außerdem auf die Suchweite begrenzt. Regressionstest in `test/colors-pixel.test.js`.
+
 ## Schrift & Logos (nach Version 1.21.0)
 
 ### T1. Großer Schriftzug in einem Logo-Banner wird nicht erkannt – ✅ behoben (noch ohne Version)

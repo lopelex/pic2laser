@@ -83,11 +83,14 @@ const DEFAULTS = Object.freeze({
   sineNormalize: true, // Helligkeitsumfang des Bildes auf die Wellendichte strecken
   // Farben (Farbflächen, z. B. für Stickerei)
   colorCount: 0, // Anzahl Farben, 0 = automatisch
-  colorPalette: 'image', // 'image' = Bildfarben, 'brother' = Brother-Garnfarben
+  colorPalette: 'image', // 'image' = Bildfarben, 'gray' = Graustufen, 'brother' = Brother-Garnfarben
   colorSmoothMm: 0.15, // Kanten glätten (Mehrheitsfilter)
   colorMinAreaMm2: 0.5, // kleinere Flächen gehen in der Nachbarfarbe auf
   colorOverlapMm: 0.1, // untere Ebenen reichen so weit unter die oberen
   colorSkipBg: true, // Hintergrundfarbe (überwiegt am Bildrand) weglassen
+  colorPixel: false, // Pixel-Look: Farbflächen auf ein Raster gleich großer Felder einrasten
+  colorPixelMm: 2, // Feldgröße (Kantenlänge) im Pixel-Look
+  colorPixelGapMm: 0, // Fuge zwischen den Feldern (0 = Felder einer Farbe verschmelzen)
   colorEdits: [], // je Bild: [{ from, to?, off?, into? }] – Farben ausblenden, umfärben, zusammenführen
   // Umrisslinie
   outline: false,
@@ -268,6 +271,8 @@ const FORMATTERS = {
   colorSmoothMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   colorMinAreaMm2: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm²` : 'aus'),
   colorOverlapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
+  colorPixelMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
+  colorPixelGapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   embTrimMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
   sineStrokeMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
   outlineOffsetMm: (v) => `${Number(v).toFixed(1)} mm`,
@@ -625,6 +630,9 @@ function updateHeightField() {
 function round1(v) { return Math.round(v * 10) / 10; }
 
 function setSetting(key, value) {
+  // Wechsel zwischen Graustufen und Farbe: die Bearbeitungen hängen an Farben der jeweils anderen
+  // Trennung und würden sonst zufällig auf eine andere Ebene treffen
+  if (key === 'colorPalette' && (value === 'gray') !== (state.settings.colorPalette === 'gray')) state.settings.colorEdits = [];
   state.settings[key] = value;
   persistSettings();
   syncControls();
@@ -1034,6 +1042,27 @@ const BUILTIN_PRESETS = [
     desc: 'Foto stark vereinfacht zu 6 ruhigen Farbflächen (Poster-Effekt). Mit Freistellen bleibt nur das Motiv.',
     settings: { mode: 'color', colorCount: 6, colorSkipBg: false, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
   },
+  // Graustufen und Pixel-Look: Überlappung aus, sonst graviert der Laser die Ränder doppelt
+  {
+    group: 'Farben', name: 'Graustufen-Gravur – Ebenen für LightBurn',
+    desc: 'Foto in 6 Graustufen als Vektorflächen, je Stufe eine Ebene („Grau 60 %“ = Leistung). Mit „An LightBurn senden“ übertragen und dort die Leistung je Ebene einstellen – ruhige Flächen statt Punktmuster.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 6, colorSkipBg: false, blur: 1, colorSmoothMm: 0.4, colorMinAreaMm2: 2, colorOverlapMm: 0, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
+  },
+  {
+    group: 'Farben', name: 'Pixel-Logo / Icon (Retro)',
+    desc: 'Logo oder Icon als Retro-Pixelgrafik: Farben automatisch, Felder 1,5 mm, gerade Kanten. Schrift wird vorher sauber nachgezogen, weißer Hintergrund entfällt.',
+    settings: { mode: 'color', colorCount: 0, colorSkipBg: true, textClean: true, colorPixel: true, colorPixelMm: 1.5, colorPixelGapMm: 0, colorOverlapMm: 0, workRes: 2000 },
+  },
+  {
+    group: 'Farben', name: 'Pixel-Porträt in Graustufen',
+    desc: 'Porträt freigestellt (MODNet, Download ca. 26 MB) als Pixelbild aus 6 Graustufen, Felder 1,5 mm – je Stufe eine LightBurn-Ebene mit eigener Leistung. Am besten 60–120 mm breit.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 6, colorSkipBg: false, bgRemove: 'modnet', maskLargest: true, blur: 1, colorSmoothMm: 0.3, colorMinAreaMm2: 1, colorPixel: true, colorPixelMm: 1.5, colorPixelGapMm: 0, colorOverlapMm: 0 },
+  },
+  {
+    group: 'Farben', name: 'Mosaik mit Fuge (Graustufen)',
+    desc: 'Foto als Mosaik aus einzelnen Quadraten (2 mm) mit 0,3 mm Fuge in 5 Graustufen – die Fugen bleiben stehen, das Bild wirkt heller und gekachelt. Für Holz und Schiefer.',
+    settings: { mode: 'color', colorPalette: 'gray', colorCount: 5, colorSkipBg: false, blur: 1, colorSmoothMm: 0.3, colorMinAreaMm2: 1, colorPixel: true, colorPixelMm: 2, colorPixelGapMm: 0.3, colorOverlapMm: 0 },
+  },
   // ---- Stickerei: Stickdatei (PES) mit Stoff, Motivbreite und Brother-Garnen ----
   {
     group: 'Stickerei – nach Stoff', name: 'Stickerei – Logo auf T-Shirt (Jersey)',
@@ -1176,6 +1205,18 @@ const BUILTIN_PRESETS = [
     desc: 'Größte Farbtreue mit bis zu 16 Brother-Garnen für Porträts und Fotos, Motiv freigestellt (BEN2, Download ca. 131 MB), 100 mm breit. Ähnliche Garne werden zusammengelegt (oft 10–12 Farben); viele Farbwechsel und ca. 40.000–50.000 Stiche.',
     settings: { ...EMB_LOGO, colorCount: 16, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
   },
+  // Pixel-Look ohne Fuge: zusammenhängende Felder als eine Fläche (wenige Fadenschnitte); mit Fuge würde
+  // jedes Feld einzeln gestickt (doppelt so viele Stiche und Schnitte). Felder ab 2,5 mm, sonst nur Krümel.
+  {
+    group: 'Stickerei – Pixel-Look', name: 'Stickerei – Pixel-Logo / Icon',
+    desc: 'Logo oder Icon als Retro-Pixelgrafik auf Brother-Garne, Felder 2,5 mm, 90 mm breit. Gleich große Felder verschmelzen je Farbe zu einer Fläche mit geraden Kanten – oft sogar weniger Stiche als ohne Pixel-Look. Für Icons und kräftige Formen; Schrift unter etwa 15 mm Höhe wird unleserlich.',
+    settings: { ...EMB_LOGO, textClean: true, colorPixel: true, colorPixelMm: 2.5, colorPixelGapMm: 0, colorMinAreaMm2: 2, colorOverlapMm: 0.3, widthMm: 90 },
+  },
+  {
+    group: 'Stickerei – Pixel-Look', name: 'Stickerei – Pixel-Motiv (Tier, Figur, 6 Farben)',
+    desc: 'Tier, Figur oder Gegenstand freigestellt (BEN2, Download ca. 131 MB) als Pixelgrafik mit bis zu 6 Brother-Garnen, Felder 3 mm, 100 mm breit. Für Porträts ungeeignet – Gesichtszüge gehen in so großen Feldern verloren.',
+    settings: { ...EMB_LOGO, colorCount: 6, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, blur: 0.8, colorSmoothMm: 0.4, colorMinAreaMm2: 3, colorPixel: true, colorPixelMm: 3, colorPixelGapMm: 0, colorOverlapMm: 0.3, widthMm: 100 },
+  },
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
@@ -1209,6 +1250,8 @@ function applyPreset(key) {
     colorEdits: cur.colorEdits,
     embLayers: cur.embLayers,
   };
+  // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
+  if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
   state.activePreset = { key, settings: presetSettingsFromCurrent() };
   state.cancelRetries = 0;
   dragReady = false;
@@ -2201,7 +2244,7 @@ async function runProcess() {
     }
 
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
-    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorContour, contourBits } =
+    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits } =
       await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, work)));
     if (stale()) return;
     const widthMm = Math.max(0.1, s.widthMm);
@@ -2238,7 +2281,9 @@ async function runProcess() {
     if (stale()) return;
     if (fillRes.status === 'rejected') throw fillRes.reason;
     if (outlineRes.status === 'rejected') throw outlineRes.reason;
-    const colors = colorLayers ? colorSvgLayers(colorLayers, fillRes.value || [], colorContour) : null;
+    // Pixel-Look: die Farbpfade kommen fertig aus dem Raster, vektorisiert wurde nur die Motivkontur
+    const colorD = colorPaths ? [...colorPaths, ...(fillRes.value || [])] : fillRes.value || [];
+    const colors = colorLayers ? colorSvgLayers(colorLayers, colorD, colorContour) : null;
     const fillPath = colors ? null : fillRes.value;
     // Farben: Rasterexporte, Vorschaubild und Herausziehen zeigen genau die vektorisierten Flächen
     const rgba8 = colors ? rasterizeColors(colors, w, h) : null;
@@ -5337,7 +5382,7 @@ function renderColorList() {
     const pick = document.createElement('input');
     pick.type = 'color';
     pick.value = l.hex;
-    pick.title = state.settings.colorPalette === 'image' ? 'Farbe ändern' : 'Farbe ändern (rastet auf das nächste Garn ein)';
+    pick.title = { image: 'Farbe ändern', gray: 'Graustufe ändern (wird in Grau umgerechnet)' }[state.settings.colorPalette] || 'Farbe ändern (rastet auf das nächste Garn ein)';
     pick.addEventListener('change', () => editColor(l.from, { to: pick.value }));
 
     const name = document.createElement('span');
