@@ -100,6 +100,19 @@ Alle KI-Funktionen laufen lokal und offline.
     anderen Farbe zusammenführen, ↺ = Änderungen dieser Farbe zurücknehmen. Die Änderungen gelten nur
     für das Bild (`colorEdits`, nicht in Presets) und hängen an der ursprünglichen Bildfarbe – sie
     bleiben beim Verstellen der Regler erhalten, solange die Farbe ähnlich bleibt (ΔE < 12).
+  - **Eigener Farbwähler** (`ColorPop` in `app.js`, nur in der App): Electron zeigt für
+    `<input type="color">` den Farbwähler von Chromium, dessen Pipette `OpenEyeDropper` braucht – das setzt
+    Electron nicht um, der Knopf tat nichts. Ein Klick auf ein Farbfeld wird deshalb abgefangen
+    (`preventDefault` in der Capture-Phase) und öffnet einen eigenen Wähler (HSV-Fläche, Farbton, R/G/B,
+    Hex). Er übergibt die Farbe beim Schließen per `input` + `change` ans Farbfeld, die vorhandenen
+    Handler bleiben gleich. Im Browser bleibt der eingebaute Wähler, dort funktioniert seine Pipette.
+  - **Pipette und Lupe** (`Eyedrop`, `eyedropSample`, `showLoupe`): Die Pipette des Farbwählers schaltet
+    `Eyedrop.target` scharf, der nächste Klick ins Original setzt das Farbfeld. Gelesen wird das echte Bild
+    (`state.lastViewBase`, sonst das Original), nicht die Vorschau mit Schraffur und Rahmen; die Farbe ist
+    das Mittel der deckenden Pixel im 3×3-Feld. Ohne Pipette markiert ein Klick ins Original (Modus
+    Farben) die Ebene, deren ursprüngliche Farbe (`from` und zusammengeführte) im Lab-Raum am nächsten
+    liegt (Graustufen: nur L). Vorrang: scharfe Pipette > Klickpunkte fürs Freistellen > Farbe zeigen.
+    Esc oder Rechtsklick brechen ab. Die Lupe (11 × 11 Pixel, 12-fach) erscheint nur mit der Maus.
   - Vektorisierung je Farbe mit Potrace (Regler unter „Vektorisierung“, auch „Formen begradigen“),
     alle Ebenen in einem Auftrag. Rasterexporte zeigen genau die vektorisierten Flächen (BMP 24 Bit).
   - „Vereinigen“ mit einem Farb-Ergebnis (als aktuelles Ergebnis oder als Historie-Eintrag): siehe Historie.

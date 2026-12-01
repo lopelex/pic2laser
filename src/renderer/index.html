@@ -470,7 +470,7 @@
         <h4>Ebenen <span class="sub">(unten → oben = Stickreihenfolge)</span></h4>
         <div class="color-list" id="color-list"></div>
         <button class="btn btn-small" id="btn-color-reset">Farbänderungen zurücksetzen</button>
-        <p class="hint info">Je Farbe eine eigene Ebene im SVG, die größte Fläche liegt unten. Häkchen = Farbe ausgeben, Farbfeld = Farbe ändern, ⇢ = mit einer anderen Farbe zusammenführen. <b>LightBurn</b> legt je Farbe eine Ebene an. <b>Sticken:</b> unter „Exportformate“ PES, DST, EXP, JEF oder VP3 wählen – direkt für die Stickmaschine, mit Füllstich je Farbe. Alternativ übernehmen Stickprogramme (Ink/Stitch, Hatch, Wilcom, Embrilliance StitchArtist) das SVG mit Farben und Reihenfolge – dort Stichart zuweisen. Für weiche Fotos vorher „Weichzeichnen“ erhöhen.</p>
+        <p class="hint info">Je Farbe eine eigene Ebene im SVG, die größte Fläche liegt unten. Häkchen = Farbe ausgeben, Farbfeld = Farbe ändern (mit Pipette fürs Original), ⇢ = mit einer anderen Farbe zusammenführen. Ein Klick ins Original zeigt, zu welcher Farbe die Stelle gehört. <b>LightBurn</b> legt je Farbe eine Ebene an. <b>Sticken:</b> unter „Exportformate“ PES, DST, EXP, JEF oder VP3 wählen – direkt für die Stickmaschine, mit Füllstich je Farbe. Alternativ übernehmen Stickprogramme (Ink/Stitch, Hatch, Wilcom, Embrilliance StitchArtist) das SVG mit Farben und Reihenfolge – dort Stichart zuweisen. Für weiche Fotos vorher „Weichzeichnen“ erhöhen.</p>
       </section>
 
       <section class="group" data-mode="relief">
@@ -1115,6 +1115,8 @@
   </dialog>
 
   <div class="toast" id="toast"></div>
+  <!-- Lupe der Pipette (Modus Farbflächen) -->
+  <div class="loupe" id="loupe" hidden aria-hidden="true"><canvas></canvas><div class="loupe-label"></div></div>
 
   <script src="wire.js"></script>
   <script src="web-api.js"></script>
@@ -1123,6 +1125,7 @@
   <script src="ai.js"></script>
   <script src="restore.js"></script>
   <script src="segmentation.js"></script>
+  <script src="colors.js"></script>
   <script src="encoders.js"></script>
   <script src="embroidery.js"></script>
   <script src="tour.js"></script>

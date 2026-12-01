@@ -684,6 +684,64 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 .color-row select { padding: 1px 2px; font-size: 12px; width: 34px; }
 .color-row .btn.icon { padding: 0 6px; }
 .color-row.off .name, .color-row.off .pct { opacity: .5; text-decoration: line-through; }
+.color-row { border-radius: 4px; }
+.color-row.picked { animation: color-picked 1.6s ease-out; }
+@keyframes color-picked { 0%, 35% { background: rgba(255, 90, 54, .28); box-shadow: 0 0 0 2px var(--accent); } 100% { background: transparent; box-shadow: 0 0 0 2px transparent; } }
+
+/* ---------- Eigener Farbwähler (mit funktionierender Pipette) ---------- */
+input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cpop {
+  position: fixed; z-index: 70; width: 232px; box-sizing: border-box;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55); padding: 10px;
+  display: flex; flex-direction: column; gap: 10px; user-select: none;
+}
+.cpop[hidden] { display: none; }
+.cpop-sv { position: relative; height: 140px; border-radius: 4px; cursor: crosshair; touch-action: none; }
+.cpop-thumb {
+  position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .5);
+  box-sizing: border-box; pointer-events: none;
+}
+.cpop-row { display: flex; align-items: center; gap: 8px; }
+.cpop-drop {
+  flex: none; width: 26px; height: 26px; padding: 0; border-radius: 4px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--border); color: var(--text);
+}
+.cpop-drop:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-2); }
+.cpop-drop:disabled { opacity: .4; cursor: default; }
+.cpop-drop .btn-icon { width: 15px; height: 15px; }
+.cpop-swatch { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); }
+.cpop-hue {
+  position: relative; flex: 1; height: 10px; border-radius: 5px; cursor: pointer; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.cpop-hue .cpop-thumb { top: 50%; }
+.cpop-fields { display: grid; grid-template-columns: repeat(3, 1fr) 1.6fr; gap: 6px; }
+.cpop-fields label { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
+.cpop-fields input {
+  width: 100%; height: 26px; box-sizing: border-box; text-align: center; padding: 2px; font-size: 12px;
+  font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+}
+.cpop-fields input::-webkit-inner-spin-button, .cpop-fields input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- Pipette: Lupe und Hinweise im Original ---------- */
+.pane.pickable[data-pick=colorlist] .pane-label::after { content: " · Klick = Farbe in der Liste zeigen"; }
+.pane.pickable[data-pick=eyedrop] .pane-label::after { content: " · Pipette: Klick = Farbe übernehmen, Esc = abbrechen"; }
+.loupe {
+  position: fixed; z-index: 60; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .5); padding: 4px; overflow: hidden;
+}
+.loupe[hidden] { display: none; }
+.loupe canvas { display: block; width: 132px; height: 132px; border-radius: 4px; image-rendering: pixelated; }
+.loupe-label {
+  margin-top: 4px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums;
+  max-width: 132px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: 5px;
+}
+.loupe-label::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--loupe-color, transparent); border: 1px solid rgba(255, 255, 255, .4); }
 
 /* ---------- Stickdatei ---------- */
 .emb-info { color: #c9cdd5; font-variant-numeric: tabular-nums; line-height: 1.45; }
