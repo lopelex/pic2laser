@@ -5,6 +5,21 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.27.0 – 01.12.2026
+
+### Neu
+- **Verzerrung korrigieren** (Vorbereitung → Verbesserung): zieht schräg fotografierte oder gewölbte
+  Flächen gerade, bevor alle anderen Schritte laufen – Schilder, Blätter, Etiketten, Gravuren auf
+  Flaschen und Bechern.
+  - **Form der Fläche:** *Flach (schräg fotografiert)* oder *Gewölbt (Zylinder)* mit Regler
+    **Wölbung (Bogen)**.
+  - Die Ecken werden **automatisch erkannt**, auch bei abgerundeten Ecken. **Ecken anpassen** zeigt das
+    unveränderte Foto mit Ziehpunkten und Hilfslinien; beim Zylinder zusätzlich Punkte auf der Mitte
+    der gebogenen Kanten.
+  - **Auf die Fläche zuschneiden** (Standard an): ausgeschaltet wird das ganze Foto mit entzerrt.
+  - Die Ecken gelten je Bild und werden in der Historie gespeichert.
+- Der Abschnitt „KI-Verbesserung“ heißt jetzt **Verbesserung**.
+
 ## 1.26.2 – 01.12.2026
 
 ### Neu
