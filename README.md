@@ -109,7 +109,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   Windows-Installer (still, ggf. mit Administrator-Abfrage), die portable EXE, macOS und Linux-AppImage.
   Ein Klick auf die Versionsnummer sucht sofort nach Updates.
 - **Handy-Zugriff**: Über ⚙ → Handy-Zugriff lässt sich Pic2Laser im Heimnetz freigeben und im
-  Browser von Handy oder Tablet bedienen, verbunden per QR-Code mit Zugangscode. Die Oberfläche ist an
+  Browser von Handy oder Tablet bedienen, verbunden per QR-Code mit Zugangscode (auch in der geöffneten
+  Seite per „QR-Code fotografieren“). Die Oberfläche ist an
   kleine Bildschirme angepasst, Fotos kommen direkt aus der Kamera, gerechnet wird am PC.
 - **Vereinigen**: ⊕ an einem Historie-Eintrag legt dessen Ergebnis über das aktuelle (z. B. Linien über
   ein Foto). Reihenfolge wählbar, Regler „Überblenden“ für die Deckkraft der oberen Ebene.
@@ -223,7 +224,8 @@ Rust. Nach Änderungen in `wasm/sine` neu bauen mit `npm run build:wasm` (brauch
 ## Tests
 
 `npm test` prüft das Übertragungsformat und den Server des Handy-Zugriffs (`test/web-server.test.js`:
-Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig) sowie die Stickdateien
+Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), den QR-Leser
+(`test/qr-decode.test.js`) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
@@ -250,6 +252,7 @@ Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, 
 [img2laser](https://github.com/0not/img2laser) (© 2023 Kyle Larsen, MIT, Lizenztext in
 `wasm/sine/LICENSE-img2laser`). Die QR-Codes im Dialog „Handy-Zugriff“ erzeugt
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (© 2009 Kazuhiko Arase, MIT,
-`src/renderer/vendor/qrcode.js`). Die KI-Modelle haben eigene Lizenzen, siehe
+`src/renderer/vendor/qrcode.js`), gelesen werden sie beim Abfotografieren mit
+[qr](https://github.com/paulmillr/qr) (© 2023 Paul Miller, MIT, `src/renderer/vendor/qr-decode.js`). Die KI-Modelle haben eigene Lizenzen, siehe
 [Lizenzen der Modelle](#lizenzen-der-modelle). Mit Pic2Laser erzeugte Bilder und SVGs fallen nicht
 unter die GPL – sie gehören dir.

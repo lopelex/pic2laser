@@ -183,6 +183,9 @@ test('Server: Oberfläche ausliefern, aber nichts außerhalb', async () => {
     const wire = await request(port, { path: '/wire.js' });
     assert.equal(wire.status, 200);
     assert.match(wire.headers['content-type'], /javascript/);
+    const qr = await request(port, { path: '/vendor/qr-decode.js' }); // QR-Code abfotografieren
+    assert.equal(qr.status, 200);
+    assert.match(qr.body.toString(), /var QrDecode/);
     for (const p of ['/../main/main.js', '/..%2fmain%2fmain.js', '/%2e%2e/%2e%2e/package.json', '/vendor/../../main/preload.js', '/nicht-da.js', '/index.html%00.js']) {
       const r = await request(port, { path: p });
       assert.equal(r.status === 404 || r.status === 400, true, `${p}: ${r.status}`);

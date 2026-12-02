@@ -647,6 +647,13 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   „Kopieren“. Öffnet das Handy die Adresse ohne gespeicherten Code, fragt die Seite danach.
   Striche, Leerzeichen und Großschreibung sind egal, O und I/L werden als 0 und 1 gelesen.
   Ein falscher oder veralteter Code führt wieder zur Eingabe.
+- **QR-Code abfotografieren:** Unter dem Eingabefeld für den Code steht „📷 QR-Code fotografieren“. Praktisch,
+  wenn die Seite schon offen ist (Lesezeichen, Home-Bildschirm) und nach einem neuen Code fragt. Ein Live-Kamerabild
+  (`getUserMedia`, `BarcodeDetector`) gibt es nur über HTTPS, darum nimmt das Handy über `<input capture>` ein
+  Foto auf. `web-api.js` lädt dann erst `vendor/qr-decode.js` (Leser aus dem Paket „qr“ von Paul Miller, MIT,
+  als klassisches Skript gebündelt) und sucht den QR-Code im Foto in mehreren Größen (längste Seite 1200, 2000,
+  800, 3000 px). Gelesen wird der Code aus `#t=…`, die Adresse im QR-Code selbst ist egal. Ohne passenden
+  QR-Code erscheint ein Hinweis, das Eingabefeld bleibt.
 - **Sicherheit:** Standardmäßig aus. Nur Gegenstellen aus privaten Netzen (10/8, 172.16/12,
   192.168/16, 169.254/16, fc00::/7, fe80::/10, localhost). Jeder API-Aufruf braucht den Zugangscode
   (`Authorization: Bearer`, Vergleich in konstanter Zeit). Der Code hat 20 Zeichen aus Ziffern und
@@ -823,7 +830,8 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ pipeline-worker.js  Web Worker: führt processing/encoders/segmentation im Hintergrund aus
  ├─ wire.js           Übertragungsformat (Typed Arrays) für den Handy-Zugriff, auch im Main-Prozess
  ├─ web-api.js        im Browser: window.api über fetch statt preload.js (im Fenster wirkungslos)
- └─ vendor/qrcode.js  QR-Code-Erzeugung (qrcode-generator, MIT) für den Dialog „Handy-Zugriff“
+ ├─ vendor/qrcode.js  QR-Code-Erzeugung (qrcode-generator, MIT) für den Dialog „Handy-Zugriff“
+ └─ vendor/qr-decode.js  QR-Code lesen (qr von Paul Miller, MIT) für „QR-Code fotografieren“ im Browser
 ```
 
 Neue `ipcMain`-Endpunkte in `main.js` immer über `ipc.handle(…)` anlegen: Das registriert sie für das

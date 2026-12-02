@@ -16,7 +16,7 @@
 
   document.documentElement.dataset.web = '1';
 
-  /* ---- Zugangscode: per QR-Code im #-Teil der Adresse, von Hand eingegeben oder aus dem Speicher ---- */
+  /* ---- Zugangscode: per QR-Code im #-Teil der Adresse, von Hand eingegeben, QR-Code abfotografiert oder aus dem Speicher ---- */
   const TOKEN_KEY = 'pic2laser-web-token';
   /** Eingabe → Code: Striche/Leerzeichen weg, klein; o → 0, i/l → 1 (kommen im Code nicht vor). */
   const normalizeCode = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z]/g, '')
@@ -69,7 +69,7 @@
     if (askCode) banner.querySelector('input')?.focus();
   }
 
-  /** Eingabefeld für den Zugangscode (steht am PC unter ⚙ → Handy-Zugriff). */
+  /** Eingabefeld für den Zugangscode (steht am PC unter ⚙ → Handy-Zugriff) – oder den QR-Code abfotografieren. */
   function codeForm() {
     const form = document.createElement('form');
     form.className = 'web-code';
@@ -85,9 +85,20 @@
     btn.type = 'submit';
     btn.className = 'btn btn-primary';
     btn.textContent = 'Verbinden';
+    const scan = document.createElement('button');
+    scan.type = 'button';
+    scan.className = 'btn web-code-scan';
+    scan.textContent = '📷 QR-Code fotografieren';
+    scan.title = 'Den QR-Code am PC-Bildschirm (⚙ → „Handy-Zugriff“) mit der Kamera aufnehmen';
     const err = document.createElement('p');
     err.className = 'web-code-error';
-    form.append(input, btn, err);
+    form.append(input, btn, scan, err);
+    const useCode = (code) => {
+      storeToken(code);
+      stopped = false;
+      notice('Verbinde …', { blocking: true });
+      connect();
+    };
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const code = normalizeCode(input.value);
@@ -95,12 +106,88 @@
         err.textContent = 'Der Code hat 20 Zeichen (Ziffern und Buchstaben).';
         return;
       }
-      storeToken(code);
-      stopped = false;
-      notice('Verbinde …', { blocking: true });
-      connect();
+      useCode(code);
+    });
+    scan.addEventListener('click', async () => {
+      err.textContent = '';
+      const photo = await openImage({ capture: true });
+      if (!photo) return;
+      scan.disabled = true;
+      const label = scan.textContent;
+      scan.textContent = 'Lese QR-Code …';
+      try {
+        const code = await codeFromPhoto(photo.data);
+        if (code) useCode(code);
+        else err.textContent = 'Im Foto war kein QR-Code von Pic2Laser zu finden. Bitte näher heran, gerade von vorn und ohne Spiegelung noch einmal versuchen – oder den Code abtippen.';
+      } catch (e) {
+        err.textContent = `Das Foto ließ sich nicht lesen: ${e.message || e}`;
+      } finally {
+        scan.disabled = false;
+        scan.textContent = label;
+      }
     });
     return form;
+  }
+
+  /* ---- QR-Code aus einem Foto lesen ----
+     Ein Live-Kamerabild (getUserMedia, BarcodeDetector) gibt es nur über HTTPS, die Freigabe im Heimnetz
+     läuft aber über HTTP. Darum: Foto über die Dateiauswahl (am Handy direkt die Kamera) und den QR-Code
+     selbst lesen (vendor/qr-decode.js, erst bei Bedarf geladen). */
+  let qrLib = null;
+  function loadQrDecoder() {
+    qrLib ||= new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/qr-decode.js';
+      const fail = (msg) => { qrLib = null; s.remove(); reject(new Error(msg)); }; // nächster Versuch lädt neu
+      s.onload = () => (window.QrDecode ? resolve(window.QrDecode) : fail('QR-Leser fehlt'));
+      s.onerror = () => fail('QR-Leser ließ sich nicht laden');
+      document.head.append(s);
+    });
+    return qrLib;
+  }
+
+  /** Zugangscode aus dem Text im QR-Code: Adresse mit #t=…, zur Not der Code allein. */
+  function codeFromQrText(text) {
+    const m = /[#&]t=([0-9A-Za-z-]{16,160})/.exec(text || '') || /^\s*([0-9A-Za-z-]{16,160})\s*$/.exec(text || '');
+    const code = m && normalizeCode(m[1]);
+    return code && validCode(code) ? code : null;
+  }
+
+  /** Foto (Dateiinhalt) → Zugangscode oder null. Versucht mehrere Größen: Handyfotos sind riesig, der QR-Code darin oft klein. */
+  async function codeFromPhoto(bytes) {
+    const [{ decodeQR }, img] = await Promise.all([loadQrDecoder(), loadPhoto(bytes)]);
+    const w0 = img.naturalWidth || img.width;
+    const h0 = img.naturalHeight || img.height;
+    if (!w0 || !h0) throw new Error('kein Bild');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const tried = new Set();
+    for (const max of [1200, 2000, 800, 3000]) {
+      const f = Math.min(1, max / Math.max(w0, h0));
+      const w = Math.round(w0 * f);
+      const h = Math.round(h0 * f);
+      if (tried.has(w)) continue;
+      tried.add(w);
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(img, 0, 0, w, h);
+      let text = null;
+      try { text = decodeQR(ctx.getImageData(0, 0, w, h)); } catch { /* in dieser Größe nicht gefunden */ }
+      const code = codeFromQrText(text);
+      if (code) return code;
+      await new Promise((r) => setTimeout(r, 0)); // Oberfläche zwischendurch atmen lassen
+    }
+    return null;
+  }
+
+  function loadPhoto(bytes) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(new Blob([bytes]));
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bildformat nicht unterstützt')); };
+      img.src = url;
+    });
   }
 
   /* ---- Ereignisstrom ---- */
