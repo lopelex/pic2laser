@@ -125,6 +125,7 @@ verarbeitet wird:
    Logos““ im Bereich **Formen verbessern** fest.
 6. **Ausgabe** – Ausgabegröße, Exportformate und (mit einem Stickformat) Stickdatei.
 
+Jeder Bereich hat eine eigene, leichte Hintergrundfarbe, damit man in der langen Leiste sieht, wo man gerade ist.
 Ein Klick auf die Kopfzeile eines Bereichs klappt ihn auf oder zu (der Zustand wird gemerkt; Vorbereitung ist
 anfangs eingeklappt). Der Icon-Knopf **⇕** oben rechts (scrollt nicht mit) klappt
 **alle** Bereiche auf bzw. ein. Eingeklappt zeigt die Kopfzeile, was darin eingeschaltet ist – z. B. „Freistellen (BEN2) · Bildanpassung“ –, ein **orangefarbener Punkt** markiert, dass
