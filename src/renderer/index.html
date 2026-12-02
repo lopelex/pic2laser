@@ -359,9 +359,19 @@
         </div>
       </div>
 
-      <!-- Einstellungen des gewählten Modus -->
+      <!-- Einstellungen des gewählten Modus: immer nur ein Abschnitt sichtbar, sein Titel steht in der Kopfzeile -->
+      <div class="stage" id="stage-mode" data-stage="mode">
+        <div class="stage-bar">
+          <button type="button" class="stage-head" aria-expanded="true" aria-controls="stage-mode-body">
+            <span class="stage-chev" aria-hidden="true"></span>
+            <span class="stage-title">Modus</span>
+            <span class="stage-dot" hidden title="Hier ist etwas eingeschaltet oder verändert"></span>
+            <span class="stage-sum"></span>
+          </button>
+        </div>
+        <div class="stage-body" id="stage-mode-body">
 
-      <section class="group" data-mode="edges">
+      <section class="group solo" data-mode="edges">
         <h3>Linien</h3>
         <label class="field">
           <span>Verfahren</span>
@@ -412,7 +422,7 @@
         </div>
       </section>
 
-      <section class="group" data-mode="sine">
+      <section class="group solo" data-mode="sine">
         <h3>Wellen</h3>
         <label class="field">
           <span>Richtung</span>
@@ -450,7 +460,7 @@
         <p class="hint info">Jede Zeile des Bildes wird zu einer Sinuswelle, deren Dichte der Helligkeit folgt (Verfahren nach img2laser). Das SVG enthält offene Linien – in LightBurn die Ebene auf <b>Linie</b> stellen. Kontrast und Gamma unter „Bildanpassung“ wirken direkt auf die Wellendichte; mit Freistellen und „Weiße Flächen auslassen“ bleibt der Hintergrund leer.</p>
       </section>
 
-      <section class="group" data-mode="color">
+      <section class="group solo" data-mode="color">
         <h3>Farben</h3>
         <label class="slider" title="Anzahl der Farben – Auto erkennt die Farben von Logos und Grafiken selbst (höchstens 10)">
           <span>Anzahl Farben <output data-for="colorCount"></output></span>
@@ -494,7 +504,7 @@
         <p class="hint info">Je Farbe eine eigene Ebene im SVG, die größte Fläche liegt unten. Häkchen = Farbe ausgeben, Farbfeld = Farbe ändern (mit Pipette fürs Original), ⇢ = mit einer anderen Farbe zusammenführen. Ein Klick ins Original zeigt, zu welcher Farbe die Stelle gehört. <b>LightBurn</b> legt je Farbe eine Ebene an. <b>Sticken:</b> unter „Exportformate“ PES, DST, EXP, JEF oder VP3 wählen – direkt für die Stickmaschine, mit Füllstich je Farbe. Alternativ übernehmen Stickprogramme (Ink/Stitch, Hatch, Wilcom, Embrilliance StitchArtist) das SVG mit Farben und Reihenfolge – dort Stichart zuweisen. Für weiche Fotos vorher „Weichzeichnen“ erhöhen.</p>
       </section>
 
-      <section class="group" data-mode="relief">
+      <section class="group solo" data-mode="relief">
         <h3>Relief (3D)</h3>
         <label class="field">
           <span>Tiefenmodell</span>
@@ -521,7 +531,7 @@
         <p class="hint info">Hell = nah/erhaben, dunkel = fern/tief. In LightBurn als Bild mit „3D-Slicing“ bzw. Graustufen gravieren. Kontrast/Gamma steuern die Tiefenwirkung, Weichzeichnen glättet die Oberfläche.</p>
       </section>
 
-      <section class="group" data-mode="dither">
+      <section class="group solo" data-mode="dither">
         <h3>Dithering</h3>
         <label class="field">
           <span>Verfahren</span>
@@ -543,6 +553,8 @@
           <input type="range" data-key="threshold" min="1" max="254" step="1" />
         </label>
       </section>
+        </div>
+      </div>
 
       <div class="stage" id="stage-vectorize" data-stage="vectorize">
         <div class="stage-bar">

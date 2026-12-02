@@ -431,11 +431,11 @@ function refreshInfoToggles() {
 }
 
 /*
- * Einklappbare Bereiche der Seitenleiste (Vorbereitung, Vektorisierung, Formen verbessern, Schrift & Konturen, Ausgabe). Eingeklappt zeigt die Kopfzeile,
+ * Einklappbare Bereiche der Seitenleiste (Vorbereitung, Einstellungen des Modus, Vektorisierung, Formen verbessern, Schrift & Konturen, Ausgabe). Eingeklappt zeigt die Kopfzeile,
  * was darin eingeschaltet ist; ein Punkt markiert Bereiche, in denen etwas vom Standard abweicht.
  * Der Zustand je Bereich bleibt gespeichert.
  */
-const STAGE_DEFAULT_COLLAPSED = { vectorize: false, shapes: false, prep: true, extras: false, output: false };
+const STAGE_DEFAULT_COLLAPSED = { mode: false, vectorize: false, shapes: false, prep: true, extras: false, output: false };
 // Kurznamen für die Kopfzeilen von „Vektorisierung“ und „Formen verbessern“
 const VECTORIZE_NAMES = { threshold: 'Schwellwert', turdSize: 'Flecken', alphaMax: 'Ecken', optTolerance: 'Kurven', workRes: 'Auflösung' };
 const SHAPE_NAMES = { smoothContours: 'Glatte Konturen', lineClean: 'Ruhige Linien', shapeFit: 'Formen begradigen' };
@@ -532,6 +532,7 @@ function stageActive(id) {
     parts.push(fmts.length ? fmts.join(', ') : 'kein Format');
     return parts;
   }
+  if (id === 'mode') return []; // Kopfzeile zeigt das Verfahren (stageContents), kein Punkt
   if (id === 'vectorize') {
     for (const [k, name] of Object.entries(VECTORIZE_NAMES)) {
       const out = $(`#stage-vectorize output[data-for="${k}"]`);
@@ -568,6 +569,11 @@ function stageActive(id) {
 /** Inhalt eines Bereichs (für die Kopfzeile, wenn nichts eingeschaltet ist). */
 function stageContents(stage) {
   if (stage.dataset.stage === 'vectorize') return ['Standardwerte'];
+  if (stage.dataset.stage === 'mode') {
+    // erste Auswahl des sichtbaren Abschnitts, z. B. „KI-Strichzeichnung“ bei Linien
+    const sel = [...stage.querySelectorAll('.stage-body > .group:not([hidden]) select')].find(shown);
+    return sel?.selectedOptions[0] ? [sel.selectedOptions[0].textContent.trim()] : [];
+  }
   if (stage.dataset.stage === 'shapes') {
     return Object.entries(SHAPE_NAMES).filter(([k]) => shown($(`#stage-shapes [data-key="${k}"]`))).map(([, n]) => n);
   }
@@ -581,6 +587,11 @@ function refreshStages() {
   for (const stage of $$('.stage')) {
     const id = stage.dataset.stage;
     stage.hidden = ![...stage.querySelectorAll('.stage-body > .group')].some((g) => !g.hidden);
+    if (id === 'mode' && !stage.hidden) {
+      // Titel = Abschnitt des gewählten Modus (Linien, Wellen, Farben …)
+      const h3 = stage.querySelector('.stage-body > .group:not([hidden]) > h3');
+      stage.querySelector('.stage-title').textContent = h3?.firstChild?.textContent.trim() || 'Modus';
+    }
     const active = stageActive(id);
     const sum = stage.querySelector('.stage-sum');
     stage.querySelector('.stage-dot').hidden = id === 'output' || !active.length;

@@ -115,7 +115,9 @@ verarbeitet wird:
    Altes Foto restaurieren → KI-Vergrößerung → Freistellen → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
    „Reihenfolge“ auch erst nach dem Freistellen laufen.) Bei **Linien (KI)** und **Relief** wirken
    Bildanpassung und Gesichter auf die von der KI erzeugte Strichzeichnung bzw. Tiefenkarte.
-3. Die Regler des gewählten Modus (Linien, Wellen, Farben, Relief, Dithering).
+3. Die Regler des gewählten Modus als eigener Bereich, benannt nach dem Modus (**Linien**, **Wellen**,
+   **Farben**, **Relief (3D)**, **Dithering**); eingeklappt zeigt die Kopfzeile das gewählte Verfahren.
+   Im Modus Fläche gibt es ihn nicht.
 4. **Vektorisierung** und **Formen verbessern** (Fläche, Linien, Farben) – wie aus dem Schwarz-Weiß-Bild
    Vektorpfade werden; eingeklappt zeigt die Kopfzeile geänderte Werte (z. B. „Flecken 10 px“) bzw. die
    eingeschalteten Verbesserungen.

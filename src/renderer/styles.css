@@ -1525,6 +1525,7 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 
 /* ---------- Bereiche farbig: leichte Tönung je Bereich, Kopfzeile kräftiger mit Farbstreifen links ---------- */
 #stage-prep { --tint: #4a8cff; }
+#stage-mode { --tint: #ff6b9a; }
 #stage-vectorize { --tint: #a46bff; }
 #stage-shapes { --tint: #2ec4b6; }
 #stage-extras { --tint: #ffb347; }
