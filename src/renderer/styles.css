@@ -1032,7 +1032,10 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 .stage:not(.collapsed) .stage-sum { display: none; }
 .stage.collapsed .stage-body { display: none; }
 .stage-body { padding: 14px 14px 0; }
-.stage-body > .group:last-child { border-bottom: 0; margin-bottom: 0; }
+/* letzte sichtbare Gruppe ohne Trennlinie (ausgeblendete Gruppen dahinter, z. B. „Stickdatei“, zählen nicht) */
+.stage-body > .group:not(:has(~ .group:not([hidden]))) { border-bottom: 0; margin-bottom: 0; }
+/* letzter Bereich ganz unten: keine Abschlusslinie, darunter kommt nichts mehr (eingeklappt bleibt sie) */
+.settings-scroll > .stage:last-child:not(.collapsed) { border-bottom: 0; margin-bottom: 0; }
 /* Abschnitte im Bereich: Überschrift eine Stufe leiser als die Bereichs-Kopfzeile */
 .stage-body > .group > h3 { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: #c9cdd5; }
 
