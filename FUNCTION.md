@@ -589,10 +589,13 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Übersichtliche Seitenleiste:** Längere Erklärungen sind eingeklappt und lassen sich je Abschnitt
   über das ⓘ in der Überschrift einblenden (Zustand wird gemerkt). Statusmeldungen bleiben sichtbar.
   Reihenfolge wie die Verarbeitung: Modus, dann **Vorbereitung** (Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
-  Freistellen, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus, **Vektorisierung** und
+  Freistellen, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus (eigener Bereich, benannt nach dem Modus wie „Linien“
+  oder „Wellen“; eingeklappt zeigt die Kopfzeile das Verfahren; im Modus Fläche ausgeblendet), **Vektorisierung** und
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
-  (Größe, Formate, Stickdatei). Alle sind einklappbar. Eingeklappt zeigt die Kopfzeile, was eingeschaltet ist, ein Punkt
+  (Größe, Formate, Stickdatei). Jeder Bereich ist zur Orientierung leicht in einer eigenen Farbe getönt
+  (Vorbereitung blau, Modus rosa, Vektorisierung violett, Formen türkis, Schrift & Konturen orange, Ausgabe grün; Kopfzeile
+  mit Farbstreifen links, `--tint` in `styles.css`). Alle sind einklappbar. Eingeklappt zeigt die Kopfzeile, was eingeschaltet ist, ein Punkt
   markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. In der Handy-Ansicht starten
   dagegen immer alle Bereiche eingeklappt. **Zurücksetzen** klappt überall alle Bereiche ein. Ein Icon-Knopf im festen Preset-Kopf
   klappt alle Bereiche auf bzw. ein. Die Tour klappt Bereiche

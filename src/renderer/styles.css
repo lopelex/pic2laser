@@ -1522,3 +1522,17 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 .persp-handle.drag { cursor: grabbing; background: rgba(56, 189, 248, .7); }
 /* beim Ziehen größere Trefferfläche auf Touch-Geräten */
 @media (pointer: coarse) { .persp-handle { width: 28px; height: 28px; margin: -14px 0 0 -14px; } }
+
+/* ---------- Bereiche farbig: leichte Tönung je Bereich, Kopfzeile kräftiger mit Farbstreifen links ---------- */
+#stage-prep { --tint: #4a8cff; }
+#stage-mode { --tint: #ff6b9a; }
+#stage-vectorize { --tint: #a46bff; }
+#stage-shapes { --tint: #2ec4b6; }
+#stage-extras { --tint: #ffb347; }
+#stage-output { --tint: #5cd65c; }
+.stage { background: color-mix(in srgb, var(--panel) 93%, var(--tint, var(--panel))); }
+.stage-bar {
+  background: color-mix(in srgb, var(--panel-2) 82%, var(--tint, var(--panel-2)));
+  box-shadow: inset 3px 0 0 var(--tint, transparent);
+}
+.stage-bar:hover { background: color-mix(in srgb, var(--panel-2) 72%, var(--tint, #2c313b)); }
