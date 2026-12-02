@@ -5,6 +5,23 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.28.0 – 02.12.2026
+
+### Neu
+- **QR-Code abfotografieren** (Handy-Zugriff): Fragt die Seite im Browser nach dem Zugangscode, z. B.
+  nach „Neuer Zugangscode“ am PC oder vom Home-Bildschirm aus, öffnet **📷 QR-Code fotografieren** die
+  Kamera. Den QR-Code im Dialog am PC aufnehmen, schon ist das Handy verbunden – kein Abtippen mehr.
+- **Farbige Bereiche in der Seitenleiste:** Jeder Bereich ist leicht in einer eigenen Farbe getönt
+  (Vorbereitung blau, Modus rosa, Vektorisierung violett, Formen verbessern türkis, Schrift & Konturen
+  orange, Ausgabe grün), die Kopfzeile hat links einen Farbstreifen. So sieht man in der langen Leiste
+  sofort, wo man ist.
+- **Einstellungen des Modus als eigener Bereich:** Die Regler von Linien, Wellen, Farben, Relief und
+  Dithering lassen sich jetzt wie die anderen Bereiche einklappen. Die Kopfzeile trägt den Namen des
+  Modus und zeigt eingeklappt das gewählte Verfahren.
+
+### Behoben
+- Am Ende der Seitenleiste standen zwei Trennlinien übereinander.
+
 ## 1.27.0 – 01.12.2026
 
 ### Neu
