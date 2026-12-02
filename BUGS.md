@@ -376,6 +376,14 @@ statt ca. 100 ms je Bild bei 24.000 Stichen), 150 ms nach der letzten Bewegung f
 Dabei entfallen Stiche außerhalb des Ausschnitts und unter 0,4 Pixel. Die Stickdateien bleiben byte-gleich (Fixtures unverändert). Beispiel mit 6 Farben:
 Neuplanung nach einer Regleränderung 600–700 ms → 110–170 ms.
 
+## Doppelte Trennlinie am Ende der Einstellungen – ✅ behoben
+**Ort:** `src/renderer/styles.css` (`.stage-body > .group`, `.settings-scroll > .stage`). **So tritt es auf:**
+In der Seitenleiste ganz nach unten scrollen, Bereich „Ausgabe“ offen. **Folgen:** Unter dem letzten Abschnitt
+stehen zwei Linien übereinander. Die obere schließt „Exportformate“ ab: Die Regel „letzte Gruppe ohne Linie“
+(`:last-child`) traf die ausgeblendete Gruppe „Stickdatei“ dahinter statt der letzten sichtbaren. Die untere
+ist der Rand des Bereichs „Ausgabe“, nach dem nichts mehr kommt. **Lösung:** Die letzte *sichtbare* Gruppe
+eines Bereichs hat keine Linie mehr, der letzte Bereich unten nur noch eingeklappt.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
