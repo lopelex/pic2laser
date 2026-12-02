@@ -600,7 +600,8 @@ const Tour = (() => {
     {
       title: 'Modus Farben',
       art: ART.colors,
-      target: () => (visible(groupByTitle('Farben')) ? groupByTitle('Farben') : $('#mode [data-value="color"]')),
+      // Abschnitt, wenn er zum Modus gehört (liegt evtl. im eingeklappten Bereich – die Tour klappt ihn auf)
+      target: () => (groupByTitle('Farben') && !groupByTitle('Farben').hidden ? groupByTitle('Farben') : $('#mode [data-value="color"]')),
       html: `<p><b>Farben</b> zerlegt das Bild in wenige Farbflächen – je Farbe eine eigene Ebene im SVG, die größte
         Fläche liegt unten. Ideal für farbige Logos, mehrfarbige Gravur und als Vorlage zum Sticken.</p>
         <ul class="tour-list">
