@@ -854,7 +854,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
    Fragt die Firewall nach, Verbindungen im privaten Netz erlauben.
 2. Den QR-Code mit der Kamera des Handys scannen und den Link öffnen. Handy und PC müssen im selben
    WLAN sein. Ohne QR-Code: die angezeigte **Adresse** im Browser des Handys öffnen und den
-   **Zugangscode** eingeben (Striche und Groß-/Kleinschreibung sind egal).
+   **Zugangscode** eingeben (Striche und Groß-/Kleinschreibung sind egal). Statt abzutippen geht auch
+   **📷 QR-Code fotografieren**: Die Kamera öffnet sich, den QR-Code am PC-Bildschirm aufnehmen.
 3. Das Handy merkt sich den Zugang. Beim nächsten Mal reicht die Adresse ohne QR-Code, am besten
    als Lesezeichen oder auf dem Home-Bildschirm.
 
@@ -894,6 +895,9 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 - Auf dem Home-Bildschirm (iPhone: Teilen → **Zum Home-Bildschirm**, Android: Menü → **Zum Startbildschirm
   hinzufügen**) erscheint Pic2Laser mit eigenem Symbol. Am iPhone öffnet es sich dann ohne Browserleisten.
   Eventuell fragt es dort einmal nach dem Zugangscode. Offline geht es nicht, der PC rechnet ja mit.
+- Fragt die Seite nach einem Code (z. B. nach **Neuer Zugangscode** am PC), genügt **📷 QR-Code fotografieren**:
+  den QR-Code im Dialog am PC aufnehmen, möglichst gerade, nah und ohne Spiegelung. Klappt es nicht, den
+  Code abtippen.
 - Herausziehen, „Speicherordner öffnen“ und Updates gibt es nur am PC.
 - Zugriff haben nur Geräte im eigenen Netz, die den Zugangscode aus dem QR-Code kennen. Wurde der
   QR-Code weitergegeben, im Dialog **Neuer Zugangscode** wählen.
