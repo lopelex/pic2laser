@@ -128,8 +128,8 @@ verarbeitet wird:
 6. **Ausgabe** – Ausgabegröße, Exportformate und (mit einem Stickformat) Stickdatei.
 
 Jeder Bereich hat eine eigene, leichte Hintergrundfarbe, damit man in der langen Leiste sieht, wo man gerade ist.
-Ein Klick auf die Kopfzeile eines Bereichs klappt ihn auf oder zu (der Zustand wird gemerkt; Vorbereitung ist
-anfangs eingeklappt). Der Icon-Knopf **⇕** oben rechts (scrollt nicht mit) klappt
+Ein Klick auf die Kopfzeile eines Bereichs klappt ihn auf oder zu (beim Start der App
+sind alle Bereiche eingeklappt). Der Icon-Knopf **⇕** oben rechts (scrollt nicht mit) klappt
 **alle** Bereiche auf bzw. ein. Eingeklappt zeigt die Kopfzeile, was darin eingeschaltet ist – z. B. „Freistellen (BEN2) · Bildanpassung“ –, ein **orangefarbener Punkt** markiert, dass
 dort etwas vom Standard abweicht. Bei „Ausgabe“ stehen Größe und Formate in der Kopfzeile.
 
@@ -194,8 +194,7 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
   aus älteren Versionen stehen unter *Sticken*, wenn ein Stickformat (PES, DST, EXP, JEF, VP3) gewählt ist und der Modus eine
   Stickdatei liefert, sonst unter *Lasern*.
 - **Zurücksetzen** (Icon-Knopf mit kreisförmigem Pfeil): alle Einstellungen auf Standard, die Exportformate
-  bleiben. Alle Bereiche der Seitenleiste werden dabei eingeklappt. (Am PC merkt sich Pic2Laser sonst,
-  welche Bereiche offen sind; am Handy starten sie immer eingeklappt.)
+  bleiben. Alle Bereiche der Seitenleiste werden dabei eingeklappt, wie bei jedem Start der App.
 - Nach Änderungen an einem gewählten Preset erscheint ein Hinweis darunter.
 
 ---
@@ -912,8 +911,8 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
   nichts. Für einzelne Schritte **−** und **+** antippen.
 - **Exportieren** lädt die Datei herunter. Mehrere Formate kommen zusammen als ZIP.
 - **An LightBurn** schickt das Ergebnis direkt in das LightBurn am PC.
-- Bei den Presets stehen *Lasern | Sticken* und die Auswahl in einer Zeile. **⋯** daneben öffnet Preset
-  speichern, Preset löschen, Einstellungen zurücksetzen und Alle Bereiche auf/zu.
+- Bei den Presets stehen *Lasern | Sticken*, die Auswahl, **⇕** (alle Bereiche auf-/zuklappen) und **⋯** in
+  einer Zeile. **⋯** öffnet Preset speichern, Preset löschen und Einstellungen zurücksetzen.
 - In der **Historie** stehen Suche, Sortierung und **Leeren** oben in einer Zeile. Unter jedem Eintrag liegen
   die Knöpfe ⤓ (SVG laden), ✎ (umbenennen), ⧉ (duplizieren), ⊕ (vereinigen) und ✕ (löschen).
 - Historie und Presets sind dieselben wie am PC. Was am Handy gespeichert, umbenannt oder gelöscht

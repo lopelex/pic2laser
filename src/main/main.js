@@ -114,6 +114,11 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: '#16181d',
     title: 'Pic2Laser',
+    // Unter Linux holt sich das Fenster sein Symbol nicht aus dem Programm (anders als
+    // Windows/macOS), es muss ausdrücklich gesetzt werden. build/icon.png liegt nicht im Paket.
+    ...(process.platform === 'linux'
+      ? { icon: path.join(__dirname, '..', 'renderer', 'icons', 'icon-256.png') }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

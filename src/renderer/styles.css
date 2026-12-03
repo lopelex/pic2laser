@@ -1103,6 +1103,7 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 .tool-btn .btn-icon { width: 14px; height: 14px; }
 .tool-btn[aria-expanded="true"] { color: var(--text); background: var(--panel-2); border-color: var(--muted); }
 .tool-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.presets-head > .stages-all { margin-left: -2px; } /* gleicher Abstand wie innerhalb der Werkzeuge (6 px) */
 .stages-all .sa-open, .stages-all.expand .sa-close { display: none; }
 .stages-all.expand .sa-open { display: inline; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
@@ -1417,12 +1418,15 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 
 .preset-more { display: none; }
 @media (max-width: 760px) {
-  /* Presets in einer Zeile: Lasern|Sticken · Auswahl · ⋯ (die vier Werkzeuge als Menü dahinter) */
-  .presets-group { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 6px; align-items: center; padding: 6px 8px; }
+  /* Presets in einer Zeile: Lasern|Sticken · Auswahl · ⇕ · ⋯ (die übrigen Werkzeuge als Menü dahinter) */
+  .presets-group { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0 6px; align-items: center; padding: 6px 8px; }
   .presets-head { display: contents; }
   .presets-head .preset-tab { grid-column: 1; grid-row: 1; }
   .presets-group > .row:not(.preset-save) { grid-column: 2; grid-row: 1; margin: 0; }
-  .preset-more { display: inline-flex; grid-column: 3; grid-row: 1; width: 32px; height: 30px; font-size: 18px; line-height: 1; }
+  /* ⇕ und ⋯ so hoch wie die Preset-Auswahl (align-self: stretch, keine feste Höhe) */
+  .presets-head > .stages-all { grid-column: 3; grid-row: 1; margin: 0; }
+  .preset-more { display: inline-flex; grid-column: 4; grid-row: 1; font-size: 18px; line-height: 1; }
+  .presets-head > .stages-all, .preset-more { align-self: stretch; width: 32px; min-width: 32px; height: auto; min-height: 0; }
   .presets-group.tools-open .preset-more { color: var(--text); border-color: var(--accent); }
   .preset-save, #preset-hint { grid-column: 1 / -1; }
   .preset-save { margin-top: 6px; }

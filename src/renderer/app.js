@@ -470,7 +470,7 @@ function refreshInfoToggles() {
 /*
  * Einklappbare Bereiche der Seitenleiste (Vorbereitung, Einstellungen des Modus, Vektorisierung, Formen verbessern, Schrift & Konturen, Ausgabe). Eingeklappt zeigt die Kopfzeile,
  * was darin eingeschaltet ist; ein Punkt markiert Bereiche, in denen etwas vom Standard abweicht.
- * Der Zustand je Bereich bleibt gespeichert.
+ * Beim Start der App sind alle Bereiche eingeklappt.
  */
 const STAGE_DEFAULT_COLLAPSED = { mode: false, vectorize: false, shapes: false, prep: true, extras: false, output: false };
 // Kurznamen für die Kopfzeilen von „Vektorisierung“ und „Formen verbessern“
@@ -521,8 +521,9 @@ window.restoreRevealedStages = restoreRevealedStages;
 
 function bindStages() {
   for (const stage of $$('.stage')) {
-    // Handy: bei jedem Start alles eingeklappt (wenig Platz); am PC der gemerkte Zustand
-    setStageCollapsed(stage, MOBILE.matches || stageCollapsed(stage.dataset.stage), false);
+    // Bei jedem Start alles eingeklappt (Handy und PC) – und so merken, damit die Tour
+    // die von ihr geöffneten Bereiche danach wieder zuklappt
+    setStageCollapsed(stage, true);
     stage.querySelector('.stage-head').addEventListener('click', () => {
       tempOpenStages.delete(stage);
       setStageCollapsed(stage, !stage.classList.contains('collapsed'));
