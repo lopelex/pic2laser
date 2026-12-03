@@ -134,6 +134,9 @@ const DEFAULTS = Object.freeze({
   darkStrength: 0.5,
   darkFeather: 0.55,
   darkBrushSize: 4,
+  // Ergebnis radieren (Pinsel in der Ergebnis-Vorschau)
+  eraseStrokes: [], // je Bild: [{ r: Radius (Anteil der längeren Seite), p: [[x, y], …] (Anteil am Ergebnis ohne Rand der Umrisslinie) }]
+  eraseBrushSize: 2, // Radius neuer Striche in % der längeren Bildseite
   faceOrder: 'before', // Gesichter erkennen: 'before' = ganzes Bild, 'after' = nur im freigestellten Motiv
   faceLocate: 'box', // Merkmale: 'box' = aus dem Gesichtsrahmen geschätzt, 'parse' = Face Parsing (nicht kommerziell)
   // Altes Foto restaurieren
@@ -200,6 +203,10 @@ const state = {
   lightLive: null, // Strich, der gerade gemalt wird
   lightCursor: null, // Pinselspitze in der Marker-Ebene (bleibt beim Neuzeichnen erhalten)
   lightGeo: null, // Lage des Bildes in der Marker-Ebene beim letzten Zeichnen der Striche
+  erasePaint: false, // „Ergebnis radieren“: Radieren in der Ergebnis-Vorschau aktiv
+  eraseLive: null, // Radierstrich, der gerade gezogen wird
+  eraseCursor: null, // Pinselspitze in der Radier-Ebene
+  eraseGeo: null, // Lage des Ergebnisses in der Radier-Ebene beim letzten Zeichnen
   lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
@@ -235,6 +242,8 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const isOutputKey = (k) => k.startsWith('fmt') || k.startsWith('emb');
 /** Einstellungen des Pinsels, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
 const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
+/** Einstellungen des Radierers, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
+const ERASE_TOOL_KEYS = ['eraseBrushSize'];
 /** Einstellungen von „Bereiche aufhellen“, die nur über lightSig ins Ergebnis eingehen. */
 const LIGHT_PARAM_KEYS = ['lightOn', 'lightStrokes', 'lightStrength', 'lightFeather', 'darkStrength', 'darkFeather'];
 /** Einstellung der Pinselart: 'Strength', 'Feather' oder 'BrushSize' für Aufhellen (m > 0) bzw. Abdunkeln (m < 0). */
@@ -326,6 +335,7 @@ const FORMATTERS = {
   darkStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
   darkBrushSize: (v) => `${Number(v).toFixed(1).replace('.', ',')} %`,
   darkFeather: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'hart'),
+  eraseBrushSize: (v) => `${Number(v).toFixed(1).replace('.', ',')} %`,
   scratchSensitivity: (v) => `${v}`,
   faceRestoreStrength: (v) => `${Math.round(Number(v) * 100)} %`,
   faceFidelity: (v) => `${Math.round(Number(v) * 100)} %`,
@@ -403,6 +413,7 @@ function syncControls() {
   updatePickUi();
   syncPerspUi();
   setLightPaint(state.lightPaint); // prüft Häkchen und Modus erneut (Preset, Historie) und zeichnet die Knöpfe
+  setErasePaint(state.erasePaint);
 
   $('#face-info').hidden = !(s.faceBoost || s.faceShadow);
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
@@ -423,34 +434,55 @@ function loadInfoOpen() {
 
 function bindInfoToggles() {
   const open = loadInfoOpen();
-  for (const group of $$('.group')) {
-    const h3 = group.querySelector('h3');
-    if (!h3 || !group.querySelector('.hint.info')) continue;
-    const id = h3.textContent.trim();
+  const makeButton = (id, label) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'info-btn';
     btn.textContent = 'i';
     btn.title = 'Erklärungen ein-/ausblenden';
-    btn.setAttribute('aria-label', `Erklärungen zu „${id}“ ein-/ausblenden`);
-    const apply = (on) => {
-      group.classList.toggle('info-open', on);
+    btn.setAttribute('aria-label', `Erklärungen zu „${label}“ ein-/ausblenden`);
+    btn.groups = []; // Abschnitte, deren Erklärungen dieses ⓘ ein-/ausblendet
+    btn.apply = (on) => {
+      for (const g of btn.groups) g.classList.toggle('info-open', on);
       btn.setAttribute('aria-expanded', String(on));
     };
-    apply(open.has(id));
-    btn.group = group;
     btn.addEventListener('click', () => {
-      const on = !group.classList.contains('info-open');
-      apply(on);
-      if (on) revealInStage(group);
+      const on = btn.getAttribute('aria-expanded') !== 'true';
+      btn.apply(on);
+      const shownGroup = btn.groups.find((g) => !g.closest('[hidden]'));
+      if (on && shownGroup) revealInStage(shownGroup);
       const ids = [...loadInfoOpen()].filter((x) => x !== id);
       if (on) ids.push(id);
       try { localStorage.setItem(INFO_KEY, JSON.stringify(ids)); } catch { /* nur Komfort */ }
     });
+    return btn;
+  };
+  const barButtons = new Map(); // Kopfzeile eines Bereichs → ein gemeinsames ⓘ
+  for (const group of $$('.group')) {
+    const h3 = group.querySelector('h3');
+    if (!h3 || !group.querySelector('.hint.info')) continue;
+    // Einzige Abschnitte eines Bereichs (z. B. je Modus einer, Überschrift = Kopfzeile des Bereichs):
+    // ein gemeinsames ⓘ in der Kopfzeile statt eines je Abschnitt
+    const bar = group.classList.contains('solo') ? group.closest('.stage')?.querySelector('.stage-bar') : null;
+    if (bar) {
+      const stage = bar.closest('.stage');
+      const id = `stage:${stage.dataset.stage}`;
+      let btn = barButtons.get(bar);
+      if (!btn) {
+        btn = makeButton(id, stage.querySelector('.stage-title')?.textContent.trim() || 'Bereich');
+        barButtons.set(bar, btn);
+        bar.append(btn);
+      }
+      btn.groups.push(group);
+      btn.apply(open.has(id));
+      continue;
+    }
+    const id = h3.textContent.trim();
+    const btn = makeButton(id, id);
+    btn.groups.push(group);
+    btn.apply(open.has(id));
     // Kompakte Abschnitte (nur eine Checkbox, Überschrift unsichtbar): ⓘ hinter die Checkbox
-    // Einziger Abschnitt eines Bereichs (Überschrift = Kopfzeile des Bereichs): ⓘ in die Kopfzeile
-    const host = group.classList.contains('compact') ? group.querySelector(':scope > label.check')
-      : group.classList.contains('solo') ? group.closest('.stage')?.querySelector('.stage-bar') : null;
+    const host = group.classList.contains('compact') ? group.querySelector(':scope > label.check') : null;
     if (host) host.append(btn);
     else {
       h3.classList.add('has-info');
@@ -459,11 +491,11 @@ function bindInfoToggles() {
   }
 }
 
-/** ⓘ nur zeigen, wenn im Abschnitt gerade eine Erklärung sichtbar wäre (abhängig von Modus/Optionen). */
+/** ⓘ nur zeigen, wenn in seinen Abschnitten gerade eine Erklärung sichtbar wäre (abhängig von Modus/Optionen). */
 function refreshInfoToggles() {
   for (const btn of $$('.info-btn')) {
-    const group = btn.group || btn.closest('.group');
-    btn.hidden = ![...group.querySelectorAll('.hint.info')].some((h) => h.textContent.trim() && !h.closest('[hidden]'));
+    const groups = btn.groups || [btn.closest('.group')];
+    btn.hidden = !groups.some((g) => [...g.querySelectorAll('.hint.info')].some((h) => h.textContent.trim() && !h.closest('[hidden]')));
   }
 }
 
@@ -596,6 +628,8 @@ function stageActive(id) {
       if (g.dataset.sum === 'Bereiche') {
         if (brushActive(s)) parts.push(g.dataset.sum);
       } else if ([...g.querySelectorAll(':scope > label.check input[type=checkbox]')].some((c) => c.checked)) parts.push(g.dataset.sum);
+    } else if (g.dataset.sum === 'Radieren') {
+      if (s.eraseStrokes.length) parts.push(`Radiert (${s.eraseStrokes.length})`);
     } else if (title === 'Freistellen') {
       if (s.bgRemove !== 'none') parts.push(`Freistellen (${BG_SHORT[s.bgRemove] || s.bgRemove})`);
     } else if (title === 'Verbesserung') {
@@ -699,11 +733,11 @@ function setSetting(key, value) {
   if (PERSP_KEYS.includes(key)) perspChanged(key);
   persistSettings();
   syncControls();
-  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || key === 'lightStrokes' || key === 'lightFeather' || key === 'darkFeather' || PERSP_KEYS.includes(key)) renderMarkers();
+  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || key === 'lightStrokes' || key === 'lightFeather' || key === 'darkFeather' || key === 'eraseStrokes' || PERSP_KEYS.includes(key)) renderMarkers();
   // Abschnitt gibt es im Relief nicht; ausgeschaltet wird nicht weiter gemalt
   if ((key === 'mode' && state.settings.mode === 'relief') || (key === 'lightOn' && !state.settings.lightOn)) setLightPaint(false);
   updatePresetHint();
-  if (LIGHT_BRUSH_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
+  if (LIGHT_BRUSH_KEYS.includes(key) || ERASE_TOOL_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
     // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
   } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
     scheduleEmbRefresh(); // Stiche neu planen (Vorschau, Herausziehen) – ohne neue Berechnung
@@ -821,9 +855,10 @@ function bindControls() {
   $('#btn-reset').addEventListener('click', () => {
     const keep = outputPrefs(state.settings);
     for (const k of Object.keys(keep)) if (k.startsWith('emb')) delete keep[k]; // Stickeinstellungen zurücksetzen
-    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [] };
+    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [], eraseStrokes: [] };
     setPerspEdit(false);
     setLightPaint(false);
+    setErasePaint(false);
     state.activePreset = null;
     state.cancelRetries = 0;
     dragReady = false;
@@ -1295,7 +1330,7 @@ const BUILTIN_PRESETS = [
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
-const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes'];
+const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes', 'eraseStrokes'];
 
 function presetSettingsFromCurrent() {
   const out = { ...state.settings };
@@ -1323,6 +1358,7 @@ function applyPreset(key) {
   for (const k of [...LIGHT_PARAM_KEYS, ...LIGHT_BRUSH_KEYS]) {
     if (k !== 'lightStrokes' && !(k in preset.settings)) keep[k] = cur[k];
   }
+  for (const k of ERASE_TOOL_KEYS) if (!(k in preset.settings)) keep[k] = cur[k];
   state.settings = {
     ...withDefaults({ ...keep, ...preset.settings }),
     bgSeeds: cur.bgSeeds,
@@ -1331,6 +1367,7 @@ function applyPreset(key) {
     embLayers: cur.embLayers,
     perspPoints: cur.perspPoints,
     lightStrokes: cur.lightStrokes,
+    eraseStrokes: cur.eraseStrokes,
   };
   // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
   if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
@@ -1607,7 +1644,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   if (settings) {
     state.settings = withDefaults(settings);
   } else {
-    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [] }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinselstriche gelten nur für ein Bild
+    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [], eraseStrokes: [] }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel- und Radierstriche gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
     if (svgWidthMm && svgWidthMm >= 1 && svgWidthMm <= 2000) {
       state.settings.widthMm = round1(svgWidthMm);
@@ -1804,7 +1841,7 @@ let processTimer = null;
 
 /** Kennung der Einstellungen ohne Exportformate und Stickeinstellungen (die ändern das Ergebnis nicht). */
 const resultSig = (s) => JSON.stringify([
-  ...Object.keys(s).filter((k) => !isOutputKey(k) && !LIGHT_BRUSH_KEYS.includes(k) && !LIGHT_PARAM_KEYS.includes(k)).sort().map((k) => [k, s[k]]),
+  ...Object.keys(s).filter((k) => !isOutputKey(k) && !LIGHT_BRUSH_KEYS.includes(k) && !ERASE_TOOL_KEYS.includes(k) && !LIGHT_PARAM_KEYS.includes(k)).sort().map((k) => [k, s[k]]),
   ['light', lightSig(s)], // Pinsel- und Schatten-Einstellungen zählen nur, soweit sie wirken
 ]);
 
@@ -2887,11 +2924,10 @@ async function stitchPreviewBlob(r, s) {
   const pat = await planStitches(r, s);
   if (!pat || !pat.stats.stitches) return null;
   const [x0, y0, x1, y1] = pat.bounds;
-  const margin = 12;
+  // Als SVG: bleibt beim Zoomen scharf (ein PNG fester Größe wurde hochskaliert und unscharf).
+  // Die natürliche Größe entspricht etwa der des Ergebnisses (nur für die Lage in der Ansicht).
   const scale = Math.min(0.1 / (r.emb.mmPerPx * r.embCache.f), 2400 / Math.max(1, x1 - x0), 2400 / Math.max(1, y1 - y0)); // px je 0,1 mm
-  const c = new OffscreenCanvas(Math.ceil((x1 - x0) * scale) + 2 * margin, Math.ceil((y1 - y0) * scale) + 2 * margin);
-  Embroidery.draw(c.getContext('2d'), pat, scale, margin - x0 * scale, margin - y0 * scale);
-  return c.convertToBlob({ type: 'image/png' });
+  return new Blob([Embroidery.toSvg(pat, 12, scale)], { type: 'image/svg+xml' });
 }
 
 const fmtInt = (v) => Math.round(v).toLocaleString('de-DE');
@@ -3989,6 +4025,10 @@ function perspChanged(key) {
     s.lightStrokes = [];
     toast('Pinselstriche von „Bereiche aufhellen“ zurückgesetzt – das entzerrte Bild hat andere Maße.');
   }
+  if (s.eraseStrokes.length) {
+    s.eraseStrokes = [];
+    toast('Radierstriche zurückgesetzt – das entzerrte Bild hat andere Maße.');
+  }
 }
 
 /**
@@ -4220,6 +4260,7 @@ function setLightPaint(on) {
     document.body.classList.toggle('light-paint', on);
     if (on) {
       setPerspEdit(false);
+      setErasePaint(false);
       armEyedrop(null, true);
       hideLoupe();
       if (state.viewMode === 'result') setViewMode('split');
@@ -4402,6 +4443,213 @@ function bindLight() {
   window.addEventListener('pointercancel', forget);
   img.addEventListener('pointerleave', (e) => { if (!live) hideCursor(); else if (e.pointerType === 'touch') hideCursor(); });
   syncLightUi();
+}
+
+/* ------------------------------------------------------------------ */
+/* Ergebnis radieren: Pinsel in der Ergebnis-Vorschau                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Radieren ein/aus. Solange es an ist, radiert die linke Maustaste (bzw. ein Finger) im Ergebnis,
+ * statt die Ansicht zu verschieben. Nicht beim Vereinigen (das Ergebnis hat dann andere Maße).
+ */
+function setErasePaint(on) {
+  on = !!on && !!state.source && !state.merge;
+  if (!!state.erasePaint !== on) {
+    state.erasePaint = on;
+    state.eraseLive = null;
+    document.body.classList.toggle('erase-paint', on);
+    if (on) {
+      setPerspEdit(false);
+      setLightPaint(false);
+      if (state.viewMode === 'original') setViewMode('split');
+    }
+    if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
+    renderEraseLayer();
+  }
+  syncEraseUi();
+}
+
+function syncEraseUi() {
+  const btn = $('#btn-erase-paint');
+  if (!btn) return;
+  const n = state.settings.eraseStrokes.length;
+  btn.textContent = state.erasePaint ? 'Fertig' : 'Radieren';
+  btn.setAttribute('aria-pressed', String(!!state.erasePaint));
+  btn.classList.toggle('btn-primary', !!state.erasePaint);
+  btn.disabled = !state.source || !!state.merge;
+  $('#btn-erase-undo').disabled = !n;
+  $('#btn-erase-clear').disabled = !n;
+  $('#btn-erase-clear').textContent = n ? `Alle löschen (${n})` : 'Alle löschen';
+  $('#erase-info').textContent = state.merge
+    ? 'Beim Vereinigen mit einem Historie-Eintrag nicht möglich.'
+    : n ? `${n} Radierstrich${n === 1 ? '' : 'e'}` : state.erasePaint ? 'Im Ergebnis über die Stellen fahren, die wegsollen.' : '';
+  const quick = $('#btn-erase-quick');
+  if (quick) {
+    quick.hidden = !state.source || !!state.merge;
+    quick.classList.toggle('active', !!state.erasePaint);
+    quick.setAttribute('aria-pressed', String(!!state.erasePaint));
+    quick.textContent = state.erasePaint ? 'Fertig' : 'Radieren';
+  }
+}
+
+/**
+ * Rahmen des angezeigten Ergebnisses: Die Striche gelten für das Bild ohne den Rand der Umrisslinie
+ * (pad), die Vorschau zeigt ihn mit.
+ */
+function eraseFrame() {
+  const r = state.baseResult;
+  if (!r || !r.w || !r.h) return null;
+  const pad = r.outline ? r.outline.pad : 0;
+  return { pad, w: r.w, h: r.h, tw: r.w + 2 * pad, th: r.h + 2 * pad };
+}
+
+/** Lage des Mauszeigers als Anteil am Ergebnis ohne Rand (auf den sichtbaren Bereich begrenzt). */
+function eraseFraction(img, e) {
+  const f = imageFractionClamped(img, e);
+  const fr = eraseFrame();
+  if (!f || !fr) return null;
+  return { x: (f.x * fr.tw - fr.pad) / fr.w, y: (f.y * fr.th - fr.pad) / fr.h, dw: f.dw, dh: f.dh, fr };
+}
+
+/** Radierstriche als rote Fläche über dem Ergebnis (nur beim Radieren). */
+function renderEraseLayer() {
+  const layer = $('#erase-layer');
+  const img = $('#img-result');
+  if (!layer) return;
+  layer.textContent = '';
+  state.eraseGeo = null;
+  const fr = eraseFrame();
+  if (!state.erasePaint || !state.source || !fr || !img.naturalWidth) return;
+  const iw = img.clientWidth, ih = img.clientHeight;
+  const sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
+  const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  // Bildschirmlage des Ergebnisses ohne Rand: x/y als Anteil → Pixel in der Ebene
+  const geo = {
+    ox: img.offsetLeft + (iw - dw) / 2 + (fr.pad / fr.tw) * dw,
+    oy: img.offsetTop + (ih - dh) / 2 + (fr.pad / fr.th) * dh,
+    dw: (fr.w / fr.tw) * dw,
+    dh: (fr.h / fr.th) * dh,
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const side = Math.max(geo.dw, geo.dh);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'erase-strokes');
+  const g = document.createElementNS(NS, 'g'); // gemeinsame Deckkraft: Überlappungen bleiben eine Fläche
+  const strokes = [...state.settings.eraseStrokes, ...(state.eraseLive ? [state.eraseLive] : [])];
+  for (const st of strokes) {
+    if (!st.p.length) continue;
+    const path = document.createElementNS(NS, 'path');
+    if (st === state.eraseLive) path.classList.add('live');
+    path.setAttribute('d', strokePathD(st, geo));
+    path.setAttribute('stroke-width', (2 * st.r * side).toFixed(1));
+    g.append(path);
+  }
+  svg.append(g);
+  layer.append(svg);
+  state.eraseGeo = geo;
+  if (state.eraseCursor) layer.append(state.eraseCursor);
+}
+
+function bindErase() {
+  const toggle = () => setErasePaint(!state.erasePaint);
+  $('#btn-erase-paint').addEventListener('click', toggle);
+  $('#btn-erase-quick').addEventListener('click', toggle);
+  const undo = () => setSetting('eraseStrokes', state.settings.eraseStrokes.slice(0, -1));
+  $('#btn-erase-undo').addEventListener('click', undo);
+  $('#btn-erase-clear').addEventListener('click', () => setSetting('eraseStrokes', []));
+  // Esc beendet das Radieren (vor dem Abbrechen laufender Berechnungen), Strg/Cmd+Z nimmt den letzten Strich zurück
+  window.addEventListener('keydown', (e) => {
+    if (!state.erasePaint || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setErasePaint(false);
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z'
+      && !(e.target && e.target.closest && e.target.closest('input, textarea, select'))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (state.settings.eraseStrokes.length) undo();
+    }
+  }, true);
+
+  const img = $('#img-result');
+  // Pinselspitze: Kreis in der Größe des Radierers unter dem Mauszeiger
+  const cursor = document.createElement('div');
+  cursor.className = 'brush-cursor erase';
+  const moveCursor = (e) => {
+    const f = eraseFraction(img, e);
+    if (!f) return;
+    const fx = f.fr.w / f.fr.tw, fy = f.fr.h / f.fr.th;
+    const side = Math.max(f.dw * fx, f.dh * fy);
+    const d = 2 * (Number(state.settings.eraseBrushSize) / 100) * side;
+    const box = img.getBoundingClientRect();
+    const cf = imageFractionClamped(img, e);
+    cursor.style.width = cursor.style.height = `${d}px`;
+    cursor.style.left = `${img.offsetLeft + (box.width - f.dw) / 2 + cf.x * f.dw}px`;
+    cursor.style.top = `${img.offsetTop + (box.height - f.dh) / 2 + cf.y * f.dh}px`;
+    state.eraseCursor = cursor;
+    if (!cursor.isConnected) $('#erase-layer').append(cursor);
+  };
+  const hideCursor = () => {
+    state.eraseCursor = null;
+    cursor.remove();
+  };
+
+  let live = null; // { id } des radierenden Zeigers
+  const down = new Set(); // gedrückte Zeiger im Ergebnis (zweiter Finger = Zoomen statt Radieren)
+  img.addEventListener('pointerdown', (e) => {
+    if (!state.erasePaint || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    down.add(e.pointerId);
+    if (down.size > 1) {
+      if (live) { // zweiter Finger: angefangenen Strich verwerfen, es wird gezoomt
+        live = null;
+        state.eraseLive = null;
+        renderEraseLayer();
+      }
+      return;
+    }
+    if (!imageFractionFromEvent(img, e)) return; // außerhalb des Bildes
+    const f = eraseFraction(img, e);
+    if (!f) return;
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
+    live = { id: e.pointerId };
+    state.eraseLive = { r: round4(Number(state.settings.eraseBrushSize) / 100), p: [[round4(f.x), round4(f.y)]] };
+    renderEraseLayer();
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (!state.erasePaint) return;
+    if (e.pointerType !== 'touch') moveCursor(e);
+    const st = state.eraseLive;
+    if (!live || e.pointerId !== live.id || !st) return;
+    const f = eraseFraction(img, e);
+    if (!f) return;
+    const gw = f.dw * (f.fr.w / f.fr.tw), gh = f.dh * (f.fr.h / f.fr.th);
+    const last = st.p[st.p.length - 1];
+    // ein Punkt je Viertel des Radius genügt (glatter Strich, kleine Einstellungen)
+    if (Math.hypot((f.x - last[0]) * gw, (f.y - last[1]) * gh) / Math.max(gw, gh) < st.r * 0.25) return;
+    st.p.push([round4(f.x), round4(f.y)]);
+    const path = $('#erase-layer path.live');
+    if (path && state.eraseGeo) path.setAttribute('d', strokePathD(st, state.eraseGeo));
+    else renderEraseLayer();
+  });
+  const end = (e) => {
+    down.delete(e.pointerId);
+    if (!live || e.pointerId !== live.id) return;
+    live = null;
+    const st = state.eraseLive;
+    state.eraseLive = null;
+    if (st && state.erasePaint) setSetting('eraseStrokes', [...state.settings.eraseStrokes, st]);
+    else renderEraseLayer();
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+  const forget = (e) => down.delete(e.pointerId);
+  window.addEventListener('pointerup', forget);
+  window.addEventListener('pointercancel', forget);
+  img.addEventListener('pointerleave', (e) => { if (!live || e.pointerType === 'touch') hideCursor(); });
+  syncEraseUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -5819,7 +6067,8 @@ function publishResult(r, rev = mergeRev) {
 /** Vorschau des Ergebnisses: Flächen bzw. mit „Stiche in der Vorschau zeigen“ die geplanten Stiche. */
 async function showPreview(r) {
   const s = state.settings;
-  if (s.embPreview && embFormats(s) && r.emb) {
+  // Radieren: die Flächen zeigen (die Stichvorschau hat andere Maße)
+  if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint) {
     try {
       const blob = await stitchPreviewBlob(r, s);
       if (r !== state.result) return;
@@ -6655,6 +6904,7 @@ async function loadMergeLayer(id) {
 
 function setMerge(merge) {
   state.merge = merge;
+  if (merge) setErasePaint(false); // vereinigtes Ergebnis hat andere Maße als die Radierstriche
   renderMergePanel();
   renderHistory();
   scheduleMerge(0);
@@ -6784,6 +7034,8 @@ function bindView() {
       if (e.button === 0 && (e.ctrlKey || e.metaKey)) return;
       // Malen (Bereiche aufhellen): linke Taste bzw. ein Finger im Original malt statt zu verschieben
       if (e.button === 0 && state.lightPaint && e.target.id === 'img-original') return;
+      // Radieren: linke Taste bzw. ein Finger im Ergebnis radiert
+      if (e.button === 0 && state.erasePaint && e.target.id === 'img-result') return;
       if (e.button === 1) e.preventDefault(); // kein Auto-Scroll-Modus
       drag = { scroller, x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false, id: e.pointerId };
     });
@@ -6945,6 +7197,7 @@ function setZoomValue(value, anchor = null) {
  * Bildgröße und Zoom immer gleich groß und sofort sichtbar.
  */
 function renderMarkers() {
+  renderEraseLayer();
   const layer = $('#marker-layer');
   const img = $('#img-original');
   const mode = state.settings.bgRemove;
@@ -7329,6 +7582,7 @@ bindCancel();
 bindEyedrop();
 bindPerspective();
 bindLight();
+bindErase();
 bindColorPop();
 bindMerge();
 bindPerf();
@@ -7339,6 +7593,7 @@ window.api.history.onChanged?.(onHistoryChanged);
 bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
+$('#img-result').addEventListener('load', renderEraseLayer);
 window.addEventListener('resize', renderMarkers);
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();

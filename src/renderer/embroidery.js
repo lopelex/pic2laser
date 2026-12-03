@@ -3038,8 +3038,56 @@ const Embroidery = (() => {
     stroke();
   }
 
+  /**
+   * Stiche als SVG (Einheit 0,1 mm) – gleiche Darstellung wie draw(), aber gestochen scharf bei jedem
+   * Zoom (Ergebnis-Vorschau). pxPerUnit bestimmt nur die natürliche Größe des Bildes.
+   */
+  function toSvg(pat, margin = 12, pxPerUnit = 1) {
+    const [x0, y0, x1, y1] = pat.bounds;
+    const vw = x1 - x0 + 2 * margin, vh = y1 - y0 + 2 * margin;
+    const lw = 3.5;
+    const parts = [];
+    let d = [], cur = -1, x = null, y = null, open = false;
+    const flush = () => {
+      if (cur >= 0 && d.length) {
+        const t = (pat.layers && pat.layers[cur]) || pat.threads[0];
+        const [r, g, b] = t ? t.rgb : [0, 0, 0];
+        const dark = 0.299 * r + 0.587 * g + 0.114 * b < 70;
+        const edge = (v) => (dark ? v + (255 - v) * 0.4 : v * 0.55) | 0;
+        const path = d.join('');
+        // Rand, darauf der Faden (wie draw)
+        parts.push(`<path d="${path}" stroke="rgb(${edge(r)},${edge(g)},${edge(b)})" stroke-width="${(lw * 1.15).toFixed(3)}"/>`,
+          `<path d="${path}" stroke="rgb(${r},${g},${b})" stroke-width="${(lw * 0.6).toFixed(2)}"/>`);
+      }
+      d = [];
+    };
+    const n = (v) => String(Math.round(v * 10) / 10);
+    for (const p of pat.ops) {
+      if (p.c === STITCH) {
+        const l = p.l || 0;
+        const px = p.x - x0 + margin, py = p.y - y0 + margin;
+        if (l !== cur) { flush(); cur = l; open = false; }
+        else if (x !== null && (px - x) * (px - x) + (py - y) * (py - y) < 0.16) continue;
+        if (x !== null) {
+          if (!open) { d.push(`M${n(x)} ${n(y)}`); open = true; }
+          d.push(`L${n(px)} ${n(py)}`);
+        }
+        x = px;
+        y = py;
+      } else if (p.c === JUMP) {
+        x = p.x - x0 + margin;
+        y = p.y - y0 + margin;
+        open = false;
+      }
+    }
+    flush();
+    const w = Math.max(1, Math.round(vw * pxPerUnit)), h = Math.max(1, Math.round(vh * pxPerUnit));
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}">`
+      + `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${parts.join('')}</g></svg>`;
+  }
+
   return {
-    pathToRings, scaleRings, patchRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, toJef, toVp3, draw, pecIndices, jefIndices, JEF_THREADS,
+    pathToRings, scaleRings, patchRings, plan, analyze, autoParams, FABRICS, UNDERLAY_NAMES, THIN_MM, toDst, toExp, toInf, toPes, toJef, toVp3, draw, toSvg, pecIndices, jefIndices, JEF_THREADS,
     CMD: { STITCH, JUMP, TRIM, COLOR, END },
   };
 })();

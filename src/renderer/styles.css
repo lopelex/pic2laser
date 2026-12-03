@@ -1524,6 +1524,21 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 .brush-cursor.dark::after { border-color: rgba(96, 165, 250, .85); }
 body.light-paint #img-original { cursor: crosshair; touch-action: none; }
 .light-buttons { margin: 2px 0 6px; flex-wrap: wrap; gap: 6px; }
+/* Ergebnis radieren: Striche und Pinselspitze über dem Ergebnis */
+.erase-strokes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.erase-strokes path { fill: none; stroke: #ef4444; stroke-linecap: round; stroke-linejoin: round; }
+.erase-strokes g { opacity: .45; }
+.brush-cursor.erase { border-color: #ef4444; }
+.brush-cursor.erase::after { display: none; }
+body.erase-paint #img-result { cursor: crosshair; touch-action: none; }
+.pane-tool {
+  position: absolute; top: 6px; right: 44px; z-index: 3;
+  background: rgba(0, 0, 0, .65); color: #fff; border: 1px solid rgba(255, 255, 255, .25);
+  font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 10px; cursor: pointer;
+}
+.pane-tool:hover { background: rgba(0, 0, 0, .8); }
+.pane-tool.active { background: #ef4444; border-color: #ef4444; }
+.pane-tool[hidden] { display: none; }
 .persp-outline { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .persp-outline .edge { fill: rgba(56, 189, 248, .12); stroke: #38bdf8; stroke-width: 2; stroke-linejoin: round; }
 .persp-outline .grid { fill: none; stroke: rgba(56, 189, 248, .75); stroke-width: 1; stroke-dasharray: 5 4; }

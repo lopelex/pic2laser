@@ -51,6 +51,17 @@ const handlers = {
     if (s.mode === 'color') return renderColor({ source, mask, lineMask, textSource, s });
     let { w, h, bits, gray8, alpha8, alpha } = Processing.process(source, s, mask, textSource);
     if (textSource) textSource.close();
+    // Ergebnis radieren: radierte Stellen werden weiß (= nicht graviert) bzw. durchsichtig
+    const erased = eraseMask(s.eraseStrokes, w, h);
+    if (erased) {
+      for (let i = 0; i < erased.length; i++) {
+        if (!erased[i]) continue;
+        if (bits) bits[i] = 0;
+        if (gray8) gray8[i] = 255;
+        if (alpha8) alpha8[i] = 0;
+        if (alpha) alpha[i] = 0; // gilt dann als freigestellter Hintergrund (Wellen, Umrisslinie)
+      }
+    }
     // Wellen: Sinuswellen als Linien (SVG) plus gerastert (Rasterexporte, Vereinigen, Umrisslinie)
     let strokePath = null;
     if (s.mode === 'sine') {
@@ -58,10 +69,13 @@ const handlers = {
       // Freigestellter Hintergrund bleibt leer (sonst zeichnete Weiß dort gerade Linien). Ohne „Weiße
       // Flächen auslassen“ soll Weiß im Motiv aber Linien behalten: Motiv höchstens 253 (unter der
       // Weiß-Schwelle 253,5 der Wellen), Hintergrund 255, dann nur ≥ 253,5 auslassen.
+      // Radierte Stellen bleiben ebenso leer.
       let src = gray8, ss = s;
-      if (alpha && !s.sineSkipWhite) {
+      if ((alpha || erased) && !s.sineSkipWhite) {
         src = new Uint8Array(gray8.length);
-        for (let i = 0; i < src.length; i++) src[i] = alpha[i] >= 0.5 ? Math.min(gray8[i], 253) : 255;
+        for (let i = 0; i < src.length; i++) {
+          src[i] = (!alpha || alpha[i] >= 0.5) && !(erased && erased[i]) ? Math.min(gray8[i], 253) : 255;
+        }
         ss = { ...s, sineSkipWhite: true };
       }
       strokePath = Sine.paths(src, w, h, ss, mmPerPx);
@@ -79,6 +93,14 @@ const handlers = {
         for (let i = 0; i < bits.length; i++) if (contourBits[i]) bits[i] = 1;
       } else {
         Processing.addSubjectLine(bits, contourMask, w, h, widthPx);
+      }
+    }
+    // die Motivkontur folgt der Maske, nicht den Pixeln – an radierten Stellen ebenfalls entfernen
+    if (erased) {
+      for (let i = 0; i < erased.length; i++) {
+        if (!erased[i]) continue;
+        if (bits) bits[i] = 0;
+        if (contourBits) contourBits[i] = 0;
       }
     }
     source.close();
@@ -219,6 +241,40 @@ const handlers = {
   },
 };
 
+/**
+ * Ergebnis radieren: Striche ({ r: Radius als Anteil der längeren Seite, p: [[x, y], …] als Anteil
+ * der Bildgröße}) als harte Binärmaske in Arbeitsgröße. null, wenn nichts radiert wird.
+ */
+function eraseMask(strokes, w, h) {
+  if (!Array.isArray(strokes) || !strokes.length) return null;
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = ctx.strokeStyle = '#000';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const side = Math.max(w, h);
+  for (const st of strokes) {
+    if (!st || !Array.isArray(st.p) || !st.p.length) continue;
+    const r = Math.max(0.5, Number(st.r) * side);
+    if (st.p.length === 1) {
+      ctx.beginPath();
+      ctx.arc(st.p[0][0] * w, st.p[0][1] * h, r, 0, 2 * Math.PI);
+      ctx.fill();
+      continue;
+    }
+    ctx.lineWidth = 2 * r;
+    ctx.beginPath();
+    st.p.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)));
+    ctx.stroke();
+  }
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const m = new Uint8Array(w * h);
+  let any = false;
+  for (let i = 0; i < m.length; i++) {
+    if (d[i * 4 + 3] >= 128) { m[i] = 1; any = true; }
+  }
+  return any ? m : null;
+}
+
 /** Silhouette für die Umrisslinie: Freistellmaske, sonst die gravierten bzw. nicht weißen Pixel. */
 function outlineSilhouette(s, w, h, bits, alpha, gray8) {
   let src = bits;
@@ -249,8 +305,17 @@ function renderColor({ source, mask, lineMask, textSource, s }) {
   let contourBits = null;
   if (s.subjectLine && contourMask) {
     contourBits = Processing.addSubjectLine(new Uint8Array(w * h), contourMask, w, h, s.subjectLineMm / mmPerPx);
-    if (!contourBits.some(Boolean)) contourBits = null;
   }
+  // Ergebnis radieren: radierte Stellen gelten als durchsichtig (keine Farbe, keine Motivkontur)
+  const erased = eraseMask(s.eraseStrokes, w, h);
+  if (erased) {
+    for (let i = 0; i < erased.length; i++) {
+      if (!erased[i]) continue;
+      opaque[i] = 0;
+      if (contourBits) contourBits[i] = 0;
+    }
+  }
+  if (contourBits && !contourBits.some(Boolean)) contourBits = null;
   if (mask) mask.close();
   if (lineMask) lineMask.close();
   const { labels, layers } = Colors.separate(rgba, opaque, w, h, {

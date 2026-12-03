@@ -134,7 +134,8 @@ sind alle Bereiche eingeklappt). Der Icon-Knopf **⇕** oben rechts (scrollt nic
 dort etwas vom Standard abweicht. Bei „Ausgabe“ stehen Größe und Formate in der Kopfzeile.
 
 Abschnitte, die zum gewählten Modus nicht passen, sind ausgeblendet. Längere Erklärungen sind eingeklappt –
-das kleine **i** neben einer Überschrift bzw. Checkbox blendet sie ein (der Zustand wird gemerkt). **Doppelklick auf einen Regler** setzt ihn auf den
+das kleine **i** neben einer Überschrift bzw. Checkbox blendet sie ein (der Zustand wird gemerkt). In der
+Kopfzeile eines Bereichs gibt es höchstens ein **i**, es gilt für alle Erklärungen darin. **Doppelklick auf einen Regler** setzt ihn auf den
 Standardwert zurück. Ein **⤓** hinter einer Auswahl bedeutet: Das KI-Modell wird beim ersten Gebrauch
 geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden dürfen.
 
@@ -210,7 +211,7 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Bildanpassung, Bereiche aufhellen, Gesichter |
 | (immer offen) | Regler des Modus, z. B. Linien – die übrigen Modi stehen in [Abschnitt 6](#6-lasern) |
 | **Vektorisierung**, **Formen verbessern** | je ein eigener Bereich |
-| **Schrift & Konturen** | Schrift & Logos, Motivkontur, Umrisslinie |
+| **Schrift & Konturen** | Schrift & Logos, Motivkontur, Umrisslinie, Ergebnis radieren |
 | **Ausgabe** | Ausgabegröße, Exportformate, Stickdatei (siehe [Abschnitt 7](#7-sticken)) |
 
 ### Modus
@@ -390,6 +391,24 @@ ineinander verschwimmen. Im Modus Farben als eigene schwarze Ebene, beim Sticken
 Gravur)**. Im SVG als rote Linie (eigene Ebene in LightBurn, z. B. zum Ausschneiden), in Rasterbildern
 schwarz, in Stickdateien als schwarzer Steppstich.
 
+### Ergebnis radieren
+
+Für Reste, die im Ergebnis nicht hingehören – etwa schwarze Kanten eines Gehäuses rund um ein Logo oder
+Flecken vom Hintergrund.
+
+1. **Radieren** drücken – im Abschnitt „Ergebnis radieren“ oder mit dem Knopf oben rechts in der
+   Ergebnis-Vorschau. Der Mauszeiger zeigt einen roten Kreis in **Radiergröße**.
+2. Im Ergebnis mit gedrückter Maustaste (am Handy mit einem Finger) über die Stellen fahren. Was wegfällt,
+   ist rot markiert; danach rechnet Pic2Laser das Ergebnis neu.
+3. **Fertig** oder Esc beendet das Radieren. **Rückgängig** bzw. Strg/Cmd+Z nimmt den letzten Strich zurück,
+   **Alle löschen** entfernt alle.
+
+- Radierte Stellen werden nicht graviert und fehlen auch im SVG, in den Rasterbildern und in der Stickdatei.
+- Die Striche bleiben erhalten, wenn du Einstellungen änderst. Sie gehören zum Bild: nicht in Presets, wohl
+  aber in der Historie; ein neues Bild oder neue Ecken bei „Verzerrung korrigieren“ verwerfen sie.
+- Mausrad zoomt auch beim Radieren, verschieben mit der mittleren Maustaste.
+- Beim Vereinigen mit einem Historie-Eintrag ist Radieren nicht möglich.
+
 ### Ausgabegröße
 
 - **Breite (mm)** oder **Höhe (mm)** – das Seitenverhältnis bleibt erhalten.
@@ -549,7 +568,8 @@ Erscheint, sobald PES, DST, EXP, JEF oder VP3 gewählt ist.
   [7.6](#76-konturen-nachsticken-satin-konturfüllung-gespiegelte-füllung-aufnäher-rand)).
 - **Je Farbe einstellen…** öffnet den [Dialog „Stickparameter je Farbe“](#stickparameter-je-farbe); daneben
   steht, wie viele Farben von Hand eingestellt sind.
-- **Stiche in der Vorschau zeigen:** das Ergebnisfeld zeigt die geplanten Stiche in Fadenfarbe.
+- **Stiche in der Vorschau zeigen:** das Ergebnisfeld zeigt die geplanten Stiche in Fadenfarbe. Die
+  Vorschau bleibt auch beim Hineinzoomen scharf, einzelne Stiche sind dann gut zu erkennen.
 - **Info:** Stichzahl, Farben, Fadenschnitte, Größe und passender Rahmen (100 × 100 oder 130 × 180 mm).
 
 Diese Einstellungen ändern nur die Stickdatei (keine Neuberechnung des Bildes) und bleiben beim Wechsel
@@ -824,6 +844,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Klick auf einen Klickpunkt** | Punkt entfernen | der Mauszeiger wird über einem Punkt zur Hand |
 | **Klick ins Original** (Modus Farben) | Farbe in der Ebenenliste zeigen | nur ohne Klickpunkte fürs Freistellen; mit Lupe |
 | **Malen, dann Ziehen im Original** | Bereiche aufhellen/abdunkeln | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
+| **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
 | **Strg/Cmd gedrückt halten + Original ziehen** | Original herausziehen | aufbereitetes Original als PNG (restauriert, vergrößert, freigestellt) |
@@ -864,6 +885,8 @@ offen, gelten dessen eigene Tasten (siehe unten).
 - **Schwarze Flecken im Gesicht (Schatten unter Nase oder Kinn):** Gesichter → *Schatten im Gesicht
   aufhellen*; bei *Gesichtszüge hervorheben* den Regler *Nase* verringern; einzelne Reste mit *Bereiche
   aufhellen* übermalen.
+- **Schwarze Kanten oder Flecken im Ergebnis** (z. B. Gehäuserand um ein Logo): mit *Ergebnis radieren*
+  im Ergebnis wegradieren.
 - **Unsauberer Rand um das Motiv:** Maske verfeinern → *Kante verschieben* ins Minus, *Kante glätten* erhöhen.
 - **Zackige Umrisse bei kleinen Logos:** *Glatte Konturen (KI)* oder *KI-Vergrößerung 4×*.
 - **Schilder, Piktogramme, Technik:** *Formen begradigen* mit *Winkel einrasten*.
