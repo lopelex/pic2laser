@@ -205,7 +205,7 @@
   let connected = false; // Ereignisstrom offen und begrüßt
   let eventsCtrl = null;
   let pageVersion = null; // Version des PCs, als diese Seite geladen wurde (aus dem ersten „web-hello“)
-  let updating = false; // Update am PC angestoßen: Unterbrechung ist erwartet
+  let updating = false; // PC hat die Installation angenommen (oder Antwort offen): Unterbrechung ist erwartet
   let lastUpdate = null; // letzter Update-Status vom PC (für openPage)
   on('update-state', (s) => { lastUpdate = s; });
   const RELEASES = 'https://github.com/lopelex/pic2laser/'; // wie PAGE_PREFIX in updater.js
@@ -223,13 +223,14 @@
       connected = true;
       if (banner) banner.hidden = true; // auch „Verbinde …“ nach der Code-Eingabe
       readyResolve();
-      if (updating) {
-        // wieder da, aber dieselbe Version: Das Update wurde nicht installiert
-        updating = false;
-        notice('Pic2Laser am PC läuft noch in der bisherigen Version – das Update wurde nicht installiert.', { reload: true });
-      }
       // Update-Status nach dem (Neu-)Verbinden abgleichen – Ereignisse während der Unterbrechung fehlen
       call('update-state').then((s) => {
+        // wieder da mit derselben Version: Installiert der PC noch (Wartezeit läuft, beendet sich gleich),
+        // weiter warten – sonst wurde nichts installiert (z. B. Auftrag nie angekommen, Austausch gescheitert)
+        if (updating && !s?.installing) {
+          updating = false;
+          notice('Pic2Laser am PC läuft noch in der bisherigen Version – das Update wurde nicht installiert.', { reload: true });
+        }
         for (const cb of listeners['update-state'] || []) {
           try { cb(s); } catch (err) { console.error(err); }
         }
@@ -488,16 +489,17 @@
       download: () => call('update-download'),
       cancel: () => call('update-cancel'),
       async install() {
-        updating = true;
+        // „updating“ erst, wenn der PC angenommen hat (oder die Antwort abriss) – nicht schon während der Anfrage:
+        // lehnt der PC ab, war die Unterbrechung kein Update
         try {
-          return await call('update-install');
+          const r = await call('update-install');
+          if (r?.quitting) updating = true;
+          return r;
         } catch (err) {
-          if (!(err instanceof TypeError)) {
-            updating = false;
-            throw err;
-          }
-          // Netzwerkfehler: Ob der PC den Auftrag bekommen hat, ist offen. Neu verbinden – kommt dieselbe
-          // Version zurück, meldet „web-hello“, dass nichts installiert wurde; eine neue lädt die Seite neu.
+          if (!(err instanceof TypeError)) throw err;
+          // Netzwerkfehler: Ob der PC den Auftrag bekommen hat, ist offen. Neu verbinden – „web-hello“ klärt es:
+          // neue Version → Seite neu laden; dieselbe und der PC installiert nicht → „nicht installiert“
+          updating = true;
           forceReconnect();
           return { quitting: true };
         }

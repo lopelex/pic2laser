@@ -7394,6 +7394,8 @@ function bindUpdates() {
       msg.textContent = '';
     }
 
+    // leerer Bereich ohne Rand (per hidden statt :has() – ältere Handy-Browser kennen :has() nicht)
+    $('#update-status').hidden = prog.hidden && !msg.textContent;
     $('#update-page').hidden = !l.asset; // ohne Datei ist der Hauptknopf schon die Download-Seite
     $('#update-cancel').hidden = s.phase !== 'downloading';
     $('#update-later').hidden = s.phase === 'downloading' && !auto;

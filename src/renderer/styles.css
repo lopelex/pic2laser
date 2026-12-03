@@ -626,9 +626,9 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 .update-notes p { margin: 8px 0 0; }
 .update-notes code { font-size: 12px; background: var(--panel-2); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
 .dialog-foot > .btn[hidden] + .update-actions { margin-left: auto; }
-/* fest unter den scrollenden Release-Notes; leer (kein Fortschritt, kein Hinweis) ohne Rand */
+/* fest unter den scrollenden Release-Notes; leer (kein Fortschritt, kein Hinweis) blendet render() aus */
 .update-status { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--border); }
-.update-status:not(:has(.update-progress:not([hidden]), .perf-status:not(:empty))) { display: none; }
+.update-status[hidden] { display: none; }
 .update-status .perf-status { margin: 0; }
 .update-progress:not([hidden]) + .perf-status { margin-top: 8px; }
 .update-progress { display: flex; align-items: center; gap: 10px; }

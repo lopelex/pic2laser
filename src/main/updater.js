@@ -42,6 +42,7 @@ let checking = null;
 let download = null; // { ctrl }
 let tickTimer = null;
 let installed = false; // Installation schon angestoßen (nicht beim Beenden noch einmal)
+let installing = false; // install() läuft oder ist durch – kein zweiter Installer (PC und Handy gleichzeitig)
 let mode = null;
 
 function setState(patch) {
@@ -371,7 +372,20 @@ function applyUpdate(relaunch) {
  * Gibt { quitting } zurück.
  */
 async function install() {
+  if (installing || installed) return { quitting: true };
   if (state.phase !== 'ready' || !state.file) throw new Error('Es ist noch keine neue Version geladen.');
+  installing = true;
+  try {
+    const r = await runInstall();
+    if (!r.quitting) installing = false; // nur „Im Ordner zeigen“ – darf erneut
+    return r;
+  } catch (err) {
+    installing = false;
+    throw err;
+  }
+}
+
+async function runInstall() {
   if (state.latest?.installKind === 'auto' && mode) {
     applyUpdate(true);
     setImmediate(() => app.quit());
@@ -436,4 +450,9 @@ function getState() {
   return state;
 }
 
-module.exports = { start, check, getState, startDownload, cancelDownload, install, openPage, compareVersions };
+/** Installation läuft schon (Pic2Laser beendet sich gleich). */
+function isInstalling() {
+  return installing || installed;
+}
+
+module.exports = { start, check, getState, isInstalling, startDownload, cancelDownload, install, openPage, compareVersions };

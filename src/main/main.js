@@ -294,10 +294,29 @@ ipc.handle('app-version', () => app.getVersion());
 // Handbuch (F1): liegt im App-Verzeichnis bzw. im asar-Paket
 ipc.handle('manual-read', () => fs.readFile(path.join(app.getAppPath(), 'HANDBUCH.md'), 'utf8'));
 
-// Handy: Status ohne Pfade am PC (Dateiname der geladenen Version, entpacktes Paket – enthalten den Benutzernamen)
+// Handy: ohne Pfade am PC (enthalten den Benutzernamen) – Windows-Laufwerk, UNC oder absoluter POSIX-Pfad;
+// „https://…“ bleibt (vor dem „/“ steht dort „:“ bzw. „/“)
+const stripPaths = (msg) => String(msg ?? '')
+  .replace(/(?:\b[A-Za-z]:[\\/]|\\\\)[^\s'"„“,;)]+/g, '…')
+  .replace(/(?<![\w:/.])\/[^\s'"„“,;)]+/g, '…');
+// Handy: Status ohne Dateipfade (geladene Version, entpacktes Paket) und ohne Pfade in Fehlermeldungen
 function webUpdateState(s) {
   const { file, staged, ...rest } = s;
-  return { ...rest, remoteInstall: remoteInstallable(s) };
+  return {
+    ...rest,
+    error: rest.error ? stripPaths(rest.error) : rest.error,
+    remoteInstall: remoteInstallable(s),
+    installing: remoteInstallPending || updater.isInstalling(),
+  };
+}
+let remoteInstallPending = false; // Handy hat installiert, die Wartezeit am PC läuft
+/** Fehler fürs Handy ohne Pfade am PC weitergeben. */
+async function forWeb(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    throw new Error(stripPaths(err?.message || err));
+  }
 }
 // Vom Handy nur installieren, was ohne jemanden am PC durchläuft und Pic2Laser selbst neu startet:
 // automatisches Update ohne Administratorrechte (UAC-Abfrage bzw. Installer-Fenster bräuchten einen Klick am PC)
@@ -310,20 +329,27 @@ ipc.handle('update-check', async (e) => {
   return e?.web ? webUpdateState(s) : s;
 });
 ipc.handle('update-download', async (e) => {
-  const s = await updater.startDownload();
-  return e?.web ? webUpdateState(s) : s;
+  if (!e?.web) return updater.startDownload();
+  return forWeb(async () => webUpdateState(await updater.startDownload()));
 });
 ipc.handle('update-cancel', () => updater.cancelDownload());
 ipc.handle('update-install', async (e) => {
-  if (e?.web) {
-    const s = updater.getState();
-    if (s.phase !== 'ready') throw new Error('Es ist noch keine neue Version geladen.');
-    if (!remoteInstallable(s)) throw new Error('Dieses Update muss am PC bestätigt werden – bitte dort installieren.');
+  if (!e?.web) return updater.install(); // install() selbst läuft nur einmal
+  // schon unterwegs (zweimal getippt, oder der PC installiert gerade selbst): nichts doppelt anstoßen
+  if (remoteInstallPending || updater.isInstalling()) return { quitting: true };
+  const s = updater.getState();
+  if (s.phase !== 'ready') throw new Error('Es ist noch keine neue Version geladen.');
+  if (!remoteInstallable(s)) throw new Error('Dieses Update muss am PC bestätigt werden – bitte dort installieren.');
+  remoteInstallPending = true;
+  try {
     // am PC Bescheid geben, bevor sich das Fenster schließt (dort arbeitet vielleicht gerade jemand)
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-remote-install', REMOTE_INSTALL_DELAY);
     await new Promise((r) => setTimeout(r, REMOTE_INSTALL_DELAY));
+    return await forWeb(() => updater.install());
+  } finally {
+    // bei Erfolg beendet sich Pic2Laser, isInstalling() bleibt wahr; bei einem Fehler wieder frei
+    remoteInstallPending = false;
   }
-  return updater.install();
 });
 ipc.handle('update-open-page', () => updater.openPage());
 

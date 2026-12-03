@@ -731,18 +731,21 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Browser gesperrt (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
 - **Updates vom Handy:** `update-state/check/download/cancel/install` sind auch im Browser frei, der
   Hauptprozess schickt `update-state` zusätzlich ans Handy. Dort erscheinen derselbe Knopf und Dialog wie am PC.
-  Ans Handy geht der Status ohne Pfade am PC (`webUpdateState` in `main.js`, ohne `file`/`staged`), dazu
-  `remoteInstall`.
+  Ans Handy geht der Status ohne Pfade am PC (`webUpdateState` in `main.js`: ohne `file`/`staged`, Pfade in
+  Fehlermeldungen durch „…“ ersetzt, auch bei abgelehnten Aufrufen), dazu `remoteInstall` und `installing`.
   - Installieren vom Handy nur, wenn es ohne Klick am PC durchläuft und Pic2Laser selbst neu startet:
     automatisches Update ohne Administratorrechte (`remoteInstallable`). Mit UAC-Abfrage (`elevate`),
     Windows-Installer-Fenster oder Datei von Hand lädt das Handy nur herunter, installiert wird am PC; der
     Hauptprozess lehnt `update-install` vom Handy dann ab.
   - Vor dem Neustart meldet der PC „Das Update wird vom Handy aus installiert …“ (`update-remote-install`)
     und wartet 3 s, damit jemand am PC es mitbekommt.
+  - Nur ein Installer: `updater.install()` läuft nur einmal, weitere Aufrufe (PC und Handy gleichzeitig,
+    doppelt getippt, auch während der 3 s) tun nichts.
   - `web-hello` enthält die App-Version. Das Handy merkt sich die Version beim ersten Verbinden und lädt die
     Seite neu, sobald nach einem Neuverbinden eine andere Version läuft (auch nach einem Update am PC).
-    Kommt nach „Jetzt neu starten“ dieselbe Version zurück, meldet das Handy, dass nichts installiert wurde.
-    Ein Netzwerkfehler beim Anstoßen erzwingt ein Neuverbinden, das klärt, ob installiert wurde.
+    Kommt nach „Jetzt neu starten“ dieselbe Version zurück und installiert der PC nicht (`installing`), meldet
+    das Handy, dass nichts installiert wurde. Als „wird aktualisiert“ gilt eine Unterbrechung erst, wenn der PC
+    die Installation angenommen hat; ein Netzwerkfehler beim Anstoßen erzwingt ein Neuverbinden, das es klärt.
   - Nach jedem Neuverbinden holt das Handy den Update-Status neu (Ereignisse während der Unterbrechung fehlen).
   - „Download-Seite“ öffnet die Release-Seite im Browser des Handys (nur `github.com/lopelex/pic2laser/`).
 - **Symbol und Home-Bildschirm:** `index.html` verweist auf `icons/` (aus `logo/icon.svg` gerendert) und auf
