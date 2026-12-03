@@ -1,12 +1,12 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective */
+/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective, Light */
 
 /**
  * Web Worker für die rechenintensive Bildverarbeitung, damit die Oberfläche
  * während der Berechnung bedienbar bleibt.
  */
-importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'colors.js', 'perspective.js');
+importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'colors.js', 'perspective.js', 'light.js');
 
 /** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
 function bitmapData(bitmap, maxSide = 0) {
@@ -201,6 +201,19 @@ const handlers = {
   async refineMask({ mask, opts }) {
     const canvas = Segmentation.refineMask(mask, opts);
     mask.close();
+    const bitmap = canvas.transferToImageBitmap();
+    return { result: bitmap, transfer: [bitmap] };
+  },
+
+  /**
+   * Bereiche aufhellen/abdunkeln (Pinsel) und Schatten im Gesicht aufhellen.
+   * opts: { strokes, strength, faces, shadow } (siehe light.js). Ergebnis: Bild in voller Größe.
+   */
+  async light({ source, opts }) {
+    const { data, w, h } = bitmapData(source);
+    Light.apply(data, w, h, opts);
+    const canvas = new OffscreenCanvas(w, h);
+    canvas.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
     const bitmap = canvas.transferToImageBitmap();
     return { result: bitmap, transfer: [bitmap] };
   },

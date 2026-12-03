@@ -230,8 +230,50 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     in Presets gespeichert, wohl aber in der Historie).
 - **KI-Vergrößerung 4×** (Real-ESRGAN) für kleine oder unscharfe Bilder – kachelweise.
 
+## Bereiche aufhellen
+
+- **Hauptschalter** *Bereiche aufhellen/abdunkeln* (`lightOn`, Abschnitt zugeklappt, bis er an ist).
+  Aus: Striche bleiben gespeichert, wirken aber nicht; laufendes Malen endet.
+- **Pinsel im Original:** *Malen* schaltet das Original in einen Mal-Modus (wie *Ecken anpassen*):
+  Linke Maustaste bzw. ein Finger malt Striche statt zu verschieben; Mausrad zoomt weiter, die
+  mittlere Maustaste verschiebt. Gelb = aufhellen, blau = abdunkeln; ein Kreis zeigt die Pinselgröße.
+  *Fertig* oder Esc beendet das Malen, Strg/Cmd+Z bzw. *Rückgängig* nimmt den letzten Strich zurück,
+  *Alle löschen* entfernt alle.
+- **Wirkung:** Gamma je Pixel – Schwarz und Weiß bleiben, Grautöne verschieben sich (Exponent
+  `(1 + 2,2·Stärke_Abdunkeln·dunkel) / (1 + 2,2·Stärke_Aufhellen·hell)`). Die Pinselmaske wird auf höchstens 512 px
+  berechnet (innen voll, zum Radius weich auslaufend) und bilinear hochgerechnet. **Weicher Rand**
+  (`lightFeather`, 0–100 %, Standard 55 %) ist der Anteil des Radius, über den der Strich ausläuft
+  (0 = harte Kante, mindestens ein Rasterfeld Übergang gegen Treppen); er gilt für alle Striche der Art.
+  Die Pinselspitze zeigt den vollen Kern als gestrichelten inneren Ring, die Striche über dem Original
+  sind entsprechend unscharf. Überlappende Striche
+  derselben Art addieren sich nicht (Maximum).
+- **Getrennte Einstellungen:** Aufhellen und Abdunkeln haben je eigene **Pinselgröße** (0,5–20 % der
+  längeren Bildseite), **Stärke** und **Weicher Rand**; die Seitenleiste zeigt die Regler der unter
+  **Pinsel** gewählten Art. Stärke und weicher Rand gelten für alle Striche dieser Art und lassen sich
+  nachträglich ändern; Pinselart und -größe gelten für neue Striche und lösen keine Neuberechnung aus.
+  Eine Art mit Stärke 0 wirkt nicht (die andere schon).
+- Läuft im Pipeline-Worker (`light.js`) nach der Gesichtserkennung und vor dem Modus – wirkt so in allen
+  Modi außer Relief, auch auf die Eingabe der KI-Strichzeichnung. Ergebnis zwischengespeichert
+  (Schlüssel `light:…` mit Prüfsumme der Striche); KI-Strichzeichnung, Glatte Konturen und Tiefenkarte
+  hängen an diesem Schlüssel.
+- Einstellungen: `lightOn`, `lightBrushMode`, `lightStrokes` (je Bild: `[{ m: 1 | -1, r, p: [[x, y], …] }]`,
+  Anteile der Bildgröße; nicht in Presets, wohl aber in der Historie; wird beim Entzerren verworfen).
+  Ein Preset, das die übrigen Pinsel-Einstellungen nicht selbst setzt, lässt sie unverändert (Häkchen bleibt an).
+  Pipette und Farbklick im Modus Farben lesen das aufgehellte Bild. Weitere Einstellungen –
+  Aufhellen: `lightStrength`, `lightFeather`, `lightBrushSize`; Abdunkeln: `darkStrength`, `darkFeather`,
+  `darkBrushSize`.
+
 ## Gesichter
 
+- **Schatten im Gesicht aufhellen** (Regler *Aufhellen*, 0–100 %): je erkanntem Gesicht (Ellipse um den
+  Gesichtsrahmen) wird die großflächige Helligkeit der Haut geschätzt – stark weichgezeichnet (σ = 6 %
+  der Gesichtsbreite) und nur aus Hautpixeln (normierte Faltung). Haut erkennt die App an den
+  Farbanteilen der beleuchteten Wangen/Stirn (unabhängig von der Helligkeit) und daran, dass sie nicht
+  fast schwarz ist. Liegt die geschätzte Helligkeit unter der beleuchteten Haut (75-%-Quantil),
+  wird mit `(Referenz / Helligkeit)^Stärke` (höchstens 3×) multipliziert – auf R, G und B gleich, der
+  Farbton bleibt. Feine dunkle Details (Augen, Brauen, Nasenlöcher, Lippenfuge) bleiben dunkel, Haare,
+  Bart und Mütze werden kaum mit aufgehellt. Läuft wie der Pinsel vor dem Modus, vor den Pinselstrichen.
+  Einstellungen: `faceShadow`, `faceShadowStrength`.
 - **Gesichtszüge hervorheben:** Gesichtserkennung (UltraFace), dann lokaler Kontrast für Augen,
   Brauen und Gesamtgesicht. Im Modus Linien wird jedes Gesicht zusätzlich in hoher Auflösung
   nachgezeichnet. Die Verstärkung ist begrenzt: Schwache Konturen (Lippen, Lidfalte) werden

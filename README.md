@@ -72,6 +72,10 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **Gesichtszüge hervorheben**: erkennt Gesichter und betont Augen, Brauen, Nase und Mund
   (Linien: Gesicht zusätzlich hochaufgelöst nachgezeichnet; Fläche/Foto/Wellen: lokaler Kontrast; Farben: auf der Helligkeit).
   Mund, Nase, Kinn und Wangen werden aus dem Gesichtsrahmen geschätzt oder genau per Face Parsing gefunden
+- **Schatten im Gesicht aufhellen**: hellt Schlagschatten auf der Haut (unter Nase und Kinn) auf, Augen,
+  Brauen, Nasenlöcher und Haare bleiben dunkel
+- **Bereiche aufhellen**: mit dem Pinsel im Original einzelne Stellen aufhellen oder abdunkeln (Stärke und weicher Rand nachträglich
+  einstellbar, Rückgängig mit Strg/Cmd+Z)
 - **Motivkontur**: dünne Linie dort, wo Motiv und Hintergrund ineinander verschwimmen (auch in Wellen und Farben – dort als eigene schwarze Ebene)
 - **Schrift & Logos**: erkennt Schriftzüge und angrenzende Logo-Elemente und stellt sie scharf und gefüllt dar,
   statt sie zu rastern oder nachzuzeichnen (Bereiche werden im Original blau markiert). Drei Erkennungsmodelle

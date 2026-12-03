@@ -121,6 +121,19 @@ const DEFAULTS = Object.freeze({
   noseStrength: 0.5,
   chinStrength: 0.5,
   cheekStrength: 0,
+  faceShadow: false, // Schatten im Gesicht aufhellen (z. B. unter Nase und Kinn)
+  faceShadowStrength: 0.7,
+  // Bereiche aufhellen/abdunkeln (Pinsel im Original)
+  lightOn: false, // Hauptschalter – aus: Striche bleiben erhalten, wirken aber nicht
+  lightStrokes: [], // je Bild: [{ m: 1 | -1, r: Radius (Anteil der längeren Seite), p: [[x, y], …] (Anteil) }]
+  lightBrushMode: 'light', // Art neuer Striche: 'light' = aufhellen, 'dark' = abdunkeln
+  // je Pinselart getrennt (light… = Aufhellen, dark… = Abdunkeln):
+  lightStrength: 0.6, // Stärke – gilt für alle Striche dieser Art, nachträglich einstellbar
+  lightFeather: 0.55, // weicher Rand als Anteil des Pinselradius (0 = hart) – ebenso
+  lightBrushSize: 4, // Radius neuer Striche in % der längeren Bildseite
+  darkStrength: 0.5,
+  darkFeather: 0.55,
+  darkBrushSize: 4,
   faceOrder: 'before', // Gesichter erkennen: 'before' = ganzes Bild, 'after' = nur im freigestellten Motiv
   faceLocate: 'box', // Merkmale: 'box' = aus dem Gesichtsrahmen geschätzt, 'parse' = Face Parsing (nicht kommerziell)
   // Altes Foto restaurieren
@@ -183,6 +196,11 @@ const state = {
   merge: null, // { id, name, svg, mode, widthMm, ditherAlgo, top: 'current'|'history', opacity } – vereinigter Historie-Eintrag
   mergePending: false, // Vereinigen-Einstellung geändert, neues Ergebnis noch nicht fertig
   processing: false, // eine Umwandlung (runProcess) läuft
+  lightPaint: false, // „Bereiche aufhellen“: Malen im Original aktiv
+  lightLive: null, // Strich, der gerade gemalt wird
+  lightCursor: null, // Pinselspitze in der Marker-Ebene (bleibt beim Neuzeichnen erhalten)
+  lightGeo: null, // Lage des Bildes in der Marker-Ebene beim letzten Zeichnen der Striche
+  lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
   inflight: new Map(), // Cache-Schlüssel → Startzeit noch laufender Berechnungen
@@ -215,6 +233,15 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
  */
 /** Exportformate und Stickeinstellungen: ändern das berechnete Ergebnis nicht, bleiben bei Vorlagen erhalten. */
 const isOutputKey = (k) => k.startsWith('fmt') || k.startsWith('emb');
+/** Einstellungen des Pinsels, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
+const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
+/** Einstellungen von „Bereiche aufhellen“, die nur über lightSig ins Ergebnis eingehen. */
+const LIGHT_PARAM_KEYS = ['lightOn', 'lightStrokes', 'lightStrength', 'lightFeather', 'darkStrength', 'darkFeather'];
+/** Einstellung der Pinselart: 'Strength', 'Feather' oder 'BrushSize' für Aufhellen (m > 0) bzw. Abdunkeln (m < 0). */
+const brushVal = (s, m, name) => Number(s[`${m < 0 ? 'dark' : 'light'}${name}`]) || 0;
+/** Wirkt mindestens ein Pinselstrich (Häkchen an, Striche dieser Art mit Stärke > 0)? */
+const brushActive = (s) => !!s.lightOn && Array.isArray(s.lightStrokes)
+  && s.lightStrokes.some((st) => brushVal(s, st.m, 'Strength') > 0);
 const outputPrefs = (s) => Object.fromEntries(Object.keys(DEFAULTS).filter(isOutputKey).map((k) => [k, s[k]]));
 const laserFormats = (s) => s.fmtSvg || s.fmtPng || s.fmtJpg || s.fmtBmp;
 const EMB_MODES = ['vector', 'edges', 'color', 'sine']; // Modi mit Stickdatei
@@ -292,6 +319,13 @@ const FORMATTERS = {
   noseStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
   chinStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
   cheekStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
+  faceShadowStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
+  lightStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
+  lightBrushSize: (v) => `${Number(v).toFixed(1).replace('.', ',')} %`,
+  lightFeather: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'hart'),
+  darkStrength: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'aus'),
+  darkBrushSize: (v) => `${Number(v).toFixed(1).replace('.', ',')} %`,
+  darkFeather: (v) => (Number(v) ? `${Math.round(Number(v) * 100)} %` : 'hart'),
   scratchSensitivity: (v) => `${v}`,
   faceRestoreStrength: (v) => `${Math.round(Number(v) * 100)} %`,
   faceFidelity: (v) => `${Math.round(Number(v) * 100)} %`,
@@ -368,6 +402,9 @@ function syncControls() {
   $('#btn-clear-sam').disabled = !pts;
   updatePickUi();
   syncPerspUi();
+  setLightPaint(state.lightPaint); // prüft Häkchen und Modus erneut (Preset, Historie) und zeichnet die Knöpfe
+
+  $('#face-info').hidden = !(s.faceBoost || s.faceShadow);
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
   refreshInfoToggles();
   updateHeightField();
@@ -553,7 +590,11 @@ function stageActive(id) {
     if (g.hidden) continue;
     const title = g.querySelector('h3')?.firstChild?.textContent.trim();
     if (g.classList.contains('compact')) {
-      if (g.querySelector(':scope > label.check input[type=checkbox]')?.checked) parts.push(g.dataset.sum);
+      // jeder eigene Schalter des Abschnitts zählt (Gesichter: hervorheben oder Schatten aufhellen)
+      // Bereiche aufhellen: erst aktiv, wenn auch ein Strich wirkt
+      if (g.dataset.sum === 'Bereiche') {
+        if (brushActive(s)) parts.push(g.dataset.sum);
+      } else if ([...g.querySelectorAll(':scope > label.check input[type=checkbox]')].some((c) => c.checked)) parts.push(g.dataset.sum);
     } else if (title === 'Freistellen') {
       if (s.bgRemove !== 'none') parts.push(`Freistellen (${BG_SHORT[s.bgRemove] || s.bgRemove})`);
     } else if (title === 'Verbesserung') {
@@ -649,6 +690,7 @@ function updateHeightField() {
 function round1(v) { return Math.round(v * 10) / 10; }
 
 function setSetting(key, value) {
+  const lightBefore = LIGHT_PARAM_KEYS.includes(key) ? lightSig(state.settings) : null;
   // Wechsel zwischen Graustufen und Farbe: die Bearbeitungen hängen an Farben der jeweils anderen
   // Trennung und würden sonst zufällig auf eine andere Ebene treffen
   if (key === 'colorPalette' && (value === 'gray') !== (state.settings.colorPalette === 'gray')) state.settings.colorEdits = [];
@@ -656,9 +698,13 @@ function setSetting(key, value) {
   if (PERSP_KEYS.includes(key)) perspChanged(key);
   persistSettings();
   syncControls();
-  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || PERSP_KEYS.includes(key)) renderMarkers();
+  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || key === 'lightStrokes' || key === 'lightFeather' || key === 'darkFeather' || PERSP_KEYS.includes(key)) renderMarkers();
+  // Abschnitt gibt es im Relief nicht; ausgeschaltet wird nicht weiter gemalt
+  if ((key === 'mode' && state.settings.mode === 'relief') || (key === 'lightOn' && !state.settings.lightOn)) setLightPaint(false);
   updatePresetHint();
-  if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
+  if (LIGHT_BRUSH_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
+    // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
+  } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
     scheduleEmbRefresh(); // Stiche neu planen (Vorschau, Herausziehen) – ohne neue Berechnung
   } else if (!key.startsWith('fmt')) {
     state.cancelRetries = 0; // neue Eingabe: wieder Neustarts erlauben
@@ -722,7 +768,7 @@ function bindControls() {
   const pickPoints = () => (usesSeeds(state.settings.bgRemove) ? state.settings.bgSeeds : state.settings.samPoints);
   const pickActive = () => !!state.source && (usesSeeds(state.settings.bgRemove) || isSam(state.settings.bgRemove));
   const pick = (e, negative) => {
-    if (state.perspEdit) return; // Ecken anpassen: Klicks gehören den Ziehpunkten
+    if (state.perspEdit || state.lightPaint) return; // Ecken anpassen / Malen: Klicks gehören dem Werkzeug
     // Pipette (Modus Farbflächen) hat Vorrang, solange sie für eine Farbe scharf ist
     if (Eyedrop.target || (!pickActive() && colorPickActive())) { eyedropClick(e); return; }
     if (!pickActive()) return;
@@ -740,7 +786,7 @@ function bindControls() {
   };
   $('#img-original').addEventListener('click', (e) => pick(e, e.altKey));
   $('#img-original').addEventListener('contextmenu', (e) => {
-    if (state.perspEdit) return;
+    if (state.perspEdit || state.lightPaint) return;
     if (Eyedrop.target) { e.preventDefault(); armEyedrop(null, true); return; } // Rechtsklick bricht die Pipette ab
     if (!isSam(state.settings.bgRemove)) return;
     e.preventDefault();
@@ -748,6 +794,7 @@ function bindControls() {
   });
   // Mauszeiger: Hand über einem Punkt (anklicken = entfernen), sonst Fadenkreuz
   $('#img-original').addEventListener('mousemove', (e) => {
+    if (state.lightPaint) return; // Pinselspitze zeigt die Marker-Ebene (bindLight)
     const over = !state.perspEdit && !Eyedrop.target && pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
     e.currentTarget.style.cursor = over ? 'pointer' : '';
     e.currentTarget.title = over ? 'Klicken, um diesen Punkt zu entfernen' : '';
@@ -773,8 +820,9 @@ function bindControls() {
   $('#btn-reset').addEventListener('click', () => {
     const keep = outputPrefs(state.settings);
     for (const k of Object.keys(keep)) if (k.startsWith('emb')) delete keep[k]; // Stickeinstellungen zurücksetzen
-    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [] };
+    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [] };
     setPerspEdit(false);
+    setLightPaint(false);
     state.activePreset = null;
     state.cancelRetries = 0;
     dragReady = false;
@@ -1246,7 +1294,7 @@ const BUILTIN_PRESETS = [
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
-const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints'];
+const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes'];
 
 function presetSettingsFromCurrent() {
   const out = { ...state.settings };
@@ -1269,6 +1317,11 @@ function applyPreset(key) {
   const keep = kind === 'builtin'
     ? { widthMm: cur.widthMm, ...outputPrefs(cur) }
     : {};
+
+  // „Bereiche aufhellen“ gehört zum Bild (wie die Striche): Presets ohne eigene Werte lassen ihn, wie er ist
+  for (const k of [...LIGHT_PARAM_KEYS, ...LIGHT_BRUSH_KEYS]) {
+    if (k !== 'lightStrokes' && !(k in preset.settings)) keep[k] = cur[k];
+  }
   state.settings = {
     ...withDefaults({ ...keep, ...preset.settings }),
     bgSeeds: cur.bgSeeds,
@@ -1276,6 +1329,7 @@ function applyPreset(key) {
     colorEdits: cur.colorEdits,
     embLayers: cur.embLayers,
     perspPoints: cur.perspPoints,
+    lightStrokes: cur.lightStrokes,
   };
   // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
   if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
@@ -1543,6 +1597,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.originalViewKey = null;
   state.originalViewPending = null;
   state.lastViewBase = null; // altes (restauriertes) Bild nicht im Speicher halten
+  state.lastLitBase = null;
   state.lastTextBlocks = null;
   state.lastView = null;
   $('#persp-info').textContent = '';
@@ -1551,7 +1606,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   if (settings) {
     state.settings = withDefaults(settings);
   } else {
-    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken gelten nur für ein Bild
+    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [] }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinselstriche gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
     if (svgWidthMm && svgWidthMm >= 1 && svgWidthMm <= 2000) {
       state.settings.widthMm = round1(svgWidthMm);
@@ -1724,6 +1779,10 @@ const Pipeline = (() => {
       const m = await createImageBitmap(mask);
       return work.call('refineMask', { mask: m, opts }, [m]);
     },
+    async light(source, opts) {
+      const src = await createImageBitmap(source);
+      return work.call('light', { source: src, opts }, [src]);
+    },
   };
 })();
 
@@ -1743,7 +1802,10 @@ const isCancelled = (err) => !!err && (err.cancelled || /cancelled$/.test(String
 let processTimer = null;
 
 /** Kennung der Einstellungen ohne Exportformate und Stickeinstellungen (die ändern das Ergebnis nicht). */
-const resultSig = (s) => JSON.stringify(Object.keys(s).filter((k) => !isOutputKey(k)).sort().map((k) => [k, s[k]]));
+const resultSig = (s) => JSON.stringify([
+  ...Object.keys(s).filter((k) => !isOutputKey(k) && !LIGHT_BRUSH_KEYS.includes(k) && !LIGHT_PARAM_KEYS.includes(k)).sort().map((k) => [k, s[k]]),
+  ['light', lightSig(s)], // Pinsel- und Schatten-Einstellungen zählen nur, soweit sie wirken
+]);
 
 /** Passt das angezeigte Ergebnis noch zu den aktuellen Einstellungen? */
 const resultIsCurrent = (r) => !!r && !!r.settings && resultSig(r.settings) === resultSig(state.settings) && !state.mergePending;
@@ -1819,6 +1881,12 @@ const Run = {
   progress(id, frac) {
     const st = this.cur?.steps.get(id);
     if (st) st.frac = frac;
+  },
+
+  /** Geplanter Schritt entfällt (nichts zu tun oder fehlgeschlagen) – ohne Dauer zu lernen. */
+  skip(id) {
+    const st = this.cur?.steps.get(id);
+    if (st) st.done = true;
   },
 
   stop() {
@@ -1916,6 +1984,7 @@ const KEYS = {
   faceParts: (up, maskKey = null) => `${KEYS.faces(up, maskKey)}:parse`,
   text: (up, maskKey = null, sig = '') => `text:${up}${maskKey ? `:cut:${maskKey}` : ''}${sig ? `:${sig}` : ''}`,
   smooth: (up) => `upscale:smooth:${up}`, // „Glatte Konturen“: Vergrößerung nur für die Fläche
+  light: (lit) => `light:${lit}`, // Bereiche aufhellen / Schatten im Gesicht aufhellen
 };
 
 const textWanted = (s) => s.textClean && s.mode !== 'relief' && s.mode !== 'sine';
@@ -1958,7 +2027,57 @@ const TEXT_SEED_MS = { text: 900, text_v5: 1000, text_v5_server: 7000 };
 /** Maske, auf die sich die Texterkennung bezieht (null = ganzes Bild). */
 const textMaskKey = (s) => (s.textOrder === 'after' ? maskKeyFor(s) : null);
 
-const facesWanted = (s) => s.faceBoost && s.mode !== 'relief';
+const facesWanted = (s) => (s.faceBoost || faceShadowOn(s)) && s.mode !== 'relief';
+const faceShadowOn = (s) => !!s.faceShadow && s.faceShadowStrength > 0 && s.mode !== 'relief';
+/** Merkmale per Face Parsing – nur „Gesichtszüge hervorheben“ verwendet sie. */
+const faceParseWanted = (s) => s.faceBoost && s.faceLocate === 'parse';
+
+/** Kurze Prüfsumme (FNV-1a) für Zwischenspeicher-Schlüssel mit langen Daten (Pinselstriche). */
+function hashStr(str) {
+  // zwei unabhängige 32-bit-Summen (FNV-1a und eine Variante mit anderem Startwert/Faktor): ein
+  // Zufallstreffer würde sonst still das Bild anderer Pinselstriche aus dem Zwischenspeicher liefern
+  let h = 0x811c9dc5, g = 0x9747b28c;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h = Math.imul(h ^ c, 0x01000193);
+    g = Math.imul(g ^ c, 0x5bd1e995);
+    g ^= g >>> 15;
+  }
+  return `${(h >>> 0).toString(36)}${(g >>> 0).toString(36)}`;
+}
+
+/**
+ * Kennung von „Bereiche aufhellen“ und „Schatten im Gesicht aufhellen“ ('' = beides aus).
+ * Hängt nur an Einstellungen (die Gesichter folgen aus Bild und Reihenfolge) – so kennt auch die
+ * Schrittplanung den Schlüssel schon vor der Gesichtserkennung.
+ */
+function lightSig(s, withShadow = true) {
+  if (s.mode === 'relief') return '';
+  const brush = brushActive(s);
+  const shadow = withShadow && faceShadowOn(s);
+  if (!brush && !shadow) return '';
+  const parts = [];
+  if (shadow) parts.push(`S${s.faceShadowStrength}${s.faceOrder === 'after' ? `@${maskKeyFor(s)}` : ''}`);
+  if (brush) {
+    // nur Werte der Pinselarten, die tatsächlich vorkommen – ein Regler der anderen Art ändert nichts
+    const used = new Set(s.lightStrokes.map((st) => (st.m < 0 ? 'dark' : 'light')));
+    const vals = [...used].sort().map((k) => `${k[0]}${s[`${k}Strength`]}f${s[`${k}Feather`]}`).join('');
+    parts.push(`B${vals}:${hashStr(JSON.stringify(s.lightStrokes))}`);
+  }
+  return parts.join('|');
+}
+/**
+ * Kennung des Bildes, das der Modus umwandelt: Arbeitsbild plus Aufhellen/Abdunkeln. Nach litBitmap
+ * steht in s.litTag, was tatsächlich angewendet wurde (z. B. ohne Schatten, wenn kein Gesicht gefunden
+ * wurde) – KI-Strichzeichnung & Co. hängen dann an diesem Schlüssel.
+ */
+const litTag = (s, withShadow = true) => {
+  if (withShadow && s.litTag) return s.litTag;
+  const sig = lightSig(s, withShadow);
+  return sig ? `${upTag(s)}|L${sig}` : upTag(s);
+};
+/** Beschriftung des Schritts in der Fortschrittsanzeige. */
+const lightStepLabel = (s) => (brushActive(s) ? 'Bereiche aufhellen' : 'Schatten im Gesicht aufhellen');
 const faceMaskKey = (s) => (s.faceOrder === 'after' ? maskKeyFor(s) : null);
 
 /** Schlüssel der Freistellmaske für die aktuellen Einstellungen (null = keine Maske). */
@@ -2013,7 +2132,7 @@ const cacheOf = (s) => (s && s.cache) || state.cache;
 // (Restaurierung und 4×-Vergrößerung belegen je Eintrag Dutzende MB).
 const CACHE_PER_KIND = 6;
 // große Bilder (Restaurierung, 4×-Vergrößerung): nur die letzten zwei behalten
-const CACHE_LIMIT = { restore: 2, upscale: 2 };
+const CACHE_LIMIT = { restore: 2, upscale: 2, light: 2 };
 const settledKeys = new WeakMap(); // cache -> Set fertiger Schlüssel
 
 function trimCache(cache, kind) {
@@ -2156,7 +2275,7 @@ function planSteps(s) {
 
   if (facesWanted(s)) {
     add('faces', 'Gesichtserkennung', 'faces', 1, 300, KEYS.faces(up, faceMaskKey(s)));
-    if (s.faceLocate === 'parse' && (state.faceCount ?? 1) > 0) {
+    if (faceParseWanted(s) && (state.faceCount ?? 1) > 0) {
       add('face-parse', 'Gesichtsmerkmale finden', 'face-parse', state.faceCount ?? 1, 300, KEYS.faceParts(up, faceMaskKey(s)));
     }
   }
@@ -2165,17 +2284,22 @@ function planSteps(s) {
     add('text', MODEL_NAMES[model], model === 'text' ? 'text' : `text:${model}`, textUnits(s), TEXT_SEED_MS[model], KEYS.text(up, textMaskKey(s), textSig(s)));
   }
 
+  // Bereiche aufhellen / Schatten im Gesicht aufhellen: verändert das Bild, das der Modus umwandelt
+  // wie litBitmap: ohne gefundenes Gesicht (letzte Erkennung) kein Schatten im Schlüssel
+  const lit = litTag(s, (state.faceCount ?? 1) > 0);
+  if (lit !== up) add('light', lightStepLabel(s), 'light', (work.w * work.h) / 1e6, 300, KEYS.light(lit));
+
   let src = work;
   if (smoothUpscaleApplies(s, work)) {
     const sc = Math.min(1, 1024 / Math.max(work.w, work.h));
     const iw = Math.round(work.w * sc), ih = Math.round(work.h * sc);
-    add('upscale-smooth', 'KI-Vergrößerung (glatte Konturen)', 'upscale', Math.ceil(iw / 192) * Math.ceil(ih / 192), 450, KEYS.smooth(up));
+    add('upscale-smooth', 'KI-Vergrößerung (glatte Konturen)', 'upscale', Math.ceil(iw / 192) * Math.ceil(ih / 192), 450, KEYS.smooth(lit));
     src = { w: iw * 4, h: ih * 4 };
   }
   if (s.mode === 'edges' && s.edgeMethod === 'ai') {
     const sc = Number(s.lineRes) / Math.max(work.w, work.h);
     src = { w: Math.round(work.w * sc), h: Math.round(work.h * sc) };
-    const lineKey = KEYS.lineart(up, s.lineRes, maskKey || 'none', s.lineStyle);
+    const lineKey = KEYS.lineart(lit, s.lineRes, maskKey || 'none', s.lineStyle);
     const lineModel = AI.lineModel(s.lineStyle);
     add('lineart', MODEL_NAMES[lineModel], lineModel, (src.w * src.h) / 1e6, 6000, lineKey);
     if (s.faceBoost) {
@@ -2287,8 +2411,15 @@ async function runProcess() {
     if (stale()) return;
     scheduleOriginalDrag(s, work, mask);
 
+    // Bereiche aufhellen/abdunkeln und Schatten im Gesicht aufhellen (nach der Gesichtserkennung,
+    // vor dem Modus – wirkt so auch auf die KI-Strichzeichnung)
+    const lit = await litBitmap(s, work);
+    if (stale()) return;
+    // Pipette und Farbklick (Modus Farben) lesen das Bild, das wirklich umgewandelt wird
+    state.lastLitBase = lit !== work ? lit : null;
+
     // 3. KI-Quelle je nach Modus (Strichzeichnung, Tiefenkarte) oder das Bild selbst
-    const source = await contentSource(s, work, mask);
+    const source = await contentSource(s, lit, mask);
     if (stale()) return;
 
     // Motivkontur ohne Freistellen: Grenze per schneller KI ermitteln, Hintergrund bleibt erhalten
@@ -2300,7 +2431,7 @@ async function runProcess() {
 
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
     let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits } =
-      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, work)));
+      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit)));
     if (stale()) return;
     const widthMm = Math.max(0.1, s.widthMm);
     const heightMm = (widthMm * h) / w;
@@ -3608,7 +3739,7 @@ async function detectFaces(s, bitmap, mask = null) {
     const maskKey = mask ? s.maskKey : null;
     let faces = await Run.track('faces', cached(KEYS.faces(upTag(s), maskKey), () => AI.detectFaces(mask ? maskedBitmap(bitmap, mask) : bitmap), s));
     state.faceCount = faces.length;
-    if (s.faceLocate === 'parse' && faces.length) {
+    if (faceParseWanted(s) && faces.length) {
       const key = KEYS.faceParts(upTag(s), maskKey);
       if (!cacheOf(s).has(key)) await ensureModelReady('faceparse');
       const found = faces;
@@ -3677,9 +3808,46 @@ async function depthWithFallback(s, bitmap, up) {
   }
 }
 
+/**
+ * Arbeitsbild mit „Bereiche aufhellen“ (Pinsel) und „Schatten im Gesicht aufhellen“ (zwischengespeichert).
+ * Ohne beides das Arbeitsbild selbst. Die Gesichter (s.faces) sind zu diesem Zeitpunkt schon erkannt.
+ */
+async function litBitmap(s, work) {
+  const brush = brushActive(s);
+  const faces = faceShadowOn(s) ? (s.faces || []).map((f) => ({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2 })) : [];
+  // Schatten nur im Schlüssel, wenn auch Gesichter da sind: Schlägt die Erkennung einmal fehl, darf das
+  // Bild ohne Schatten nicht unter dem Schlüssel mit Schatten liegen (sonst später fälschlich wiederverwendet)
+  const lit = litTag(s, faces.length > 0);
+  s.litTag = lit;
+  if (lit === upTag(s)) {
+    Run.skip('light'); // geplant, aber nichts zu tun (z. B. kein Gesicht gefunden)
+    return work;
+  }
+  const opts = {
+    strokes: brush ? s.lightStrokes : [],
+    strength: { light: Number(s.lightStrength) || 0, dark: Number(s.darkStrength) || 0 },
+    feather: { light: Number(s.lightFeather), dark: Number(s.darkFeather) },
+    faces,
+    shadow: faces.length ? Number(s.faceShadowStrength) : 0,
+  };
+  try {
+    return await Run.track('light', cached(KEYS.light(lit), () => {
+      throwIfStale(s); // ein veralteter Durchlauf darf die Worker-Spur des aktuellen nicht abbrechen
+      return Pipeline.light(work, opts);
+    }, s));
+  } catch (err) {
+    if (isCancelled(err)) throw err;
+    console.error(err);
+    toast(`Aufhellen fehlgeschlagen: ${cleanError(err)}`, true);
+    Run.skip('light');
+    s.litTag = upTag(s); // weiter mit dem unveränderten Arbeitsbild – und dessen Schlüsseln
+    return work;
+  }
+}
+
 /** Bild, das tatsächlich umgewandelt wird: Original, KI-Strichzeichnung oder KI-Tiefenkarte. */
 async function contentSource(s, bitmap, mask) {
-  const up = upTag(s);
+  const up = litTag(s); // bitmap ist das aufgehellte Arbeitsbild (litBitmap)
   if (s.mode === 'edges' && s.edgeMethod === 'ai') {
     const key = KEYS.lineart(up, s.lineRes, mask ? s.maskKey : 'none', s.lineStyle);
     if (!cacheOf(s).has(key)) await ensureModelReady(AI.lineModel(s.lineStyle));
@@ -3795,6 +3963,7 @@ function resetImageState() {
   state.originalViewKey = null;
   state.originalViewPending = null;
   state.lastViewBase = null;
+  state.lastLitBase = null;
   state.lastTextBlocks = null;
   state.lastView = null;
   resetOriginalDrag();
@@ -3814,6 +3983,10 @@ function perspChanged(key) {
     s.bgSeeds = [];
     s.samPoints = [];
     toast('Klickpunkte fürs Freistellen zurückgesetzt – das entzerrte Bild hat andere Maße.');
+  }
+  if (s.lightStrokes.length) {
+    s.lightStrokes = [];
+    toast('Pinselstriche von „Bereiche aufhellen“ zurückgesetzt – das entzerrte Bild hat andere Maße.');
   }
 }
 
@@ -3888,6 +4061,7 @@ function setPerspEdit(on) {
     document.body.classList.toggle('persp-edit', on);
     const img = $('#img-original');
     if (on) {
+      setLightPaint(false);
       armEyedrop(null, true);
       hideLoupe();
       img.src = state.source.raw.url;
@@ -4027,6 +4201,206 @@ function bindPerspective() {
     setPerspEdit(false);
   }, true);
   syncPerspUi();
+}
+
+/* ------------------------------------------------------------------ */
+/* Bereiche aufhellen: Pinsel im Original                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Malen ein/aus. Solange es an ist, malt die linke Maustaste (bzw. ein Finger) im Original Striche,
+ * statt die Ansicht zu verschieben; Klickpunkte und Pipette ruhen.
+ */
+function setLightPaint(on) {
+  on = !!on && !!state.source && !!state.settings.lightOn && state.settings.mode !== 'relief';
+  if (!!state.lightPaint !== on) {
+    state.lightPaint = on;
+    state.lightLive = null;
+    document.body.classList.toggle('light-paint', on);
+    if (on) {
+      setPerspEdit(false);
+      armEyedrop(null, true);
+      hideLoupe();
+      if (state.viewMode === 'result') setViewMode('split');
+    }
+    updatePickUi();
+    renderMarkers();
+  }
+  syncLightUi();
+}
+
+function syncLightUi() {
+  const btn = $('#btn-light-paint');
+  if (!btn) return;
+  const s = state.settings;
+  const n = s.lightStrokes.length;
+  const nDark = s.lightStrokes.filter((st) => st.m < 0).length, nLight = n - nDark;
+  btn.textContent = state.lightPaint ? 'Fertig' : 'Malen';
+  btn.setAttribute('aria-pressed', String(!!state.lightPaint));
+  btn.classList.toggle('btn-primary', !!state.lightPaint);
+  btn.disabled = !state.source;
+  $('#btn-light-undo').disabled = !n;
+  $('#btn-light-clear').disabled = !n;
+  $('#btn-light-clear').textContent = n ? `Alle löschen (${n})` : 'Alle löschen';
+  const count = (k, what, strength) => (k ? `${k} × ${what}${strength > 0 ? '' : ' (Stärke 0: ohne Wirkung)'}` : '');
+  $('#light-info').textContent = n
+    ? [count(nLight, 'aufhellen', s.lightStrength), count(nDark, 'abdunkeln', s.darkStrength)].filter(Boolean).join(' · ')
+    : state.lightPaint ? 'Im Original über die Stellen malen, die heller oder dunkler werden sollen.' : '';
+}
+
+/** Lage des Mauszeigers im Bild als Anteil – auch knapp außerhalb (auf den Rand begrenzt). */
+function imageFractionClamped(img, e) {
+  const rect = img.getBoundingClientRect();
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) return null;
+  const sc = Math.min(rect.width / nw, rect.height / nh);
+  const dw = nw * sc, dh = nh * sc;
+  const x = (e.clientX - (rect.left + (rect.width - dw) / 2)) / dw;
+  const y = (e.clientY - (rect.top + (rect.height - dh) / 2)) / dh;
+  return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), dw, dh };
+}
+
+/** Pinselstriche über dem Original (nur beim Malen): gelb = aufhellen, blau = abdunkeln. */
+function renderLightStrokes(layer, geo) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const side = Math.max(geo.dw, geo.dh);
+  const strokes = [...state.settings.lightStrokes, ...(state.lightLive ? [state.lightLive] : [])];
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'light-strokes');
+  for (const mode of [1, -1]) {
+    // eine Gruppe je Art mit gemeinsamer Deckkraft: überlappende Striche wirken wie eine Fläche
+    // (so wie im Ergebnis, wo sie sich auch nicht verstärken)
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', mode > 0 ? 'light' : 'dark');
+    for (const st of strokes) {
+      if ((st.m < 0 ? -1 : 1) !== mode || !st.p.length) continue;
+      const path = document.createElementNS(NS, 'path');
+      if (st === state.lightLive) path.classList.add('live'); // wird beim Malen direkt verlängert
+      path.setAttribute('d', strokePathD(st, geo));
+      path.setAttribute('stroke-width', (2 * st.r * side).toFixed(1));
+      const blurPx = st.r * side * brushVal(state.settings, st.m, 'Feather') * 0.35;
+      if (blurPx >= 0.5) path.style.filter = `blur(${blurPx.toFixed(1)}px)`; // weicher Rand angedeutet
+      g.append(path);
+    }
+    svg.append(g);
+  }
+  layer.append(svg);
+  state.lightGeo = geo;
+  if (state.lightCursor) layer.append(state.lightCursor);
+}
+
+/** SVG-Pfad eines Pinselstrichs in Bildschirmkoordinaten der Marker-Ebene. */
+function strokePathD(st, geo) {
+  const d = st.p.map(([x, y], i) => `${i ? 'L' : 'M'}${(geo.ox + x * geo.dw).toFixed(1)} ${(geo.oy + y * geo.dh).toFixed(1)}`).join('');
+  return st.p.length === 1 ? `${d}l0.01 0` : d; // einzelner Klick: runder Punkt
+}
+
+function bindLight() {
+  $('#btn-light-paint').addEventListener('click', () => setLightPaint(!state.lightPaint));
+  const undo = () => setSetting('lightStrokes', state.settings.lightStrokes.slice(0, -1));
+  $('#btn-light-undo').addEventListener('click', undo);
+  $('#btn-light-clear').addEventListener('click', () => setSetting('lightStrokes', []));
+  // Esc beendet das Malen (vor dem Abbrechen laufender Berechnungen), Strg/Cmd+Z nimmt den letzten Strich zurück
+  window.addEventListener('keydown', (e) => {
+    if (!state.lightPaint || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setLightPaint(false);
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z'
+      && !(e.target && e.target.closest && e.target.closest('input, textarea, select'))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (state.settings.lightStrokes.length) undo();
+    }
+  }, true);
+
+  const img = $('#img-original');
+  // Pinselspitze: Kreis in der Größe des Pinsels unter dem Mauszeiger
+  const cursor = document.createElement('div');
+  cursor.className = 'brush-cursor';
+  const moveCursor = (e) => {
+    const f = imageFractionClamped(img, e);
+    if (!f) return;
+    const side = Math.max(f.dw, f.dh);
+    const m = state.settings.lightBrushMode === 'dark' ? -1 : 1;
+    const d = 2 * (brushVal(state.settings, m, 'BrushSize') / 100) * side;
+    const box = img.getBoundingClientRect();
+    const ox = img.offsetLeft + (box.width - f.dw) / 2, oy = img.offsetTop + (box.height - f.dh) / 2;
+    cursor.style.width = cursor.style.height = `${d}px`;
+    // innerer Ring: bis hierher volle Wirkung, dazwischen läuft der weiche Rand aus
+    cursor.style.setProperty('--core', `${Math.max(0, 1 - brushVal(state.settings, m, 'Feather')) * 100}%`);
+    cursor.style.left = `${ox + f.x * f.dw}px`;
+    cursor.style.top = `${oy + f.y * f.dh}px`;
+    cursor.classList.toggle('dark', state.settings.lightBrushMode === 'dark');
+    state.lightCursor = cursor;
+    if (!cursor.isConnected) $('#marker-layer').append(cursor);
+  };
+  const hideCursor = () => {
+    state.lightCursor = null;
+    cursor.remove();
+  };
+
+  let live = null; // { id } des malenden Zeigers
+  const down = new Set(); // gedrückte Zeiger im Original (zweiter Finger = Zoomen statt Malen)
+  const dropLive = () => {
+    live = null;
+    state.lightLive = null;
+    renderMarkers();
+  };
+  img.addEventListener('pointerdown', (e) => {
+    if (!state.lightPaint || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    down.add(e.pointerId);
+    // Kein stopPropagation: Die Ansicht bekommt die Finger weiterhin (Zwei-Finger-Zoom); das Verschieben
+    // mit einem Finger bzw. der Maus übergeht der Mal-Modus selbst (bindZoom)
+    if (down.size > 1) {
+      if (live) dropLive(); // zweiter Finger: angefangenen Strich verwerfen, es wird gezoomt
+      return;
+    }
+    const f = imageFractionFromEvent(img, e);
+    if (!f) return;
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
+    const s = state.settings;
+    live = { id: e.pointerId };
+    const m = s.lightBrushMode === 'dark' ? -1 : 1;
+    state.lightLive = { m, r: round4(brushVal(s, m, 'BrushSize') / 100), p: [[round4(f.x), round4(f.y)]] };
+    renderMarkers();
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (!state.lightPaint) return;
+    if (e.pointerType !== 'touch') moveCursor(e);
+    const st = state.lightLive;
+    if (!live || e.pointerId !== live.id || !st) return;
+    const f = imageFractionClamped(img, e);
+    if (!f) return;
+    // ein Punkt je Viertel des Radius genügt (glatter Strich, kleine Einstellungen)
+    const last = st.p[st.p.length - 1];
+    const side = Math.max(f.dw, f.dh);
+    if (Math.hypot((f.x - last[0]) * f.dw, (f.y - last[1]) * f.dh) / side < st.r * 0.25) return;
+    st.p.push([round4(f.x), round4(f.y)]);
+    // nur den laufenden Strich verlängern – nicht alle (unscharfen) Striche neu aufbauen
+    const path = $('#marker-layer path.live');
+    if (path && state.lightGeo) path.setAttribute('d', strokePathD(st, state.lightGeo));
+    else renderMarkers();
+  });
+  const end = (e) => {
+    down.delete(e.pointerId);
+    if (!live || e.pointerId !== live.id) return;
+    live = null;
+    const st = state.lightLive;
+    state.lightLive = null;
+    if (st && state.lightPaint) setSetting('lightStrokes', [...state.settings.lightStrokes, st]);
+    else renderMarkers();
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+  // Finger, die außerhalb des Bildes losgelassen werden, ebenfalls austragen
+  const forget = (e) => down.delete(e.pointerId);
+  window.addEventListener('pointerup', forget);
+  window.addEventListener('pointercancel', forget);
+  img.addEventListener('pointerleave', (e) => { if (!live) hideCursor(); else if (e.pointerType === 'touch') hideCursor(); });
+  syncLightUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -5872,14 +6246,14 @@ const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipett
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
 function colorPickActive() {
   const r = state.baseResult;
-  return !!state.source && !state.perspEdit && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
+  return !!state.source && !state.perspEdit && !state.lightPaint && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
 }
 
 /** Zustand der Original-Ansicht: Klickpunkte fürs Freistellen, Pipette oder Farbe in der Liste zeigen. */
 function updatePickUi() {
   const s = state.settings;
   if (Eyedrop.target && !state.source) armEyedrop(null, true);
-  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source && !state.perspEdit;
+  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source && !state.perspEdit && !state.lightPaint;
   const pane = $('#pane-original');
   pane.classList.toggle('pickable', bgPick || colorPickActive() || !!Eyedrop.target);
   pane.dataset.pick = Eyedrop.target ? 'eyedrop' : bgPick ? (isSam(s.bgRemove) ? 'sam' : s.bgRemove) : 'colorlist';
@@ -5889,6 +6263,7 @@ function updatePickUi() {
 /** Pipette scharf schalten (target: { apply(hex), cancel() }) oder ausschalten (null; cancelled: abgebrochen). */
 function armEyedrop(target, cancelled = false) {
   if (target && state.perspEdit) setPerspEdit(false); // Pipette braucht das Arbeitsbild, nicht das unveränderte
+  if (target && state.lightPaint) setLightPaint(false); // Klicks gehören dann der Pipette
   const old = Eyedrop.target;
   Eyedrop.target = target || null;
   if (old && old !== target && cancelled && old.cancel) old.cancel();
@@ -5900,7 +6275,8 @@ function armEyedrop(target, cancelled = false) {
 const eyedropCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(LOUPE_PX, LOUPE_PX) : document.createElement('canvas');
 eyedropCanvas.width = eyedropCanvas.height = LOUPE_PX;
 function eyedropSample(img, e) {
-  const bmp = state.lastViewBase || (state.source && state.source.bitmap);
+  // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
+  const bmp = state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
   const f = imageFractionFromEvent(img, e);
   if (!bmp || !f) return null;
   const px = Math.min(bmp.width - 1, Math.floor(f.x * bmp.width));
@@ -6405,6 +6781,8 @@ function bindView() {
       if (e.button !== 0 && e.button !== 1) return;
       // Strg/Cmd + Ziehen = Datei herausziehen statt verschieben (Original und Ergebnis)
       if (e.button === 0 && (e.ctrlKey || e.metaKey)) return;
+      // Malen (Bereiche aufhellen): linke Taste bzw. ein Finger im Original malt statt zu verschieben
+      if (e.button === 0 && state.lightPaint && e.target.id === 'img-original') return;
       if (e.button === 1) e.preventDefault(); // kein Auto-Scroll-Modus
       drag = { scroller, x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false, id: e.pointerId };
     });
@@ -6573,7 +6951,8 @@ function renderMarkers() {
     ? state.settings.bgSeeds.map((p) => ({ ...p, positive: false }))
     : isSam(mode) ? state.settings.samPoints : [];
   layer.textContent = '';
-  if (!img.naturalWidth || (!points.length && !state.perspEdit)) return;
+  const paint = !!state.lightPaint && !!state.source;
+  if (!img.naturalWidth || (!points.length && !state.perspEdit && !paint)) return;
   // Lage des Bildinhalts (object-fit: contain) innerhalb des <img>
   const iw = img.clientWidth, ih = img.clientHeight;
   const sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
@@ -6583,6 +6962,7 @@ function renderMarkers() {
     renderPerspHandles(layer, { ox, oy, dw, dh });
     return;
   }
+  if (paint) renderLightStrokes(layer, { ox, oy, dw, dh });
   for (const p of points) {
     const m = document.createElement('div');
     m.className = `marker ${p.positive ? 'plus' : 'minus'}`;
@@ -6947,6 +7327,7 @@ bindOriginalDrag();
 bindCancel();
 bindEyedrop();
 bindPerspective();
+bindLight();
 bindColorPop();
 bindMerge();
 bindPerf();

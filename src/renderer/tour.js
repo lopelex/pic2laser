@@ -313,6 +313,34 @@ const Tour = (() => {
       ${t(80, 142, 'schräg fotografiert')} ${t(244, 142, 'gerade gezogen')}
     `),
 
+    // Bereiche aufhellen: Gesicht mit Schatten unter der Nase, Pinselstrich → schwarzer Fleck verschwindet
+    light: svg(`
+      <defs><clipPath id="tl-face"><ellipse cx="0" cy="0" rx="34" ry="44"/></clipPath></defs>
+      <g transform="translate(16 15)">
+        <rect width="132" height="110" rx="8" fill="${C.panel}"/>
+        <g transform="translate(66 56)">
+          <ellipse rx="34" ry="44" fill="#d9a184"/>
+          <g clip-path="url(#tl-face)"><ellipse cx="0" cy="14" rx="16" ry="7" fill="#8a5a45"/></g>
+          <ellipse cx="-13" cy="-10" rx="5" ry="3" fill="#2b1d18"/><ellipse cx="13" cy="-10" rx="5" ry="3" fill="#2b1d18"/>
+          <path d="M0 -6 L-5 8 H5Z" fill="#c48a6e"/>
+          <path d="M-11 25 Q0 31 11 25" stroke="#7a3b32" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M-14 14 H14" stroke="#facc15" stroke-width="12" stroke-linecap="round" opacity=".45"/>
+          <circle cx="16" cy="14" r="7" fill="none" stroke="#facc15" stroke-width="1.5"/>
+        </g>
+      </g>
+      ${arrow(156, 70, 176)}
+      <g transform="translate(184 15)">
+        <rect width="120" height="110" rx="8" fill="#fff"/>
+        <g transform="translate(60 56)">
+          <ellipse rx="34" ry="44" fill="none" stroke="#111" stroke-width="2.5"/>
+          <ellipse cx="-13" cy="-10" rx="5" ry="3" fill="#111"/><ellipse cx="13" cy="-10" rx="5" ry="3" fill="#111"/>
+          <path d="M-4 9 h2 M2 9 h2" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M-11 25 Q0 31 11 25" stroke="#111" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        </g>
+      </g>
+      ${t(82, 142, 'Schatten übermalen')} ${t(244, 142, 'kein schwarzer Fleck')}
+    `),
+
     // Regler, Doppelklick, ⓘ
     tune: svg(`
       ${frame(10, 10, 300, 130, C.panel)}
@@ -629,6 +657,17 @@ const Tour = (() => {
         verschiebst und glättest du die Schnittkante.</p>
         <p>Freistellen liegt im Bereich <b>Vorbereitung</b> – zusammen mit Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
         Bildanpassung und Gesichtern. Eingeklappt zeigt seine Kopfzeile, was davon eingeschaltet ist.</p>`,
+    },
+    {
+      title: 'Bereiche aufhellen',
+      art: ART.light,
+      // Abschnitt gibt es nicht im Relief – dann die Bildanpassung zeigen
+      target: () => (groupByTitle('Bereiche aufhellen') && !groupByTitle('Bereiche aufhellen').hidden ? groupByTitle('Bereiche aufhellen') : groupByTitle('Bildanpassung')),
+      html: `<p>Werden einzelne Stellen beim Umwandeln zu schwarzen Flecken – typisch ist der Schatten unter der Nase –,
+        setzt du das Häkchen <b>Bereiche aufhellen/abdunkeln</b>, drückst auf <b>Malen</b> und fährst im Original über die Stelle:
+        gelb = aufhellen, blau = abdunkeln. Die <b>Stärke</b> gilt für alle Striche, <b>Strg/Cmd+Z</b> nimmt den
+        letzten zurück, <b>Esc</b> beendet das Malen.</p>
+        <p>Für Porträts geht es auch automatisch: <b>Gesichter → Schatten im Gesicht aufhellen</b>.</p>`,
     },
     {
       title: '3 · Feinschliff',

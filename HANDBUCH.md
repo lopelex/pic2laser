@@ -208,7 +208,7 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | Bereich in der Seitenleiste | Abschnitte |
 |---|---|
 | (immer offen) | Modus |
-| **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Bildanpassung, Gesichter |
+| **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Bildanpassung, Bereiche aufhellen, Gesichter |
 | (immer offen) | Regler des Modus, z. B. Linien – die übrigen Modi stehen in [Abschnitt 6](#6-lasern) |
 | **Vektorisierung**, **Formen verbessern** | je ein eigener Bereich |
 | **Schrift & Konturen** | Schrift & Logos, Motivkontur, Umrisslinie |
@@ -306,8 +306,36 @@ Häkchen **Altes Foto restaurieren**, dann:
 Farben (je Kanal). Bei **Linien (KI-Strichzeichnung)** und **Relief** wirken sie auf das, was die KI erzeugt
 hat (Strichzeichnung bzw. Tiefenkarte) – beim Relief steuern Kontrast und Gamma so die Tiefenwirkung.
 
+### Bereiche aufhellen (alle außer Relief)
+
+Für einzelne Stellen, die beim Umwandeln zu dunkel oder zu hell werden – z. B. ein Schatten unter der Nase,
+am Hals oder eine Spiegelung.
+
+1. Häkchen **Bereiche aufhellen/abdunkeln** setzen – erst dann klappen die Regler auf – und **Malen** drücken. Das Original wird zur Malfläche, der Mauszeiger zeigt einen Kreis in Pinselgröße.
+2. **Pinsel** *Aufhellen* oder *Abdunkeln* wählen. Darunter stehen die Regler dieser Art – Aufhellen und
+   Abdunkeln haben je eigene **Pinselgröße**, **Stärke** und **Weicher Rand**. Die Pinselgröße gilt für neue Striche.
+3. Mit gedrückter Maustaste (am Handy mit dem Finger) über die Stelle fahren. Gelb markiert = aufhellen,
+   blau = abdunkeln. Nach jedem Strich rechnet das Ergebnis neu.
+4. **Stärke** und **Weicher Rand** einstellen – beide gelten für alle Striche der gewählten Art und lassen sich
+   jederzeit ändern (z. B. Aufhellen 60 %, Abdunkeln 30 %).
+   Weicher Rand 0 = harte Kante, 100 % = der Strich läuft von der Mitte an weich aus. Der gestrichelte innere
+   Kreis der Pinselspitze zeigt, bis wohin die volle Wirkung reicht.
+5. **Fertig** oder **Esc** beendet das Malen.
+
+- **Rückgängig** (beim Malen auch **Strg/Cmd+Z**) nimmt den letzten Strich zurück, **Alle löschen** alle.
+- Schwarz und Weiß bleiben erhalten, nur Grautöne werden heller bzw. dunkler. Zweimal über dieselbe Stelle
+  malen verstärkt nicht – dafür die Stärke erhöhen.
+- Beim Malen zoomt das Mausrad weiter, verschoben wird mit der mittleren Maustaste.
+- Ohne Häkchen bleiben die Striche erhalten, wirken aber nicht – so lässt sich vorher/nachher vergleichen.
+- Die Striche gehören zum Bild: Ein Preset lässt „Bereiche aufhellen“ samt Reglern unverändert, die Striche werden nicht in Presets gespeichert und beim Ändern der Ecken
+  (Verzerrung korrigieren) verworfen.
+
 ### Gesichter (alle außer Relief)
 
+- **Schatten im Gesicht aufhellen** mit Regler **Aufhellen** – gleicht großflächige Schatten auf der Haut
+  (unter Nase, Kinn, Augen, an der Wange) an die beleuchteten Stellen an, damit sie beim Umwandeln nicht zu
+  schwarzen Flecken werden. Augen, Brauen, Nasenlöcher, Lippenfuge, Haare und Bart bleiben dunkel.
+  Bleibt ein einzelner Schatten zurück, mit **Bereiche aufhellen** nachhelfen.
 - **Gesichtszüge hervorheben** – Augen, Brauen und Gesicht kontrastreicher (wirkt nach der Bildanpassung,
   vor der Umwandlung im Modus); im Modus Linien wird jedes
   Gesicht zusätzlich fein nachgezeichnet.
@@ -796,6 +824,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Rechtsklick** oder **Alt+Klick** ins Original | Bereich ausschließen (−) | nur bei „Objekt anklicken“ (MobileSAM, SAM 2.1) |
 | **Klick auf einen Klickpunkt** | Punkt entfernen | der Mauszeiger wird über einem Punkt zur Hand |
 | **Klick ins Original** (Modus Farben) | Farbe in der Ebenenliste zeigen | nur ohne Klickpunkte fürs Freistellen; mit Lupe |
+| **Malen, dann Ziehen im Original** | Bereiche aufhellen/abdunkeln | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
 | **Strg/Cmd gedrückt halten + Original ziehen** | Original herausziehen | aufbereitetes Original als PNG (restauriert, vergrößert, freigestellt) |
@@ -833,6 +862,9 @@ offen, gelten dessen eigene Tasten (siehe unten).
 
 ## 12. Tipps und Lösungen
 
+- **Schwarze Flecken im Gesicht (Schatten unter Nase oder Kinn):** Gesichter → *Schatten im Gesicht
+  aufhellen*; bei *Gesichtszüge hervorheben* den Regler *Nase* verringern; einzelne Reste mit *Bereiche
+  aufhellen* übermalen.
 - **Unsauberer Rand um das Motiv:** Maske verfeinern → *Kante verschieben* ins Minus, *Kante glätten* erhöhen.
 - **Zackige Umrisse bei kleinen Logos:** *Glatte Konturen (KI)* oder *KI-Vergrößerung 4×*.
 - **Schilder, Piktogramme, Technik:** *Formen begradigen* mit *Winkel einrasten*.
