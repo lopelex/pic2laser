@@ -5,6 +5,25 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.30.0 – 03.12.2026
+
+### Neu
+- **Ergebnis radieren:** Störende Reste wie schwarze Gehäusekanten oder Flecken vom Hintergrund lassen sich
+  direkt in der Ergebnis-Vorschau wegradieren – Knopf **Radieren** oben rechts im Ergebnis oder im Abschnitt
+  „Ergebnis radieren“ unter *Schrift & Konturen*. Was wegfällt, ist rot markiert. **Radiergröße** einstellbar,
+  **Rückgängig** bzw. Strg/Cmd+Z, **Alle löschen**, Esc beendet. Wirkt in allen Modi auf SVG, Rasterbilder und
+  Stickdateien; die Striche bleiben beim Ändern von Einstellungen erhalten und werden in der Historie gespeichert.
+
+### Geändert
+- **Scharfe Stichvorschau:** Die Stiche in der Ergebnis-Vorschau bleiben beim Hineinzoomen scharf, einzelne
+  Stiche sind gut zu erkennen.
+- In der Kopfzeile eines Bereichs steht nur noch ein **i**, es blendet alle Erklärungen darin ein.
+
+### Behoben
+- In der Kopfzeile „Modus“ standen mehrere **i** nebeneinander.
+- „Bereiche aufhellen“: Regler einer Pinselart mit Stärke 0 lösten eine unnötige Neuberechnung samt
+  KI-Strichzeichnung aus.
+
 ## 1.29.1 – 03.12.2026
 
 ### Geändert
