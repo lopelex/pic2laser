@@ -2097,10 +2097,12 @@ function lightSig(s, withShadow = true) {
   const parts = [];
   if (shadow) parts.push(`S${s.faceShadowStrength}${s.faceOrder === 'after' ? `@${maskKeyFor(s)}` : ''}`);
   if (brush) {
-    // nur Werte der Pinselarten, die tatsächlich vorkommen – ein Regler der anderen Art ändert nichts
-    const used = new Set(s.lightStrokes.map((st) => (st.m < 0 ? 'dark' : 'light')));
+    // nur Striche und Werte der Pinselarten, die tatsächlich wirken (Stärke > 0) – ein Regler einer
+    // ungenutzten Art und Striche mit Stärke 0 ändern nichts und dürfen keine Neuberechnung auslösen
+    const active = s.lightStrokes.filter((st) => brushVal(s, st.m, 'Strength') > 0);
+    const used = new Set(active.map((st) => (st.m < 0 ? 'dark' : 'light')));
     const vals = [...used].sort().map((k) => `${k[0]}${s[`${k}Strength`]}f${s[`${k}Feather`]}`).join('');
-    parts.push(`B${vals}:${hashStr(JSON.stringify(s.lightStrokes))}`);
+    parts.push(`B${vals}:${hashStr(JSON.stringify(active))}`);
   }
   return parts.join('|');
 }
@@ -2920,14 +2922,24 @@ function embroideryProblem(r, s, pat = null) {
 }
 
 /** Stiche als Vorschaubild (Fadenfarben, gleicher Maßstab wie das Ergebnis, höchstens 2400 px). */
+/** Bis zu so vielen Stichen zeigt die Ergebnis-Vorschau die Stiche als SVG, darüber als PNG. */
+const EMB_SVG_MAX_STITCHES = 60000;
+
 async function stitchPreviewBlob(r, s) {
   const pat = await planStitches(r, s);
   if (!pat || !pat.stats.stitches) return null;
   const [x0, y0, x1, y1] = pat.bounds;
+  const scale = Math.min(0.1 / (r.emb.mmPerPx * r.embCache.f), 2400 / Math.max(1, x1 - x0), 2400 / Math.max(1, y1 - y0)); // px je 0,1 mm
   // Als SVG: bleibt beim Zoomen scharf (ein PNG fester Größe wurde hochskaliert und unscharf).
   // Die natürliche Größe entspricht etwa der des Ergebnisses (nur für die Lage in der Ansicht).
-  const scale = Math.min(0.1 / (r.emb.mmPerPx * r.embCache.f), 2400 / Math.max(1, x1 - x0), 2400 / Math.max(1, y1 - y0)); // px je 0,1 mm
-  return new Blob([Embroidery.toSvg(pat, 12, scale)], { type: 'image/svg+xml' });
+  if (pat.stats.stitches <= EMB_SVG_MAX_STITCHES) return new Blob([Embroidery.toSvg(pat, 12, scale)], { type: 'image/svg+xml' });
+  // Sehr große Muster: ein SVG mit jedem Stich würde Anzeige und Zoom bremsen – PNG in hoher Auflösung
+  const big = Math.min(4096 / Math.max(1, x1 - x0), 4096 / Math.max(1, y1 - y0));
+  const sc = Math.max(scale, big);
+  const margin = 12;
+  const c = new OffscreenCanvas(Math.ceil((x1 - x0) * sc) + 2 * margin, Math.ceil((y1 - y0) * sc) + 2 * margin);
+  Embroidery.draw(c.getContext('2d'), pat, sc, margin - x0 * sc, margin - y0 * sc);
+  return c.convertToBlob({ type: 'image/png' });
 }
 
 const fmtInt = (v) => Math.round(v).toLocaleString('de-DE');

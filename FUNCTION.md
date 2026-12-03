@@ -508,7 +508,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Abschnitt „Stickdatei“ (nur mit einem Stickformat): **Stoff**, Faden schneiden ab, „Je Farbe einstellen…“;
     Anzeige von Stichzahl, Farben, Fadenschnitten, Größe und passendem Rahmen (100 × 100 / 130 × 180 mm).
     „Stiche in der Vorschau zeigen“ zeichnet die geplanten Stiche in Fadenfarbe (als SVG, `Embroidery.toSvg` –
-    bleibt beim Zoomen scharf). Diese Einstellungen
+    bleibt beim Zoomen scharf; über 60 000 Stiche als PNG mit bis zu 4096 px, damit Anzeige und Zoom flüssig bleiben). Diese Einstellungen
     ändern nur die Stickdatei (keine Neuberechnung) und bleiben wie die Exportformate beim Anwenden einer
     Vorlage erhalten.
   - **Stickparameter je Farbe (Automatik):** Der Stoff liefert die Grundwerte (Reihenabstand /
