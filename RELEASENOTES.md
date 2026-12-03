@@ -5,6 +5,20 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.29.0 – 03.12.2026
+
+### Neu
+- **Schatten im Gesicht aufhellen** (Vorbereitung → Gesichter): Schlagschatten auf der Haut, z. B. unter
+  Nase und Kinn, werden an die beleuchtete Haut angeglichen und beim Umwandeln nicht mehr zu schwarzen
+  Flecken. Augen, Brauen, Nasenlöcher, Lippen, Haare und Bart bleiben dunkel. Regler **Aufhellen**.
+- **Bereiche aufhellen** (Vorbereitung, eigenes Häkchen): Mit dem Pinsel im Original einzelne Stellen
+  aufhellen (gelb) oder abdunkeln (blau). Aufhellen und Abdunkeln haben je eigene **Pinselgröße**,
+  **Stärke** und **Weicher Rand**. Stärke und Rand lassen sich nachträglich ändern. **Rückgängig** bzw.
+  Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet das Malen. Am Handy malt ein Finger, zwei
+  Finger zoomen.
+- Beides wirkt in allen Modi außer Relief, auch auf die KI-Strichzeichnung. Neuer Tour-Schritt und Abschnitt
+  im Handbuch.
+
 ## 1.28.0 – 02.12.2026
 
 ### Neu
