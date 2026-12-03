@@ -1502,6 +1502,24 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 
 /* ---------- Verzerrung korrigieren: Ecken anpassen ---------- */
 .persp-buttons { margin: 6px 0 4px; flex-wrap: wrap; }
+/* Bereiche aufhellen: Pinselstriche und Pinselspitze über dem Original */
+.light-strokes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.light-strokes path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.light-strokes .light { stroke: #facc15; opacity: .4; }
+.light-strokes .dark { stroke: #3b82f6; opacity: .45; }
+.brush-cursor {
+  position: absolute; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  border: 1.5px solid #facc15; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.brush-cursor.dark { border-color: #60a5fa; }
+/* innerer Ring: Ende des vollen Kerns, außerhalb läuft der weiche Rand aus */
+.brush-cursor::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: var(--core, 45%); height: var(--core, 45%);
+  transform: translate(-50%, -50%); border-radius: 50%; border: 1px dashed rgba(250, 204, 21, .8);
+}
+.brush-cursor.dark::after { border-color: rgba(96, 165, 250, .85); }
+body.light-paint #img-original { cursor: crosshair; touch-action: none; }
+.light-buttons { margin: 2px 0 6px; flex-wrap: wrap; gap: 6px; }
 .persp-outline { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .persp-outline .edge { fill: rgba(56, 189, 248, .12); stroke: #38bdf8; stroke-width: 2; stroke-linejoin: round; }
 .persp-outline .grid { fill: none; stroke: rgba(56, 189, 248, .75); stroke-width: 1; stroke-dasharray: 5 4; }

@@ -313,8 +313,65 @@
           <label class="check"><input type="checkbox" data-key="invert" /> Invertieren</label>
         </section>
 
+        <section class="group compact" data-sum="Bereiche" data-mode="vector edges dither sine color">
+          <h3>Bereiche aufhellen</h3>
+          <label class="check" title="Einzelne Stellen mit dem Pinsel im Original aufhellen oder abdunkeln"><input type="checkbox" data-key="lightOn" /> Bereiche aufhellen/abdunkeln</label>
+          <div data-show="lightOn">
+            <div class="row light-buttons">
+              <button type="button" class="btn btn-small" id="btn-light-paint" aria-pressed="false" title="Im Original über Stellen malen, die heller oder dunkler werden sollen (z. B. Schatten unter der Nase). Esc oder „Fertig“ beendet das Malen.">Malen</button>
+              <button type="button" class="btn btn-small" id="btn-light-undo" title="Letzten Strich zurücknehmen (beim Malen auch Strg/Cmd+Z)">Rückgängig</button>
+              <button type="button" class="btn btn-small" id="btn-light-clear">Alle löschen</button>
+            </div>
+            <label class="field">
+              <span>Pinsel</span>
+              <select data-key="lightBrushMode">
+                <option value="light">Aufhellen</option>
+                <option value="dark">Abdunkeln</option>
+              </select>
+            </label>
+            <div data-if="lightBrushMode:light">
+              <label class="slider" title="Radius neuer Striche zum Aufhellen in % der längeren Bildseite">
+                <span>Pinselgröße <output data-for="lightBrushSize"></output></span>
+                <input type="range" data-key="lightBrushSize" min="0.5" max="20" step="0.5" />
+              </label>
+              <label class="slider" title="Gilt für alle Striche zum Aufhellen und lässt sich nachträglich ändern">
+                <span>Stärke <output data-for="lightStrength"></output></span>
+                <input type="range" data-key="lightStrength" min="0" max="1" step="0.05" />
+              </label>
+              <label class="slider" title="Wie weich der Rand der Striche zum Aufhellen ausläuft: 0 = harte Kante, 100 % = von der Mitte an weich. Gilt für alle diese Striche und lässt sich nachträglich ändern.">
+                <span>Weicher Rand <output data-for="lightFeather"></output></span>
+                <input type="range" data-key="lightFeather" min="0" max="1" step="0.05" />
+              </label>
+            </div>
+            <div data-if="lightBrushMode:dark">
+              <label class="slider" title="Radius neuer Striche zum Abdunkeln in % der längeren Bildseite">
+                <span>Pinselgröße <output data-for="darkBrushSize"></output></span>
+                <input type="range" data-key="darkBrushSize" min="0.5" max="20" step="0.5" />
+              </label>
+              <label class="slider" title="Gilt für alle Striche zum Abdunkeln und lässt sich nachträglich ändern">
+                <span>Stärke <output data-for="darkStrength"></output></span>
+                <input type="range" data-key="darkStrength" min="0" max="1" step="0.05" />
+              </label>
+              <label class="slider" title="Wie weich der Rand der Striche zum Abdunkeln ausläuft: 0 = harte Kante, 100 % = von der Mitte an weich. Gilt für alle diese Striche und lässt sich nachträglich ändern.">
+                <span>Weicher Rand <output data-for="darkFeather"></output></span>
+                <input type="range" data-key="darkFeather" min="0" max="1" step="0.05" />
+              </label>
+            </div>
+            <p class="hint info">Für einzelne Stellen, die beim Umwandeln zu dunkel oder zu hell werden – etwa ein Schatten unter der Nase oder am Hals. <b>Malen</b> drücken und im Original mit gedrückter Maustaste über die Stelle fahren: gelb = aufhellen, blau = abdunkeln. Schwarz und Weiß bleiben dabei erhalten, nur Grautöne verschieben sich. Aufhellen und Abdunkeln haben je eigene Pinselgröße, Stärke und weichen Rand – unter „Pinsel“ stehen die Regler der gewählten Art. Stärke und weicher Rand gelten für alle Striche dieser Art. Pinselart und -größe gelten für neue Striche. Mausrad zoomt auch beim Malen, verschieben mit der mittleren Maustaste.</p>
+            <p class="hint status" id="light-info"></p>
+          </div>
+        </section>
+
         <section class="group compact" data-sum="Gesichter" data-mode="vector edges dither sine color">
           <h3>Gesichter</h3>
+          <label class="check" title="Hellt großflächige Schatten auf der Haut auf (unter Nase, Kinn und Augen, an der Wange) – Augen, Brauen, Nasenlöcher und Lippen bleiben dunkel"><input type="checkbox" data-key="faceShadow" /> Schatten im Gesicht aufhellen</label>
+          <div data-show="faceShadow">
+            <label class="slider">
+              <span>Aufhellen <output data-for="faceShadowStrength"></output></span>
+              <input type="range" data-key="faceShadowStrength" min="0" max="1" step="0.05" />
+            </label>
+            <p class="hint info">Gleicht die Helligkeit der Haut an die beleuchteten Stellen an. So werden Schlagschatten unter der Nase oder am Kinn beim Umwandeln nicht zu schwarzen Flecken. Feine dunkle Details wie Augen, Brauen, Nasenlöcher und Lippenfuge bleiben, ebenso Haare und Bart. Wirkt nur auf erkannte Gesichter. Für einzelne andere Stellen gibt es <b>Bereiche aufhellen</b>.</p>
+          </div>
           <label class="check"><input type="checkbox" data-key="faceBoost" /> Gesichtszüge hervorheben</label>
           <div data-show="faceBoost">
             <label class="field" title="„Genau“ zerlegt jedes Gesicht per Face Parsing in Haut, Augen, Nase und Lippen – Mund, Nase, Kinn und Wangen werden dann genau dort verstärkt, auch bei geneigtem oder seitlich gedrehtem Kopf.">
@@ -352,9 +409,9 @@
               <span>Wangen <output data-for="cheekStrength"></output></span>
               <input type="range" data-key="cheekStrength" min="0" max="2" step="0.1" />
             </label>
-            <p class="hint info">Erkennt Gesichter per KI und betont Augen, Brauen, Nase und Mund. „Mund“, „Nase“, „Kinn“ und „Wangen“ verstärken diese Bereiche zusätzlich (0 = aus). Im Modus <b>Linien</b> wird jedes Gesicht zusätzlich in hoher Auflösung nachgezeichnet, im Modus <b>Farben</b> wirkt die Betonung auf die Helligkeit (der Farbton bleibt).</p>
-            <p class="hint status" id="face-info"></p>
+            <p class="hint info">Erkennt Gesichter per KI und betont Augen, Brauen, Nase und Mund. „Mund“, „Nase“, „Kinn“ und „Wangen“ verstärken diese Bereiche zusätzlich (0 = aus). Im Modus <b>Linien</b> wird jedes Gesicht zusätzlich in hoher Auflösung nachgezeichnet, im Modus <b>Farben</b> wirkt die Betonung auf die Helligkeit (der Farbton bleibt). Wird der Schatten unter der Nase zu dunkel, „Nase“ verringern.</p>
           </div>
+          <p class="hint status" id="face-info"></p>
         </section>
         </div>
       </div>
