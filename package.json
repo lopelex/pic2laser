@@ -1,6 +1,6 @@
 {
   "name": "pic2laser",
-  "version": "1.29.1",
+  "version": "1.30.0",
   "description": "Bilder in Schwarz-Weiß-SVGs für LightBurn umwandeln",
   "main": "src/main/main.js",
   "scripts": {
