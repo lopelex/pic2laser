@@ -384,6 +384,25 @@ stehen zwei Linien übereinander. Die obere schließt „Exportformate“ ab: Di
 ist der Rand des Bereichs „Ausgabe“, nach dem nichts mehr kommt. **Lösung:** Die letzte *sichtbare* Gruppe
 eines Bereichs hat keine Linie mehr, der letzte Bereich unten nur noch eingeklappt.
 
+## Mehrere Info-Symbole in der Kopfzeile „Modus“ – ✅ behoben
+**Ort:** `src/renderer/app.js` (`bindInfoToggles`). **So tritt es auf:** Seit die Einstellungen des Modus ein
+eigener Bereich sind, hängt jeder Modus-Abschnitt (Linien, Wellen, Farben, Relief, Dithering) sein eigenes **i**
+an dieselbe Kopfzeile. **Folgen:** In der Kopfzeile standen mehrere **i** nebeneinander. **Lösung:** Eine Kopfzeile
+hat nur noch ein gemeinsames **i** für alle Erklärungen ihres Bereichs.
+
+## Neuberechnung durch wirkungslose Pinsel-Regler – ✅ behoben
+**Ort:** `src/renderer/app.js` (`lightSig`). **So tritt es auf:** „Bereiche aufhellen“ mit Strichen zum Abdunkeln,
+deren Stärke auf 0 steht, dann *Weicher Rand* fürs Abdunkeln verschieben (oder einen weiteren solchen Strich
+malen). **Folgen:** Komplette Neuberechnung samt KI-Strichzeichnung, obwohl sich am Bild nichts ändert – der
+Schlüssel zählte auch Pinselarten mit Stärke 0. **Lösung:** Schlüssel nur aus Strichen und Werten der Arten mit
+Stärke > 0.
+
+## Unscharfe Stichvorschau beim Zoomen – ✅ behoben
+**Ort:** `src/renderer/app.js` (`stitchPreviewBlob`). **So tritt es auf:** Stickformat wählen, „Stiche in der
+Vorschau zeigen“ an, in die Ergebnis-Vorschau zoomen. **Folgen:** Die Stiche wurden als PNG fester Größe
+gezeichnet und hochskaliert, Kanten und Stiche verschwammen. **Lösung:** Vorschau als SVG
+(`Embroidery.toSvg`); sehr große Muster (über 60 000 Stiche) als PNG mit bis zu 4096 px.
+
 ## Kein App-Symbol unter Linux – ✅ behoben
 **Ort:** `src/main/main.js` (`new BrowserWindow`). **So tritt es auf:** App unter Linux starten (AppImage oder
 `npm start`). **Folgen:** Titelleiste, Taskleiste und Alt+Tab zeigen statt des Pic2Laser-Symbols ein

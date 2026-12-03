@@ -328,6 +328,28 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - im SVG als **rote Linie** (eigene Ebene in LightBurn, z. B. zum Ausschneiden)
   - in PNG/JPG/BMP als **schwarze Linie** – mit gleicher Größe und Lage wie das SVG
 
+## Ergebnis radieren
+
+- **Radierer im Ergebnis:** *Radieren* (Abschnitt „Ergebnis radieren“ unter Schrift & Konturen oder der
+  Knopf oben rechts in der Ergebnis-Vorschau) schaltet das Ergebnis in einen Radier-Modus: Linke Maustaste
+  bzw. ein Finger radiert statt zu verschieben, Mausrad zoomt weiter, die mittlere Maustaste verschiebt.
+  Radierte Stellen sind rot markiert, ein roter Kreis zeigt die **Radiergröße** (0,25–15 % der längeren
+  Bildseite, gilt für neue Striche, keine Neuberechnung). *Fertig* oder Esc beendet, Strg/Cmd+Z bzw.
+  *Rückgängig* nimmt den letzten Strich zurück, *Alle löschen* entfernt alle. Gedacht für störende Reste
+  wie schwarze Kanten oder Flecken vom Hintergrund.
+- **Wirkung:** harte Maske in Arbeitsgröße (`eraseMask` im Pipeline-Worker), direkt nach der
+  Bildverarbeitung des Modus: Binärbild aus, Graustufen weiß, Relief-Transparenz und Freistell-Alpha 0
+  (zählt damit auch für die Umrisslinie als Hintergrund); Motivkontur wird an radierten Stellen ebenfalls
+  entfernt. Wellen: radierte Stellen bleiben ohne Wellen. Farben: radierte Pixel gelten als durchsichtig
+  (`opaque = 0`) vor der Farbtrennung und werden danach wieder geleert (Glätten und Kleinstflächen füllen
+  leere Lücken sonst auf). Hinweis: Potrace verwirft auch Löcher unter `turdSize` – ein winziges radiertes
+  Loch in einer schwarzen Fläche kann im SVG zulaufen. SVG, Rasterexporte, Vereinigen und Stickdateien folgen dem Ergebnis.
+- **Koordinaten:** Anteile am Ergebnis **ohne** den Rand der Umrisslinie (die Vorschau zeigt ihn mit, die
+  Umrechnung berücksichtigt `outline.pad`). Beim Vereinigen mit einem Historie-Eintrag ist Radieren aus
+  (andere Maße); während des Radierens zeigt die Vorschau die Flächen statt der Stiche.
+- Einstellungen: `eraseStrokes` (je Bild: `[{ r, p: [[x, y], …] }]`; nicht in Presets, wohl aber in der
+  Historie; wird beim Entzerren und bei einem neuen Bild verworfen), `eraseBrushSize`.
+
 ## Presets
 
 - **84 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
@@ -487,7 +509,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     Startpunkt im Blockkopf, nicht als langer Stich). Höchstens 255 Farbblöcke.
   - Abschnitt „Stickdatei“ (nur mit einem Stickformat): **Stoff**, Faden schneiden ab, „Je Farbe einstellen…“;
     Anzeige von Stichzahl, Farben, Fadenschnitten, Größe und passendem Rahmen (100 × 100 / 130 × 180 mm).
-    „Stiche in der Vorschau zeigen“ zeichnet die geplanten Stiche in Fadenfarbe. Diese Einstellungen
+    „Stiche in der Vorschau zeigen“ zeichnet die geplanten Stiche in Fadenfarbe (als SVG, `Embroidery.toSvg` –
+    bleibt beim Zoomen scharf; über 60 000 Stiche als PNG mit bis zu 4096 px, damit Anzeige und Zoom flüssig bleiben). Diese Einstellungen
     ändern nur die Stickdatei (keine Neuberechnung) und bleiben wie die Exportformate beim Anwenden einer
     Vorlage erhalten.
   - **Stickparameter je Farbe (Automatik):** Der Stoff liefert die Grundwerte (Reihenabstand /

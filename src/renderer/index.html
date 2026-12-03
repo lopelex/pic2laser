@@ -818,6 +818,21 @@
             <p class="hint info">Im SVG rote Linie = eigene Ebene in LightBurn, z.&nbsp;B. zum Ausschneiden. In exportierten Bildern (PNG/JPG/BMP) als schwarze Linie enthalten – gleiche Größe und Lage wie das SVG.</p>
           </div>
         </section>
+
+        <section class="group" data-sum="Radieren">
+          <h3>Ergebnis radieren</h3>
+          <div class="row light-buttons">
+            <button type="button" class="btn btn-small" id="btn-erase-paint" aria-pressed="false" title="Im Ergebnis über Stellen fahren, die nicht graviert werden sollen (z. B. schwarze Kanten). Esc oder „Fertig“ beendet das Radieren.">Radieren</button>
+            <button type="button" class="btn btn-small" id="btn-erase-undo" title="Letzten Radierstrich zurücknehmen (beim Radieren auch Strg/Cmd+Z)">Rückgängig</button>
+            <button type="button" class="btn btn-small" id="btn-erase-clear">Alle löschen</button>
+          </div>
+          <label class="slider" title="Radius neuer Radierstriche in % der längeren Bildseite">
+            <span>Radiergröße <output data-for="eraseBrushSize"></output></span>
+            <input type="range" data-key="eraseBrushSize" min="0.25" max="15" step="0.25" />
+          </label>
+          <p class="hint info">Entfernt störende Reste aus dem Ergebnis, etwa schwarze Kanten oder Flecken vom Hintergrund. <b>Radieren</b> drücken (oder den Knopf oben rechts im Ergebnis) und im Ergebnis mit gedrückter Maustaste über die Stellen fahren – rot markiert, was wegfällt. Radierte Stellen werden nicht graviert und fehlen auch im SVG und in der Stickdatei. Die Striche bleiben erhalten, wenn du Einstellungen änderst. Mausrad zoomt auch beim Radieren, verschieben mit der mittleren Maustaste.</p>
+          <p class="hint status" id="erase-info"></p>
+        </section>
         </div>
       </div>
 
@@ -923,7 +938,8 @@
         <div class="pane checker" id="pane-result">
           <div class="pane-label">Ergebnis</div>
           <div class="pane-info" id="result-info" hidden></div>
-          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /></div>
+          <button type="button" class="pane-tool" id="btn-erase-quick" hidden aria-pressed="false" title="Störende Reste im Ergebnis wegradieren (z. B. schwarze Kanten). Esc oder „Fertig“ beendet das Radieren.">Radieren</button>
+          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div></div>
           <div class="busy" id="busy"><div class="spinner"></div></div>
         </div>
 
