@@ -6,8 +6,9 @@
  * Aufrufe gehen per fetch an den Server im Hauptprozess (src/main/web-server.js), Ereignisse wie der
  * Download-Fortschritt kommen über einen dauerhaft offenen Ereignisstrom.
  *
- * Was nur am PC geht (Dateidialoge, Dateimanager, Drag & Drop, Updates), ersetzt die Brücke:
+ * Was nur am PC geht (Dateidialoge, Dateimanager, Drag & Drop), ersetzt die Brücke:
  * Bild öffnen über die Dateiauswahl des Browsers (am Handy auch die Kamera), Export als Download.
+ * Updates stößt das Handy am PC an; nach dem Neustart lädt die Seite die neue Oberfläche.
  *
  * Braucht Wire (wire.js) und muss vor allen anderen Skripten laufen.
  */
@@ -203,13 +204,37 @@
   let wasConnected = false;
   let connected = false; // Ereignisstrom offen und begrüßt
   let eventsCtrl = null;
+  let pageVersion = null; // Version des PCs, als diese Seite geladen wurde (aus dem ersten „web-hello“)
+  let updating = false; // PC hat die Installation angenommen (oder Antwort offen): Unterbrechung ist erwartet
+  let lastUpdate = null; // letzter Update-Status vom PC (für openPage)
+  on('update-state', (s) => { lastUpdate = s; });
+  const RELEASES = 'https://github.com/lopelex/pic2laser/'; // wie PAGE_PREFIX in updater.js
 
   function dispatch(msg) {
     if (msg.channel === 'web-hello') {
+      const version = msg.payload?.version || null;
+      if (!wasConnected) pageVersion = version;
+      // nach einem Neustart des PCs (z. B. Update): andere Version → neue Oberfläche laden
+      else if (version && pageVersion && version !== pageVersion) {
+        location.reload();
+        return;
+      }
       wasConnected = true;
       connected = true;
       if (banner) banner.hidden = true; // auch „Verbinde …“ nach der Code-Eingabe
       readyResolve();
+      // Update-Status nach dem (Neu-)Verbinden abgleichen – Ereignisse während der Unterbrechung fehlen
+      call('update-state').then((s) => {
+        // wieder da mit derselben Version: Installiert der PC noch (Wartezeit läuft, beendet sich gleich),
+        // weiter warten – sonst wurde nichts installiert (z. B. Auftrag nie angekommen, Austausch gescheitert)
+        if (updating && !s?.installing) {
+          updating = false;
+          notice('Pic2Laser am PC läuft noch in der bisherigen Version – das Update wurde nicht installiert.', { reload: true });
+        }
+        for (const cb of listeners['update-state'] || []) {
+          try { cb(s); } catch (err) { console.error(err); }
+        }
+      }).catch(() => {});
       return;
     }
     if (msg.channel === 'web-replaced') {
@@ -281,7 +306,8 @@
     if (stopped) return;
     // bis zur neuen Verbindung warten neue Aufrufe
     ready = new Promise((r) => { readyResolve = r; });
-    if (wasConnected) notice('Verbindung zu Pic2Laser am PC unterbrochen – verbinde neu …');
+    if (updating) notice('Pic2Laser am PC wird aktualisiert und neu gestartet – verbinde neu …');
+    else if (wasConnected) notice('Verbindung zu Pic2Laser am PC unterbrochen – verbinde neu …');
     else notice('Pic2Laser am PC ist nicht erreichbar – läuft die App und ist „Handy-Zugriff“ eingeschaltet?');
     setTimeout(connect, 2000);
   }
@@ -458,10 +484,33 @@
     version: () => call('app-version'),
     manual: () => call('manual-read'),
     update: {
-      state: async () => ({ phase: 'idle' }),
-      check: async () => ({ phase: 'idle' }),
-      download: noop, cancel: noop, install: noop, openPage: noop,
-      onState: () => noop,
+      state: () => call('update-state').then((s) => { lastUpdate = s; return s; }),
+      check: () => call('update-check'),
+      download: () => call('update-download'),
+      cancel: () => call('update-cancel'),
+      async install() {
+        // „updating“ erst, wenn der PC angenommen hat (oder die Antwort abriss) – nicht schon während der Anfrage:
+        // lehnt der PC ab, war die Unterbrechung kein Update
+        try {
+          const r = await call('update-install');
+          if (r?.quitting) updating = true;
+          return r;
+        } catch (err) {
+          if (!(err instanceof TypeError)) throw err;
+          // Netzwerkfehler: Ob der PC den Auftrag bekommen hat, ist offen. Neu verbinden – „web-hello“ klärt es:
+          // neue Version → Seite neu laden; dieselbe und der PC installiert nicht → „nicht installiert“
+          updating = true;
+          forceReconnect();
+          return { quitting: true };
+        }
+      },
+      // die Release-Seite im Browser des Handys öffnen (nicht am PC); synchron, sonst blockt iOS das Fenster
+      openPage() {
+        const url = lastUpdate?.latest?.pageUrl || '';
+        window.open(url.startsWith(RELEASES) ? url : `${RELEASES}releases/latest`, '_blank', 'noopener');
+      },
+      onRemoteInstall: () => noop,
+      onState: (cb) => on('update-state', cb),
     },
     trace: (image, params, lane) => call('trace', image, params, lane),
     system: { profile: () => call('system-profile') },

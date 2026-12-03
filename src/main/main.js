@@ -20,7 +20,7 @@ const { createWebServer } = require('./web-server');
 const DESKTOP_ONLY = new Set([
   'open-image', 'export-files', 'history-export-svg', 'show-in-folder', 'history-open-folder',
   'drag-prepare', 'camera-access',
-  'update-check', 'update-download', 'update-cancel', 'update-install', 'update-open-page',
+  'update-open-page', // das Handy öffnet die Release-Seite selbst
   'web-status', 'web-set', 'web-rotate',
 ]);
 const webHandlers = {};
@@ -136,6 +136,7 @@ function createWindow() {
     // Update-Prüfung beim Start und alle 24 h (läuft nur einmal an, auch wenn das Fenster neu öffnet)
     updater.start((s) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-state', s);
+      webServer.send('update-state', webUpdateState(s)); // auch das Handy kann das Update anstoßen
     });
     if (crashedGpuModel) {
       const model = crashedGpuModel;
@@ -293,11 +294,63 @@ ipc.handle('app-version', () => app.getVersion());
 // Handbuch (F1): liegt im App-Verzeichnis bzw. im asar-Paket
 ipc.handle('manual-read', () => fs.readFile(path.join(app.getAppPath(), 'HANDBUCH.md'), 'utf8'));
 
-ipc.handle('update-state', () => updater.getState());
-ipc.handle('update-check', () => updater.check({ manual: true }));
-ipc.handle('update-download', () => updater.startDownload());
+// Handy: ohne Pfade am PC (enthalten den Benutzernamen) – Windows-Laufwerk, UNC oder absoluter POSIX-Pfad;
+// „https://…“ bleibt (vor dem „/“ steht dort „:“ bzw. „/“)
+const stripPaths = (msg) => String(msg ?? '')
+  .replace(/(?:\b[A-Za-z]:[\\/]|\\\\)[^\s'"„“,;)]+/g, '…')
+  .replace(/(?<![\w:/.])\/[^\s'"„“,;)]+/g, '…');
+// Handy: Status ohne Dateipfade (geladene Version, entpacktes Paket) und ohne Pfade in Fehlermeldungen
+function webUpdateState(s) {
+  const { file, staged, ...rest } = s;
+  return {
+    ...rest,
+    error: rest.error ? stripPaths(rest.error) : rest.error,
+    remoteInstall: remoteInstallable(s),
+    installing: remoteInstallPending || updater.isInstalling(),
+  };
+}
+let remoteInstallPending = false; // Handy hat installiert, die Wartezeit am PC läuft
+/** Fehler fürs Handy ohne Pfade am PC weitergeben. */
+async function forWeb(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    throw new Error(stripPaths(err?.message || err));
+  }
+}
+// Vom Handy nur installieren, was ohne jemanden am PC durchläuft und Pic2Laser selbst neu startet:
+// automatisches Update ohne Administratorrechte (UAC-Abfrage bzw. Installer-Fenster bräuchten einen Klick am PC)
+const remoteInstallable = (s) => s.latest?.installKind === 'auto' && !s.elevate;
+const REMOTE_INSTALL_DELAY = 3000;
+
+ipc.handle('update-state', (e) => (e?.web ? webUpdateState(updater.getState()) : updater.getState()));
+ipc.handle('update-check', async (e) => {
+  const s = await updater.check({ manual: true });
+  return e?.web ? webUpdateState(s) : s;
+});
+ipc.handle('update-download', async (e) => {
+  if (!e?.web) return updater.startDownload();
+  return forWeb(async () => webUpdateState(await updater.startDownload()));
+});
 ipc.handle('update-cancel', () => updater.cancelDownload());
-ipc.handle('update-install', () => updater.install());
+ipc.handle('update-install', async (e) => {
+  if (!e?.web) return updater.install(); // install() selbst läuft nur einmal
+  // schon unterwegs (zweimal getippt, oder der PC installiert gerade selbst): nichts doppelt anstoßen
+  if (remoteInstallPending || updater.isInstalling()) return { quitting: true };
+  const s = updater.getState();
+  if (s.phase !== 'ready') throw new Error('Es ist noch keine neue Version geladen.');
+  if (!remoteInstallable(s)) throw new Error('Dieses Update muss am PC bestätigt werden – bitte dort installieren.');
+  remoteInstallPending = true;
+  try {
+    // am PC Bescheid geben, bevor sich das Fenster schließt (dort arbeitet vielleicht gerade jemand)
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-remote-install', REMOTE_INSTALL_DELAY);
+    await new Promise((r) => setTimeout(r, REMOTE_INSTALL_DELAY));
+    return await forWeb(() => updater.install());
+  } finally {
+    // bei Erfolg beendet sich Pic2Laser, isInstalling() bleibt wahr; bei einem Fehler wieder frei
+    remoteInstallPending = false;
+  }
+});
 ipc.handle('update-open-page', () => updater.openPage());
 
 ipc.handle('trace', (e, image, params, lane) => {
@@ -775,6 +828,7 @@ let webError = null;
 
 const webServer = createWebServer({
   handlers: webHandlers,
+  version: app.getVersion(),
   staticRoot: path.join(__dirname, '..', 'renderer'),
   // Handy weg (abgelöst, Freigabe aus, nicht zurückgekommen): seine Vektorisierungen nicht weiterrechnen
   onSessionEnd: () => { for (const t of Object.values(webTracers)) t.cancel({ prestart: false }); },

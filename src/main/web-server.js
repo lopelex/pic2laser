@@ -102,10 +102,11 @@ function tokenMatches(header, token) {
  * onSessionEnd(session): Gerät endgültig weg (abgelöst, Freigabe aus, neuer Code oder nach einem
  * Verbindungsabbruch nicht innerhalb von reconnectGrace ms zurück). main.js bricht dann die
  * Vektorisierungen des Handys ab; KI-Berechnungen laufen im gemeinsamen KI-Prozess zu Ende.
+ * version: App-Version, geht mit „web-hello“ ans Gerät (nach einem Update lädt es die Seite neu).
  */
 function createWebServer({
   handlers, staticRoot, onChange = () => {}, onSessionEnd = () => {}, log = console,
-  maxBody = MAX_BODY, reconnectGrace = 30000,
+  maxBody = MAX_BODY, reconnectGrace = 30000, version = null,
 }) {
   let server = null;
   let token = null;
@@ -205,7 +206,7 @@ function createWebServer({
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders();
-    push(client, 'web-hello', { session });
+    push(client, 'web-hello', { session, version });
     // regelmäßig ein Lebenszeichen, damit WLAN-Router und Handy die Verbindung nicht schließen
     const ping = setInterval(() => push(client, 'web-ping', null), 25000);
     const close = () => {

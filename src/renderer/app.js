@@ -7369,6 +7369,14 @@ function bindUpdates() {
     if (s.phase === 'error' && s.error) {
       msg.textContent = s.error;
       msg.style.color = 'var(--danger)';
+    } else if (s.phase === 'ready' && WEB && s.remoteInstall) {
+      msg.textContent = '„Jetzt neu starten“ installiert das Update am PC und startet Pic2Laser dort neu. Die Verbindung ist '
+        + 'kurz unterbrochen, danach lädt diese Seite von selbst neu – nicht gespeicherte Ergebnisse hier und am PC vorher sichern.';
+    } else if (s.phase === 'ready' && WEB) {
+      // UAC-Abfrage, Installer-Fenster oder Datei von Hand: braucht jemanden am PC
+      msg.textContent = l.installKind === 'file'
+        ? `Am PC: ${FILE_HINT[s.platform] || FILE_HINT.linux}`
+        : 'Das Update ist geladen. Zum Installieren muss am PC bestätigt werden – bitte dort „Update bereit“ wählen.';
     } else if (s.phase === 'ready' && auto) {
       msg.textContent = 'Wird beim Beenden von Pic2Laser automatisch installiert. „Jetzt neu starten“ installiert sofort – '
         + 'nicht gespeicherte Ergebnisse vorher exportieren oder in der Historie speichern.';
@@ -7386,11 +7394,14 @@ function bindUpdates() {
       msg.textContent = '';
     }
 
+    // leerer Bereich ohne Rand (per hidden statt :has() – ältere Handy-Browser kennen :has() nicht)
+    $('#update-status').hidden = prog.hidden && !msg.textContent;
     $('#update-page').hidden = !l.asset; // ohne Datei ist der Hauptknopf schon die Download-Seite
     $('#update-cancel').hidden = s.phase !== 'downloading';
     $('#update-later').hidden = s.phase === 'downloading' && !auto;
     $('#update-later').textContent = s.phase === 'downloading' ? 'Schließen' : 'Später';
-    action.hidden = s.phase === 'downloading';
+    // im Browser nur installieren, was ohne Klick am PC durchläuft (kein UAC, kein Installer-Fenster, keine Datei)
+    action.hidden = s.phase === 'downloading' || (WEB && s.phase === 'ready' && !s.remoteInstall);
     action.disabled = false;
     if (s.phase === 'ready') {
       action.textContent = auto ? 'Jetzt neu starten' : l.installKind === 'installer' ? 'Installieren & beenden' : 'Im Ordner zeigen';
@@ -7407,7 +7418,10 @@ function bindUpdates() {
     render();
     if (prev.phase === next.phase) return;
     const auto = next.latest?.installKind === 'auto';
-    if (next.phase === 'ready' && auto) {
+    if (next.phase === 'ready' && WEB) {
+      // Handy: „beim Beenden“ gilt für den PC, nicht für den Browser
+      if (!dlg.open) toast(`Update ${next.latest.version} ist geladen.`, false, { label: next.remoteInstall ? 'Jetzt neu starten' : 'Details', action: () => (next.remoteInstall ? restartForUpdate() : dlg.showModal()) });
+    } else if (next.phase === 'ready' && auto) {
       // fertig geladen: Hinweis mit Sofort-Neustart (sonst beim Beenden)
       if (!dlg.open) toast(`Update ${next.latest.version} ist bereit – wird beim Beenden installiert.`, false, { label: 'Jetzt neu starten', action: () => restartForUpdate() });
     } else if (next.phase === 'available' && !prev.newer && !dlg.open) {
@@ -7429,6 +7443,10 @@ function bindUpdates() {
 
   window.api.update.onState(apply);
   window.api.update.state().then(apply).catch(() => {});
+  // PC: Das Handy hat die Installation angestoßen – kurz vor dem Neustart Bescheid geben
+  window.api.update.onRemoteInstall?.((ms) => {
+    toast(`Das Update wird vom Handy aus installiert – Pic2Laser startet in ${Math.round(ms / 1000)} Sekunden neu.`, true);
+  });
 
   btn.addEventListener('click', () => { render(); dlg.showModal(); });
   $('#appVersion').addEventListener('click', () => {

@@ -333,6 +333,12 @@ Home-Bildschirm nur ein Buchstabe oder ein Bildschirmfoto. **Lösung:** Symbole 
 (aus `logo/`), `<link rel="icon">`, `apple-touch-icon` und `manifest.webmanifest` (`display: standalone`);
 der Server liefert `.webmanifest` aus.
 
+### W9. Download-Fortschritt im Update-Dialog nicht sichtbar – ✅ behoben
+**Ort:** `src/renderer/index.html`, `src/renderer/styles.css` (Update-Dialog). **So tritt es auf:** Update mit
+langen Release-Notes laden. **Folgen:** Fortschrittsbalken und Hinweis standen unter den Notizen im
+Scrollbereich, man sah nicht, ob und wie weit der Download läuft. **Lösung:** Fortschritt und Hinweis in einem
+eigenen Bereich `.update-status` zwischen Notizen und Knöpfen, außerhalb des Scrollbereichs.
+
 ### W8. Symbol fehlt auf dem Home-Bildschirm / in der installierten Web-App – ✅ behoben
 **Ort:** `src/renderer/index.html`, `src/renderer/manifest.webmanifest`, `src/renderer/icons/`. **So tritt es auf:**
 Pic2Laser im Browser auf den Home-Bildschirm legen (v. a. Android/Chrome) oder als Web-App installieren.
