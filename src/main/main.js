@@ -20,7 +20,7 @@ const { createWebServer } = require('./web-server');
 const DESKTOP_ONLY = new Set([
   'open-image', 'export-files', 'history-export-svg', 'show-in-folder', 'history-open-folder',
   'drag-prepare', 'camera-access',
-  'update-check', 'update-download', 'update-cancel', 'update-install', 'update-open-page',
+  'update-open-page', // das Handy öffnet die Release-Seite selbst
   'web-status', 'web-set', 'web-rotate',
 ]);
 const webHandlers = {};
@@ -136,6 +136,7 @@ function createWindow() {
     // Update-Prüfung beim Start und alle 24 h (läuft nur einmal an, auch wenn das Fenster neu öffnet)
     updater.start((s) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-state', s);
+      webServer.send('update-state', s); // auch das Handy kann das Update anstoßen
     });
     if (crashedGpuModel) {
       const model = crashedGpuModel;

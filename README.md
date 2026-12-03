@@ -117,7 +117,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **Handy-Zugriff**: Über ⚙ → Handy-Zugriff lässt sich Pic2Laser im Heimnetz freigeben und im
   Browser von Handy oder Tablet bedienen, verbunden per QR-Code mit Zugangscode (auch in der geöffneten
   Seite per „QR-Code fotografieren“). Die Oberfläche ist an
-  kleine Bildschirme angepasst, Fotos kommen direkt aus der Kamera, gerechnet wird am PC.
+  kleine Bildschirme angepasst, Fotos kommen direkt aus der Kamera, gerechnet wird am PC. Updates lassen
+  sich auch vom Handy aus installieren.
 - **Vereinigen**: ⊕ an einem Historie-Eintrag legt dessen Ergebnis über das aktuelle (z. B. Linien über
   ein Foto). Reihenfolge wählbar, Regler „Überblenden“ für die Deckkraft der oberen Ebene.
 

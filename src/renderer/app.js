@@ -7369,11 +7369,18 @@ function bindUpdates() {
     if (s.phase === 'error' && s.error) {
       msg.textContent = s.error;
       msg.style.color = 'var(--danger)';
+    } else if (s.phase === 'ready' && auto && WEB) {
+      msg.textContent = '„Jetzt neu starten“ installiert das Update am PC und startet Pic2Laser dort neu. Die Verbindung ist '
+        + 'kurz unterbrochen, danach lädt diese Seite von selbst neu – nicht gespeicherte Ergebnisse vorher sichern.';
     } else if (s.phase === 'ready' && auto) {
       msg.textContent = 'Wird beim Beenden von Pic2Laser automatisch installiert. „Jetzt neu starten“ installiert sofort – '
         + 'nicht gespeicherte Ergebnisse vorher exportieren oder in der Historie speichern.';
     } else if (s.phase === 'downloading' && auto) {
       msg.textContent = 'Die neue Version wird im Hintergrund geladen – du kannst normal weiterarbeiten.';
+    } else if (s.phase === 'ready' && WEB) {
+      msg.textContent = l.installKind === 'installer'
+        ? 'Der Installer startet am PC und muss dort bestätigt werden. Pic2Laser wird dafür beendet, die Verbindung ist bis zum Neustart unterbrochen.'
+        : `Am PC: ${FILE_HINT[s.platform] || FILE_HINT.linux}`;
     } else if (s.phase === 'ready') {
       msg.textContent = l.installKind === 'installer'
         ? 'Pic2Laser wird zum Installieren beendet – nicht gespeicherte Ergebnisse vorher exportieren oder in der Historie speichern.'
@@ -7390,7 +7397,8 @@ function bindUpdates() {
     $('#update-cancel').hidden = s.phase !== 'downloading';
     $('#update-later').hidden = s.phase === 'downloading' && !auto;
     $('#update-later').textContent = s.phase === 'downloading' ? 'Schließen' : 'Später';
-    action.hidden = s.phase === 'downloading';
+    // im Browser lässt sich die Datei am PC nicht im Ordner zeigen
+    action.hidden = s.phase === 'downloading' || (WEB && s.phase === 'ready' && l.installKind === 'file');
     action.disabled = false;
     if (s.phase === 'ready') {
       action.textContent = auto ? 'Jetzt neu starten' : l.installKind === 'installer' ? 'Installieren & beenden' : 'Im Ordner zeigen';

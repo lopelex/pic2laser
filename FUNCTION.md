@@ -727,8 +727,16 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   (`Authorization: Bearer`, Vergleich in konstanter Zeit). Der Code hat 20 Zeichen aus Ziffern und
   Kleinbuchstaben ohne i, l, o, u (Crockford-Base32, 100 Bit) und lässt sich so auch abtippen. Keine CORS-Freigaben.
   Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
-  Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
-  (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+  Dateidialoge, Dateimanager, Drag & Drop, „Download-Seite öffnen“ am PC und die Freigabe selbst sind im
+  Browser gesperrt (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
+- **Updates vom Handy:** `update-state/check/download/cancel/install` sind auch im Browser frei, der
+  Hauptprozess schickt `update-state` zusätzlich ans Handy. Dort erscheinen derselbe Knopf und Dialog wie am PC.
+  „Jetzt neu starten“ installiert am PC (geprüfte Datei von GitHub wie beim Update am PC) und startet Pic2Laser
+  neu. Bricht die Antwort dabei ab, gilt das am Handy nicht als Fehler. Das Handy verbindet sich von selbst
+  wieder (Freigabe, Port und Zugangscode bleiben) und lädt die Seite neu, sobald `app-version` eine andere
+  Version meldet (`web-api.js`). Windows-Installer ohne Automatik startet am PC und muss dort bestätigt
+  werden; reine Dateien („Im Ordner zeigen“) lassen sich vom Handy nicht installieren, dort fehlt der Knopf.
+  „Download-Seite“ öffnet die Release-Seite im Browser des Handys.
 - **Symbol und Home-Bildschirm:** `index.html` verweist auf `icons/` (aus `logo/icon.svg` gerendert) und auf
   `manifest.webmanifest` (`display: standalone`, `start_url: ./`). Favicons: SVG, 32 px und 192 px
   (Chrome nimmt für Verknüpfungen das größte Raster-Favicon). `apple-touch-icon.png` (180 px) und
