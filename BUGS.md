@@ -384,6 +384,13 @@ stehen zwei Linien übereinander. Die obere schließt „Exportformate“ ab: Di
 ist der Rand des Bereichs „Ausgabe“, nach dem nichts mehr kommt. **Lösung:** Die letzte *sichtbare* Gruppe
 eines Bereichs hat keine Linie mehr, der letzte Bereich unten nur noch eingeklappt.
 
+## Kein App-Symbol unter Linux – ✅ behoben
+**Ort:** `src/main/main.js` (`new BrowserWindow`). **So tritt es auf:** App unter Linux starten (AppImage oder
+`npm start`). **Folgen:** Titelleiste, Taskleiste und Alt+Tab zeigen statt des Pic2Laser-Symbols ein
+Ersatzsymbol des Fenstermanagers. Unter Windows und macOS kommt das Symbol aus der Programmdatei, unter Linux
+nicht; das Fenster bekam aber kein `icon`, und `build/icon.png` liegt gar nicht im Paket. **Lösung:** Unter
+Linux setzt das Fenster `src/renderer/icons/icon-256.png` als Symbol.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
