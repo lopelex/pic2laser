@@ -729,8 +729,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Ausgeliefert werden nur Dateien unterhalb von `src/renderer` mit bekannter Endung.
   Dateidialoge, Dateimanager, Drag & Drop, Updates und die Freigabe selbst sind im Browser gesperrt
   (`DESKTOP_ONLY` in `main.js`). „Neuer Zugangscode“ macht alte QR-Codes ungültig.
-- **Symbol und Home-Bildschirm:** `index.html` verweist auf `icons/` (Kopien aus `logo/`) und auf
-  `manifest.webmanifest` (`display: standalone`, `start_url: ./`). Kein Service Worker: Der braucht HTTPS
+- **Symbol und Home-Bildschirm:** `index.html` verweist auf `icons/` (aus `logo/icon.svg` gerendert) und auf
+  `manifest.webmanifest` (`display: standalone`, `start_url: ./`). Favicons: SVG, 32 px und 192 px
+  (Chrome nimmt für Verknüpfungen das größte Raster-Favicon). `apple-touch-icon.png` (180 px) und
+  `icon-maskable-*.png` füllen die ganze Fläche ohne durchsichtige Ecken, das Motiv liegt bei den
+  maskable-Symbolen im sicheren Kreis (78 %). Im Manifest stehen die PNGs (192/512, any + maskable) vor dem SVG. Kein Service Worker: Der braucht HTTPS
   (oder localhost), der Server läuft aber über HTTP im Heimnetz. Eine installierbare PWA bietet Chrome
   deshalb nicht an; Android legt nur eine Verknüpfung an (öffnet im Browser), iOS öffnet die Seite vom
   Home-Bildschirm ohne Browserleisten, mit eigenem Speicher (Zugangscode dort einmal eingeben).
