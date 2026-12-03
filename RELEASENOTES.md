@@ -5,6 +5,20 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.31.0 – 03.12.2026
+
+### Neu
+- **Update vom Handy:** Gibt es eine neue Version, zeigt auch das Handy den Knopf **Update …**. Damit lädt der
+  PC die neue Version, **Jetzt neu starten** installiert sie dort und startet Pic2Laser neu. Die Verbindung ist
+  kurz unterbrochen, danach lädt die Seite am Handy von selbst die neue Version. Am PC erscheint vorher ein
+  Hinweis. Braucht das Update eine Bestätigung am PC (z. B. Administratorrechte unter Windows), lädt das Handy
+  es nur herunter – installiert wird dann am PC. Gilt ab dem nächsten Update; auf 1.31.0 selbst einmal am PC
+  aktualisieren.
+
+### Behoben
+- Update-Dialog: Download-Fortschritt und Hinweis bleiben bei langen Release-Notes sichtbar (nicht mehr im
+  Scrollbereich).
+
 ## 1.30.1 – 03.12.2026
 
 ### Behoben
