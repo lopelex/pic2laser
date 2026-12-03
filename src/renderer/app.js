@@ -199,6 +199,8 @@ const state = {
   lightPaint: false, // „Bereiche aufhellen“: Malen im Original aktiv
   lightLive: null, // Strich, der gerade gemalt wird
   lightCursor: null, // Pinselspitze in der Marker-Ebene (bleibt beim Neuzeichnen erhalten)
+  lightGeo: null, // Lage des Bildes in der Marker-Ebene beim letzten Zeichnen der Striche
+  lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
   inflight: new Map(), // Cache-Schlüssel → Startzeit noch laufender Berechnungen
@@ -589,7 +591,10 @@ function stageActive(id) {
     const title = g.querySelector('h3')?.firstChild?.textContent.trim();
     if (g.classList.contains('compact')) {
       // jeder eigene Schalter des Abschnitts zählt (Gesichter: hervorheben oder Schatten aufhellen)
-      if ([...g.querySelectorAll(':scope > label.check input[type=checkbox]')].some((c) => c.checked)) parts.push(g.dataset.sum);
+      // Bereiche aufhellen: erst aktiv, wenn auch ein Strich wirkt
+      if (g.dataset.sum === 'Bereiche') {
+        if (brushActive(s)) parts.push(g.dataset.sum);
+      } else if ([...g.querySelectorAll(':scope > label.check input[type=checkbox]')].some((c) => c.checked)) parts.push(g.dataset.sum);
     } else if (title === 'Freistellen') {
       if (s.bgRemove !== 'none') parts.push(`Freistellen (${BG_SHORT[s.bgRemove] || s.bgRemove})`);
     } else if (title === 'Verbesserung') {
@@ -1312,6 +1317,11 @@ function applyPreset(key) {
   const keep = kind === 'builtin'
     ? { widthMm: cur.widthMm, ...outputPrefs(cur) }
     : {};
+
+  // „Bereiche aufhellen“ gehört zum Bild (wie die Striche): Presets ohne eigene Werte lassen ihn, wie er ist
+  for (const k of [...LIGHT_PARAM_KEYS, ...LIGHT_BRUSH_KEYS]) {
+    if (k !== 'lightStrokes' && !(k in preset.settings)) keep[k] = cur[k];
+  }
   state.settings = {
     ...withDefaults({ ...keep, ...preset.settings }),
     bgSeeds: cur.bgSeeds,
@@ -1587,6 +1597,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.originalViewKey = null;
   state.originalViewPending = null;
   state.lastViewBase = null; // altes (restauriertes) Bild nicht im Speicher halten
+  state.lastLitBase = null;
   state.lastTextBlocks = null;
   state.lastView = null;
   $('#persp-info').textContent = '';
@@ -2121,7 +2132,7 @@ const cacheOf = (s) => (s && s.cache) || state.cache;
 // (Restaurierung und 4×-Vergrößerung belegen je Eintrag Dutzende MB).
 const CACHE_PER_KIND = 6;
 // große Bilder (Restaurierung, 4×-Vergrößerung): nur die letzten zwei behalten
-const CACHE_LIMIT = { restore: 2, upscale: 2, light: 3 };
+const CACHE_LIMIT = { restore: 2, upscale: 2, light: 2 };
 const settledKeys = new WeakMap(); // cache -> Set fertiger Schlüssel
 
 function trimCache(cache, kind) {
@@ -2274,7 +2285,8 @@ function planSteps(s) {
   }
 
   // Bereiche aufhellen / Schatten im Gesicht aufhellen: verändert das Bild, das der Modus umwandelt
-  const lit = litTag(s);
+  // wie litBitmap: ohne gefundenes Gesicht (letzte Erkennung) kein Schatten im Schlüssel
+  const lit = litTag(s, (state.faceCount ?? 1) > 0);
   if (lit !== up) add('light', lightStepLabel(s), 'light', (work.w * work.h) / 1e6, 300, KEYS.light(lit));
 
   let src = work;
@@ -2403,6 +2415,8 @@ async function runProcess() {
     // vor dem Modus – wirkt so auch auf die KI-Strichzeichnung)
     const lit = await litBitmap(s, work);
     if (stale()) return;
+    // Pipette und Farbklick (Modus Farben) lesen das Bild, das wirklich umgewandelt wird
+    state.lastLitBase = lit !== work ? lit : null;
 
     // 3. KI-Quelle je nach Modus (Strichzeichnung, Tiefenkarte) oder das Bild selbst
     const source = await contentSource(s, lit, mask);
@@ -3949,6 +3963,7 @@ function resetImageState() {
   state.originalViewKey = null;
   state.originalViewPending = null;
   state.lastViewBase = null;
+  state.lastLitBase = null;
   state.lastTextBlocks = null;
   state.lastView = null;
   resetOriginalDrag();
@@ -4260,9 +4275,8 @@ function renderLightStrokes(layer, geo) {
     for (const st of strokes) {
       if ((st.m < 0 ? -1 : 1) !== mode || !st.p.length) continue;
       const path = document.createElementNS(NS, 'path');
-      let d = st.p.map(([x, y], i) => `${i ? 'L' : 'M'}${(geo.ox + x * geo.dw).toFixed(1)} ${(geo.oy + y * geo.dh).toFixed(1)}`).join('');
-      if (st.p.length === 1) d += 'l0.01 0'; // einzelner Klick: runder Punkt
-      path.setAttribute('d', d);
+      if (st === state.lightLive) path.classList.add('live'); // wird beim Malen direkt verlängert
+      path.setAttribute('d', strokePathD(st, geo));
       path.setAttribute('stroke-width', (2 * st.r * side).toFixed(1));
       const blurPx = st.r * side * brushVal(state.settings, st.m, 'Feather') * 0.35;
       if (blurPx >= 0.5) path.style.filter = `blur(${blurPx.toFixed(1)}px)`; // weicher Rand angedeutet
@@ -4271,7 +4285,14 @@ function renderLightStrokes(layer, geo) {
     svg.append(g);
   }
   layer.append(svg);
+  state.lightGeo = geo;
   if (state.lightCursor) layer.append(state.lightCursor);
+}
+
+/** SVG-Pfad eines Pinselstrichs in Bildschirmkoordinaten der Marker-Ebene. */
+function strokePathD(st, geo) {
+  const d = st.p.map(([x, y], i) => `${i ? 'L' : 'M'}${(geo.ox + x * geo.dw).toFixed(1)} ${(geo.oy + y * geo.dh).toFixed(1)}`).join('');
+  return st.p.length === 1 ? `${d}l0.01 0` : d; // einzelner Klick: runder Punkt
 }
 
 function bindLight() {
@@ -4358,7 +4379,10 @@ function bindLight() {
     const side = Math.max(f.dw, f.dh);
     if (Math.hypot((f.x - last[0]) * f.dw, (f.y - last[1]) * f.dh) / side < st.r * 0.25) return;
     st.p.push([round4(f.x), round4(f.y)]);
-    renderMarkers();
+    // nur den laufenden Strich verlängern – nicht alle (unscharfen) Striche neu aufbauen
+    const path = $('#marker-layer path.live');
+    if (path && state.lightGeo) path.setAttribute('d', strokePathD(st, state.lightGeo));
+    else renderMarkers();
   });
   const end = (e) => {
     down.delete(e.pointerId);
@@ -6251,7 +6275,8 @@ function armEyedrop(target, cancelled = false) {
 const eyedropCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(LOUPE_PX, LOUPE_PX) : document.createElement('canvas');
 eyedropCanvas.width = eyedropCanvas.height = LOUPE_PX;
 function eyedropSample(img, e) {
-  const bmp = state.lastViewBase || (state.source && state.source.bitmap);
+  // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
+  const bmp = state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
   const f = imageFractionFromEvent(img, e);
   if (!bmp || !f) return null;
   const px = Math.min(bmp.width - 1, Math.floor(f.x * bmp.width));

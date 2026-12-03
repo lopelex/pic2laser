@@ -327,7 +327,7 @@ am Hals oder eine Spiegelung.
   malen verstärkt nicht – dafür die Stärke erhöhen.
 - Beim Malen zoomt das Mausrad weiter, verschoben wird mit der mittleren Maustaste.
 - Ohne Häkchen bleiben die Striche erhalten, wirken aber nicht – so lässt sich vorher/nachher vergleichen.
-- Die Striche gehören zum Bild: Sie werden nicht in Presets gespeichert und beim Ändern der Ecken
+- Die Striche gehören zum Bild: Ein Preset lässt „Bereiche aufhellen“ samt Reglern unverändert, die Striche werden nicht in Presets gespeichert und beim Ändern der Ecken
   (Verzerrung korrigieren) verworfen.
 
 ### Gesichter (alle außer Relief)

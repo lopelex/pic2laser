@@ -257,7 +257,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   (Schlüssel `light:…` mit Prüfsumme der Striche); KI-Strichzeichnung, Glatte Konturen und Tiefenkarte
   hängen an diesem Schlüssel.
 - Einstellungen: `lightOn`, `lightBrushMode`, `lightStrokes` (je Bild: `[{ m: 1 | -1, r, p: [[x, y], …] }]`,
-  Anteile der Bildgröße; nicht in Presets, wohl aber in der Historie; wird beim Entzerren verworfen);
+  Anteile der Bildgröße; nicht in Presets, wohl aber in der Historie; wird beim Entzerren verworfen).
+  Ein Preset, das die übrigen Pinsel-Einstellungen nicht selbst setzt, lässt sie unverändert (Häkchen bleibt an).
+  Pipette und Farbklick im Modus Farben lesen das aufgehellte Bild. Weitere Einstellungen –
   Aufhellen: `lightStrength`, `lightFeather`, `lightBrushSize`; Abdunkeln: `darkStrength`, `darkFeather`,
   `darkBrushSize`.
 
