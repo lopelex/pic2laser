@@ -420,7 +420,8 @@ function start(sendFn) {
   send = sendFn;
   if (tickTimer) return;
   mode = detectMode();
-  state = { ...state, auto: !!mode };
+  // elevate: Installation braucht Administratorrechte (UAC-Abfrage am PC)
+  state = { ...state, auto: !!mode, elevate: !!mode?.elevate };
   cleanup();
   app.on('will-quit', installOnQuit);
   setTimeout(() => check(), FIRST_CHECK_DELAY);

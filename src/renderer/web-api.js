@@ -204,23 +204,36 @@
   let wasConnected = false;
   let connected = false; // Ereignisstrom offen und begrüßt
   let eventsCtrl = null;
-  let seenVersion = null; // Version beim ersten Verbinden
+  let pageVersion = null; // Version des PCs, als diese Seite geladen wurde (aus dem ersten „web-hello“)
   let updating = false; // Update am PC angestoßen: Unterbrechung ist erwartet
   let lastUpdate = null; // letzter Update-Status vom PC (für openPage)
   on('update-state', (s) => { lastUpdate = s; });
+  const RELEASES = 'https://github.com/lopelex/pic2laser/'; // wie PAGE_PREFIX in updater.js
 
   function dispatch(msg) {
     if (msg.channel === 'web-hello') {
-      const again = wasConnected;
+      const version = msg.payload?.version || null;
+      if (!wasConnected) pageVersion = version;
+      // nach einem Neustart des PCs (z. B. Update): andere Version → neue Oberfläche laden
+      else if (version && pageVersion && version !== pageVersion) {
+        location.reload();
+        return;
+      }
       wasConnected = true;
       connected = true;
-      // nach einem Neustart des PCs (z. B. Update): andere Version → neue Oberfläche laden
-      call('app-version').then((v) => {
-        if (!seenVersion) seenVersion = v;
-        else if (again && v && v !== seenVersion) location.reload();
-      }).catch(() => {});
       if (banner) banner.hidden = true; // auch „Verbinde …“ nach der Code-Eingabe
       readyResolve();
+      if (updating) {
+        // wieder da, aber dieselbe Version: Das Update wurde nicht installiert
+        updating = false;
+        notice('Pic2Laser am PC läuft noch in der bisherigen Version – das Update wurde nicht installiert.', { reload: true });
+      }
+      // Update-Status nach dem (Neu-)Verbinden abgleichen – Ereignisse während der Unterbrechung fehlen
+      call('update-state').then((s) => {
+        for (const cb of listeners['update-state'] || []) {
+          try { cb(s); } catch (err) { console.error(err); }
+        }
+      }).catch(() => {});
       return;
     }
     if (msg.channel === 'web-replaced') {
@@ -479,18 +492,22 @@
         try {
           return await call('update-install');
         } catch (err) {
-          // Pic2Laser beendet sich schon während der Antwort – das ist hier kein Fehler
-          if (err instanceof TypeError) return { quitting: true };
-          updating = false;
-          throw err;
+          if (!(err instanceof TypeError)) {
+            updating = false;
+            throw err;
+          }
+          // Netzwerkfehler: Ob der PC den Auftrag bekommen hat, ist offen. Neu verbinden – kommt dieselbe
+          // Version zurück, meldet „web-hello“, dass nichts installiert wurde; eine neue lädt die Seite neu.
+          forceReconnect();
+          return { quitting: true };
         }
       },
-      // die Release-Seite im Browser des Handys öffnen (nicht am PC)
       // die Release-Seite im Browser des Handys öffnen (nicht am PC); synchron, sonst blockt iOS das Fenster
       openPage() {
         const url = lastUpdate?.latest?.pageUrl || '';
-        window.open(url.startsWith('https://github.com/') ? url : 'https://github.com/lopelex/pic2laser/releases/latest', '_blank', 'noopener');
+        window.open(url.startsWith(RELEASES) ? url : `${RELEASES}releases/latest`, '_blank', 'noopener');
       },
+      onRemoteInstall: () => noop,
       onState: (cb) => on('update-state', cb),
     },
     trace: (image, params, lane) => call('trace', image, params, lane),

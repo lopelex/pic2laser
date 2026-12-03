@@ -960,8 +960,9 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 - Herausziehen und „Speicherordner öffnen“ gibt es nur am PC.
 - **Updates vom Handy:** Gibt es eine neue Version, erscheint oben auch am Handy der Knopf **Update …**. Damit
   lädt der PC die neue Version, **Jetzt neu starten** installiert sie dort. Pic2Laser startet am PC neu, die
-  Verbindung ist kurz unterbrochen, danach lädt die Seite am Handy von selbst die neue Version. Unter Windows
-  kann am PC eine Bestätigung (Administratorrechte) nötig sein.
+  Verbindung ist kurz unterbrochen, danach lädt die Seite am Handy von selbst die neue Version. Am PC erscheint
+  vorher ein Hinweis, falls dort gerade jemand arbeitet. Braucht das Update eine Bestätigung am PC (z. B.
+  Administratorrechte unter Windows), lädt das Handy es nur herunter – installiert wird dann am PC.
 - Zugriff haben nur Geräte im eigenen Netz, die den Zugangscode aus dem QR-Code kennen. Wurde der
   QR-Code weitergegeben, im Dialog **Neuer Zugangscode** wählen.
 - Kommt keine Verbindung zustande: Ist Pic2Laser am PC offen und die Freigabe an? Ist das Handy im

@@ -136,7 +136,7 @@ function createWindow() {
     // Update-Prüfung beim Start und alle 24 h (läuft nur einmal an, auch wenn das Fenster neu öffnet)
     updater.start((s) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-state', s);
-      webServer.send('update-state', s); // auch das Handy kann das Update anstoßen
+      webServer.send('update-state', webUpdateState(s)); // auch das Handy kann das Update anstoßen
     });
     if (crashedGpuModel) {
       const model = crashedGpuModel;
@@ -294,11 +294,37 @@ ipc.handle('app-version', () => app.getVersion());
 // Handbuch (F1): liegt im App-Verzeichnis bzw. im asar-Paket
 ipc.handle('manual-read', () => fs.readFile(path.join(app.getAppPath(), 'HANDBUCH.md'), 'utf8'));
 
-ipc.handle('update-state', () => updater.getState());
-ipc.handle('update-check', () => updater.check({ manual: true }));
-ipc.handle('update-download', () => updater.startDownload());
+// Handy: Status ohne Pfade am PC (Dateiname der geladenen Version, entpacktes Paket – enthalten den Benutzernamen)
+function webUpdateState(s) {
+  const { file, staged, ...rest } = s;
+  return { ...rest, remoteInstall: remoteInstallable(s) };
+}
+// Vom Handy nur installieren, was ohne jemanden am PC durchläuft und Pic2Laser selbst neu startet:
+// automatisches Update ohne Administratorrechte (UAC-Abfrage bzw. Installer-Fenster bräuchten einen Klick am PC)
+const remoteInstallable = (s) => s.latest?.installKind === 'auto' && !s.elevate;
+const REMOTE_INSTALL_DELAY = 3000;
+
+ipc.handle('update-state', (e) => (e?.web ? webUpdateState(updater.getState()) : updater.getState()));
+ipc.handle('update-check', async (e) => {
+  const s = await updater.check({ manual: true });
+  return e?.web ? webUpdateState(s) : s;
+});
+ipc.handle('update-download', async (e) => {
+  const s = await updater.startDownload();
+  return e?.web ? webUpdateState(s) : s;
+});
 ipc.handle('update-cancel', () => updater.cancelDownload());
-ipc.handle('update-install', () => updater.install());
+ipc.handle('update-install', async (e) => {
+  if (e?.web) {
+    const s = updater.getState();
+    if (s.phase !== 'ready') throw new Error('Es ist noch keine neue Version geladen.');
+    if (!remoteInstallable(s)) throw new Error('Dieses Update muss am PC bestätigt werden – bitte dort installieren.');
+    // am PC Bescheid geben, bevor sich das Fenster schließt (dort arbeitet vielleicht gerade jemand)
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-remote-install', REMOTE_INSTALL_DELAY);
+    await new Promise((r) => setTimeout(r, REMOTE_INSTALL_DELAY));
+  }
+  return updater.install();
+});
 ipc.handle('update-open-page', () => updater.openPage());
 
 ipc.handle('trace', (e, image, params, lane) => {
@@ -776,6 +802,7 @@ let webError = null;
 
 const webServer = createWebServer({
   handlers: webHandlers,
+  version: app.getVersion(),
   staticRoot: path.join(__dirname, '..', 'renderer'),
   // Handy weg (abgelöst, Freigabe aus, nicht zurückgekommen): seine Vektorisierungen nicht weiterrechnen
   onSessionEnd: () => { for (const t of Object.values(webTracers)) t.cancel({ prestart: false }); },

@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.on('update-state', handler);
       return () => ipcRenderer.removeListener('update-state', handler);
     },
+    // das Handy hat die Installation angestoßen: ms bis zum Neustart
+    onRemoteInstall: (cb) => {
+      const handler = (_e, ms) => cb(ms);
+      ipcRenderer.on('update-remote-install', handler);
+      return () => ipcRenderer.removeListener('update-remote-install', handler);
+    },
   },
   // image: { bits: Uint8Array (1 = schwarz), w, h }; lane: eigener Prozess je Spur (Füllung/Umriss laufen parallel)
   trace: (image, params, lane) => ipcRenderer.invoke('trace', image, params, lane),
