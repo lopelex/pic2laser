@@ -638,8 +638,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   (Größe, Formate, Stickdatei). Jeder Bereich ist zur Orientierung leicht in einer eigenen Farbe getönt
   (Vorbereitung blau, Modus rosa, Vektorisierung violett, Formen türkis, Schrift & Konturen orange, Ausgabe grün; Kopfzeile
   mit Farbstreifen links, `--tint` in `styles.css`). Alle sind einklappbar. Eingeklappt zeigt die Kopfzeile, was eingeschaltet ist, ein Punkt
-  markiert Abweichungen vom Standard; der Zustand je Bereich wird gemerkt. In der Handy-Ansicht starten
-  dagegen immer alle Bereiche eingeklappt. **Zurücksetzen** klappt überall alle Bereiche ein. Ein Icon-Knopf im festen Preset-Kopf
+  markiert Abweichungen vom Standard. Bei jedem Start der App (Handy und PC) sind alle Bereiche
+  eingeklappt. **Zurücksetzen** klappt überall alle Bereiche ein. Ein Icon-Knopf im festen Preset-Kopf
   klappt alle Bereiche auf bzw. ein. Die Tour klappt Bereiche
   bei Bedarf auf. KI-Modelle und Leistung liegen im Zahnrad-Menü oben rechts; die Historie-Spalte
   bleibt eingeklappt, solange sie leer ist.
@@ -748,8 +748,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Kopfzeile nur mit Symbolen, Vorschau oben, Einstellungen darunter.
   - Leiste unten: *Bearbeiten* · *Vorschau* (groß) · *Historie* (ganze Seite).
   - Startfläche ohne „Bild hierher ziehen“: zwei große Knöpfe **Foto aufnehmen** und **Bild auswählen**.
-  - Presets in einer Zeile: *Lasern | Sticken*, Auswahl und **⋯**. Hinter ⋯ liegen Preset speichern,
-    Preset löschen, Einstellungen zurücksetzen und Alle Bereiche auf/zu als Menü mit Beschriftung.
+  - Presets in einer Zeile: *Lasern | Sticken*, Auswahl, **⇕** (alle Bereiche auf/zu) und **⋯**, beide
+    Knöpfe so hoch wie die Auswahl. Hinter ⋯ liegen Preset speichern, Preset löschen und Einstellungen
+    zurücksetzen als Menü mit Beschriftung.
   - Die Vorschau-Leiste (Geteilt · Original · Ergebnis, Zoom, Einpassen) schwebt halbtransparent oben
     über dem Bild. Das oberste Bild beginnt darunter, die Beschriftungen „Original“/„Ergebnis“ entfallen.
   - Die Statuszeile (Pixel, mm, DPI, Größe, Rechenzeit) steht als kleines Schild unten links in der
