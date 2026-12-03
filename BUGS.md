@@ -333,6 +333,15 @@ Home-Bildschirm nur ein Buchstabe oder ein Bildschirmfoto. **Lösung:** Symbole 
 (aus `logo/`), `<link rel="icon">`, `apple-touch-icon` und `manifest.webmanifest` (`display: standalone`);
 der Server liefert `.webmanifest` aus.
 
+### W8. Symbol fehlt auf dem Home-Bildschirm / in der installierten Web-App – ✅ behoben
+**Ort:** `src/renderer/index.html`, `src/renderer/manifest.webmanifest`, `src/renderer/icons/`. **So tritt es auf:**
+Pic2Laser im Browser auf den Home-Bildschirm legen (v. a. Android/Chrome) oder als Web-App installieren.
+**Folgen:** Statt des Symbols erschien ein Buchstabe oder ein leeres Symbol. Als Favicon gab es nur SVG und 32 px
+(Chrome nimmt für Verknüpfungen ein großes Raster-Favicon), im Manifest fehlten die üblichen 192 px und ein
+`maskable`-Symbol, das SVG stand an erster Stelle. **Lösung:** `icon-192.png` als Favicon und im Manifest,
+`icon-maskable-192/512.png` (volle Fläche, Motiv im sicheren Bereich), `apple-touch-icon.png` in 180 px ohne
+durchsichtige Ecken; PNGs im Manifest vor dem SVG, `id` gesetzt.
+
 ### W5. Kleinigkeiten – ✅ behoben
 - Belegter Standard-Port: Ersatzport wurde nicht gemerkt, Lesezeichen am Handy passten nach einem
   Neustart nicht mehr (`main.js`, `webStart`).
