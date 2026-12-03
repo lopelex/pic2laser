@@ -5,6 +5,17 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.29.1 – 03.12.2026
+
+### Geändert
+- Beim Start der App sind alle Bereiche der Seitenleiste eingeklappt, jetzt auch am PC.
+- Am Handy und in der Web-App steht der Knopf **⇕** (alle Bereiche auf-/zuklappen) direkt neben der
+  Preset-Auswahl statt im Menü **⋯**. Beide Knöpfe sind so hoch wie die Auswahl.
+
+### Behoben
+- Unter Linux zeigen Titelleiste, Taskleiste und Alt+Tab wieder das Pic2Laser-Symbol statt eines
+  Ersatzsymbols.
+
 ## 1.29.0 – 03.12.2026
 
 ### Neu
