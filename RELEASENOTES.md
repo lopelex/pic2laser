@@ -5,6 +5,13 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.30.1 – 03.12.2026
+
+### Behoben
+- **Browser-Zugriff:** Auf dem Home-Bildschirm des Handys (v. a. Android) und in der installierten Web-App
+  erscheint wieder das Pic2Laser-Symbol statt eines Buchstabens. Eine schon angelegte Verknüpfung einmal
+  löschen und neu hinzufügen.
+
 ## 1.30.0 – 03.12.2026
 
 ### Neu
