@@ -328,6 +328,8 @@ function renderColor({ source, mask, lineMask, textSource, s }) {
     keep: textKeep,
     textColors,
   });
+  // Glätten und Kleinstflächen füllen auch leere Lücken – radierte Stellen danach wieder leeren
+  if (erased) for (let i = 0; i < erased.length; i++) if (erased[i]) labels[i] = Colors.EMPTY;
   if (s.colorPixel) return renderPixel({ s, w, h, labels, layers, opaque, hasMask: !!mask, contourBits, mmPerPx });
   const masks = Colors.layerMasks(labels, w, h, layers, (Number(s.colorOverlapMm) || 0) / mmPerPx, Processing.dilate);
   const bits = new Uint8Array(w * h);

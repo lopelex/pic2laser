@@ -341,7 +341,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Bildverarbeitung des Modus: Binärbild aus, Graustufen weiß, Relief-Transparenz und Freistell-Alpha 0
   (zählt damit auch für die Umrisslinie als Hintergrund); Motivkontur wird an radierten Stellen ebenfalls
   entfernt. Wellen: radierte Stellen bleiben ohne Wellen. Farben: radierte Pixel gelten als durchsichtig
-  (`opaque = 0`) vor der Farbtrennung. SVG, Rasterexporte, Vereinigen und Stickdateien folgen dem Ergebnis.
+  (`opaque = 0`) vor der Farbtrennung und werden danach wieder geleert (Glätten und Kleinstflächen füllen
+  leere Lücken sonst auf). Hinweis: Potrace verwirft auch Löcher unter `turdSize` – ein winziges radiertes
+  Loch in einer schwarzen Fläche kann im SVG zulaufen. SVG, Rasterexporte, Vereinigen und Stickdateien folgen dem Ergebnis.
 - **Koordinaten:** Anteile am Ergebnis **ohne** den Rand der Umrisslinie (die Vorschau zeigt ihn mit, die
   Umrechnung berücksichtigt `outline.pad`). Beim Vereinigen mit einem Historie-Eintrag ist Radieren aus
   (andere Maße); während des Radierens zeigt die Vorschau die Flächen statt der Stiche.

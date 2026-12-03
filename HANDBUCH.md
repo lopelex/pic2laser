@@ -408,6 +408,8 @@ Flecken vom Hintergrund.
   aber in der Historie; ein neues Bild oder neue Ecken bei „Verzerrung korrigieren“ verwerfen sie.
 - Mausrad zoomt auch beim Radieren, verschieben mit der mittleren Maustaste.
 - Beim Vereinigen mit einem Historie-Eintrag ist Radieren nicht möglich.
+- Ein sehr kleines Loch mitten in einer schwarzen Fläche kann im SVG wieder zulaufen, wenn es kleiner ist als
+  **Flecken** unter Vektorisierung – dann etwas großzügiger radieren.
 
 ### Ausgabegröße
 

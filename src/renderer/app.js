@@ -474,7 +474,8 @@ function bindInfoToggles() {
         bar.append(btn);
       }
       btn.groups.push(group);
-      btn.apply(open.has(id));
+      // früher hatte jeder Abschnitt ein eigenes ⓘ (gemerkt unter seiner Überschrift) – das übernehmen
+      btn.apply(open.has(id) || btn.groups.some((g) => open.has(g.querySelector('h3').textContent.trim())));
       continue;
     }
     const id = h3.textContent.trim();
@@ -2921,10 +2922,13 @@ function embroideryProblem(r, s, pat = null) {
   return null;
 }
 
-/** Stiche als Vorschaubild (Fadenfarben, gleicher Maßstab wie das Ergebnis, höchstens 2400 px). */
 /** Bis zu so vielen Stichen zeigt die Ergebnis-Vorschau die Stiche als SVG, darüber als PNG. */
 const EMB_SVG_MAX_STITCHES = 60000;
 
+/**
+ * Stiche als Vorschaubild (Fadenfarben): SVG, das beim Zoomen scharf bleibt; sehr große Muster als PNG
+ * mit bis zu 4096 px. Natürliche Größe etwa wie das Ergebnis.
+ */
 async function stitchPreviewBlob(r, s) {
   const pat = await planStitches(r, s);
   if (!pat || !pat.stats.stitches) return null;
@@ -6916,7 +6920,6 @@ async function loadMergeLayer(id) {
 
 function setMerge(merge) {
   state.merge = merge;
-  if (merge) setErasePaint(false); // vereinigtes Ergebnis hat andere Maße als die Radierstriche
   renderMergePanel();
   renderHistory();
   scheduleMerge(0);
@@ -6961,6 +6964,8 @@ function mergeButton(e) {
 
 function renderMergePanel() {
   const m = state.merge;
+  // Radieren: beim Vereinigen aus (andere Maße), danach wieder möglich – alle Wege rufen diese Funktion
+  setErasePaint(state.erasePaint);
   $('#merge-group').hidden = !m;
   syncEmbFormats(); // eine Vereinigung kann eine Stickdatei liefern
   $('#pane-result .pane-label').textContent = m ? `Ergebnis + ${m.name}` : 'Ergebnis';
