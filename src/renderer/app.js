@@ -237,6 +237,7 @@ const state = {
   zoom: 1,
   viewMode: 'split',
   resultUrl: null,
+  resultRaster: false, // angezeigtes Ergebnis ist ein Rasterbild (PNG), kein SVG
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -3589,6 +3590,8 @@ function showResult(blob, pixelated) {
   state.resultUrl = URL.createObjectURL(blob);
   const img = $('#img-result');
   img.classList.toggle('pixelated', pixelated);
+  state.resultRaster = blob.type !== 'image/svg+xml'; // Lupe bei „Maß prüfen“: Rasterbild direkt lesen
+  if (state.checkTool) hideLoupe(); // Lupe zeigte noch das alte Ergebnis
   img.src = state.resultUrl;
 }
 
@@ -5254,7 +5257,7 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
  * einem Vorschaubild. Gemeinsam für den Maßstab im Original und „Maß prüfen“ im Ergebnis; o:
  *  img, active(), kind() → 'line' | 'circle', frac(e) → { x, y, dw, dh } (Anteile, auf das Bild begrenzt;
  *  dw/dh: Bildschirmgröße des Bildes), inside(e), committed(), commit(line, { fresh }), live/setLive,
- *  hover/setHover, redraw(), loupe (optional, nur Original), snapSource() → Bildquelle fürs Einrasten oder null.
+ *  hover/setHover, redraw(), loupe (optional, Original und Ergebnis), snapSource() → Bildquelle fürs Einrasten oder null.
  * Einrasten (state.snapEdges, Alt hält es an): Kreispunkte an die nächste Kante, Strecken-Enden entlang der
  * Strecke (Kante zu Kante wie ein Messschieber); ein fertiger Kreis wird an die Kante ringsum angepasst.
  */
@@ -5497,9 +5500,7 @@ function bindScale() {
     snapSource: originalSnapSource,
     loupe: (e) => {
       if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
-      showLoupe(img, e);
-      const label = $('#loupe .loupe-label');
-      if (label) label.textContent = 'Maßstab';
+      showLoupe(img, e, undefined, 'Maßstab');
     },
   });
   syncScaleUi();
@@ -5529,6 +5530,8 @@ function setCheckTool(on) {
       else if (state.viewMode === 'original') setViewMode('split');
     }
     hideLoupe();
+    // scharfe Kopie (bis 4096 × 4096 px) nur solange gemessen wird im Speicher halten
+    if (!on) { resultSnap.url = null; resultSnap.canvas = null; }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderCheckLayer();
   }
@@ -5667,11 +5670,7 @@ function bindCheck() {
     snapSource: resultSnapSource,
     loupe: (e) => {
       if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
-      const smp = resultLoupeSample(img, e);
-      if (!smp) { hideLoupe(); return; }
-      showLoupe(img, e, smp);
-      const label = $('#loupe .loupe-label');
-      if (label) label.textContent = 'Maß prüfen';
+      showLoupe(img, e, resultLoupeSample(img, e), 'Maß prüfen');
     },
   });
   syncCheckUi();
@@ -7583,15 +7582,22 @@ function eyedropSample(img, e) {
 }
 
 /**
- * Bildpunkte um den Mauszeiger im Ergebnis (für die Lupe bei „Maß prüfen“): aus der scharf gerenderten Kopie
- * des Ergebnisses (resultSnapSource), solange die fehlt aus dem angezeigten Vorschaubild. Wie eyedropSample.
+ * Bildpunkte um den Mauszeiger im Ergebnis (für die Lupe bei „Maß prüfen“), wie eyedropSample.
+ * Rasterergebnis (PNG-Vorschau, z. B. Foto/Punkte): das angezeigte Bild selbst – es hat die volle Auflösung,
+ * gelesen wird Pixel für Pixel ohne Glättung. SVG: die scharf gerenderte Kopie (resultSnapSource, bis
+ * 4096 px); das SVG je Mausbewegung neu zu rastern wäre zu langsam, bis die Kopie fertig ist, bleibt die
+ * Lupe deshalb aus. Durchsichtiges erscheint in beiden Fällen weiß (wie in der Kopie).
  */
 function resultLoupeSample(img, e) {
   const fr = eraseFrame();
   const f = imageFractionClamped(img, e);
   if (!fr || !f || !imageFractionFromEvent(img, e)) return null;
-  resultSnapSource(); // Kopie vorbereiten, falls noch nicht geschehen
-  const src = resultSnap.canvas && resultSnap.url === img.src ? resultSnap.canvas : img;
+  let src = img;
+  if (!state.resultRaster) {
+    resultSnapSource(); // Kopie anlegen, falls noch nicht geschehen
+    if (!resultSnap.canvas || resultSnap.url !== img.src) return null;
+    src = resultSnap.canvas;
+  }
   const W = src === img ? img.naturalWidth : src.width, H = src === img ? img.naturalHeight : src.height;
   if (!W || !H) return null;
   const px = Math.min(W - 1, Math.floor(f.x * W)), py = Math.min(H - 1, Math.floor(f.y * H));
@@ -7600,7 +7606,11 @@ function resultLoupeSample(img, e) {
   let d;
   try {
     ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false; // 1:1 – echte Pixel, keine Mischwerte
     ctx.drawImage(src, px - r, py - r, size, size, 0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
     d = ctx.getImageData(0, 0, size, size).data;
   } catch {
     return null;
@@ -7656,7 +7666,11 @@ function showColorRow(from) {
 }
 
 /** Lupe: vergrößerte Pixel unter dem Mauszeiger, Fadenkreuz in der Mitte, darunter die Farbe. */
-function showLoupe(img, e, smp = eyedropSample(img, e)) {
+/**
+ * Lupe neben dem Mauszeiger. smp: Bildpunkte (Standard: Arbeitsbild unter dem Zeiger). title: feste
+ * Beschriftung (Messwerkzeuge) – dann ohne Farbwert und ohne Suche nach der nächsten Farbebene.
+ */
+function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
   if (!smp) { hideLoupe(); return; }
   const box = $('#loupe');
   const cv = box.querySelector('canvas');
@@ -7680,7 +7694,10 @@ function showLoupe(img, e, smp = eyedropSample(img, e)) {
   ctx.strokeStyle = '#fff';
   ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
   const label = box.querySelector('.loupe-label');
-  if (!smp.rgb) label.textContent = 'kein Bild';
+  if (title) {
+    label.textContent = title;
+    box.style.setProperty('--loupe-color', 'transparent');
+  } else if (!smp.rgb) label.textContent = 'kein Bild';
   else {
     const hex = Colors.toHex(smp.rgb);
     const l = Eyedrop.target ? null : nearestColorLayer(smp.rgb);

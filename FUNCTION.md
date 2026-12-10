@@ -393,8 +393,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
   Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
   `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
-  Vorschau die Flächen statt der Stiche. Lupe (nur Maus) wie im Original, die Bildpunkte kommen aus der
-  scharfen Kopie des Ergebnisses (`resultLoupeSample`, solange die fehlt aus dem Vorschaubild). Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
+  Vorschau die Flächen statt der Stiche. Lupe (nur Maus, `resultLoupeSample`) wie im Original: bei
+  Raster-Ergebnissen (PNG-Vorschau, volle Auflösung) Pixel für Pixel ohne Glättung aus dem angezeigten Bild,
+  bei SVG aus der scharfen Kopie (bis 4096 px; bis sie fertig ist, bleibt die Lupe aus – das SVG je
+  Mausbewegung neu zu rastern wäre zu langsam). Durchsichtiges erscheint weiß. Die Kopie wird beim Beenden
+  von „Maß prüfen“ freigegeben; ein neues Ergebnis blendet die Lupe aus, bis die Maus sich bewegt. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
   beim neuen Bild verworfen); beim Vereinigen aus; schließt sich mit Radieren aus.
 - Einstellungen: `scaleLine` (je Bild: Strecke `{ a: [x, y], b: [x, y], mm }` oder Kreis
   `{ kind: 'circle', p: [[x, y] × 3], mm }`, Anteile am entzerrten Bild, dazu `snapped`/`fit` fürs Einrasten; nicht in
