@@ -5,6 +5,20 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.0 – 10.12.2026
+
+### Neu
+- **Maßstab:** Größe nach einem bekannten Maß im Bild statt über die Gesamtbreite. **Maßstab** drücken (unter
+  „Ausgabegröße“ oder oben rechts im Original), eine **Strecke** ziehen – etwa einen Lochabstand – oder beim
+  **Kreis** drei Punkte auf den Rand einer Bohrung oder Münze setzen, das echte Maß bzw. den Durchmesser
+  eintragen und **Skalieren** drücken. Die Breite wird passend gesetzt. Gemessen wird im entzerrten Bild; mit
+  Stickformat gilt das Maß für die gestickte Länge.
+- **Maß prüfen:** Knopf oben rechts im Ergebnis. Strecken und Kreise im Ergebnis nachmessen, ohne etwas zu
+  ändern – angezeigt wird das Maß in der Ausgabe bzw. gestickt.
+- **Einrasten an Kanten:** Messpunkte rasten an der nächsten Kante ein. Strecken-Enden rücken entlang der
+  Strecke auf die Kante (Kante zu Kante wie ein Messschieber), ein Kreis wird ringsum an den Rand angepasst –
+  auch bei Schrift oder Holzmaserung im Kreis. **Alt** gedrückt halten setzt einen Punkt frei.
+
 ## 1.31.0 – 03.12.2026
 
 ### Neu
