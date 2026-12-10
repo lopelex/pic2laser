@@ -447,7 +447,8 @@ Flecken vom Hintergrund.
 - **Maß prüfen** – im Ergebnis nachmessen, ohne etwas zu ändern: Knopf **Maß prüfen** oben rechts im
   Ergebnis, dann **Strecke** ziehen oder beim **Kreis** drei Punkte auf den Rand setzen. Angezeigt wird das
   Maß in der Ausgabe (mit Stickformat die gestickte Länge, „gestickt“). Einrasten an **Kanten** wie beim
-  Maßstab – im Ergebnis sind die Kanten scharf, das rastet besonders sicher ein. Punkte lassen sich verschieben,
+  Maßstab – im Ergebnis sind die Kanten scharf, das rastet besonders sicher ein. Wie im Original zeigt eine
+  **Lupe** neben dem Mauszeiger die Stelle vergrößert, in voller Auflösung des Ergebnisses. Punkte lassen sich verschieben,
   **Löschen** entfernt die Messung, **Fertig** oder Esc beendet. Während des Messens zeigt das Ergebnis die
   Flächen statt der Stichvorschau. Die Messung wird nicht gespeichert.
   Mit **Umrisslinie** liegt die rote Linie um den eingestellten **Abstand** außerhalb des Motivs: Ein Kreis

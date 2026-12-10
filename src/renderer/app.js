@@ -5528,6 +5528,7 @@ function setCheckTool(on) {
       if (MOBILE.matches) { if (state.viewMode !== 'result') setViewMode('result'); }
       else if (state.viewMode === 'original') setViewMode('split');
     }
+    hideLoupe();
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderCheckLayer();
   }
@@ -5664,6 +5665,14 @@ function bindCheck() {
     setHover: (h) => { state.checkHover = h; },
     redraw: () => { renderCheckLayer(); syncCheckUi(); },
     snapSource: resultSnapSource,
+    loupe: (e) => {
+      if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+      const smp = resultLoupeSample(img, e);
+      if (!smp) { hideLoupe(); return; }
+      showLoupe(img, e, smp);
+      const label = $('#loupe .loupe-label');
+      if (label) label.textContent = 'Maß prüfen';
+    },
   });
   syncCheckUi();
 }
@@ -7573,6 +7582,33 @@ function eyedropSample(img, e) {
   return { d, size, rgb: n ? [sr / n, sg / n, sb / n] : null };
 }
 
+/**
+ * Bildpunkte um den Mauszeiger im Ergebnis (für die Lupe bei „Maß prüfen“): aus der scharf gerenderten Kopie
+ * des Ergebnisses (resultSnapSource), solange die fehlt aus dem angezeigten Vorschaubild. Wie eyedropSample.
+ */
+function resultLoupeSample(img, e) {
+  const fr = eraseFrame();
+  const f = imageFractionClamped(img, e);
+  if (!fr || !f || !imageFractionFromEvent(img, e)) return null;
+  resultSnapSource(); // Kopie vorbereiten, falls noch nicht geschehen
+  const src = resultSnap.canvas && resultSnap.url === img.src ? resultSnap.canvas : img;
+  const W = src === img ? img.naturalWidth : src.width, H = src === img ? img.naturalHeight : src.height;
+  if (!W || !H) return null;
+  const px = Math.min(W - 1, Math.floor(f.x * W)), py = Math.min(H - 1, Math.floor(f.y * H));
+  const size = LOUPE_PX, r = size >> 1;
+  const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
+  let d;
+  try {
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(src, px - r, py - r, size, size, 0, 0, size, size);
+    d = ctx.getImageData(0, 0, size, size).data;
+  } catch {
+    return null;
+  }
+  const i = (r * size + r) * 4;
+  return { d, size, rgb: d[i + 3] >= 128 ? [d[i], d[i + 1], d[i + 2]] : null };
+}
+
 /** Ebene, deren (ursprüngliche) Farbe der Pixelfarbe am nächsten liegt – auch zusammengeführte Farben zählen. */
 function nearestColorLayer(rgb) {
   const layers = (state.baseResult && state.baseResult.colorLayers) || [];
@@ -7620,8 +7656,7 @@ function showColorRow(from) {
 }
 
 /** Lupe: vergrößerte Pixel unter dem Mauszeiger, Fadenkreuz in der Mitte, darunter die Farbe. */
-function showLoupe(img, e) {
-  const smp = eyedropSample(img, e);
+function showLoupe(img, e, smp = eyedropSample(img, e)) {
   if (!smp) { hideLoupe(); return; }
   const box = $('#loupe');
   const cv = box.querySelector('canvas');
