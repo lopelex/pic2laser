@@ -1472,15 +1472,17 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
   .panes[data-view=original] #pane-original .pane-scroll,
   .panes[data-view=result] #pane-result .pane-scroll { padding-top: 44px; }
   /* Knöpfe (Maßstab, Maß prüfen, Radieren) und Messkästen im obersten Bild unter die Leiste */
-  .panes:not([data-view]) #pane-original .pane-tool,
-  .panes[data-view=split] #pane-original .pane-tool,
-  .panes[data-view=original] #pane-original .pane-tool,
+  .panes:not([data-view]) #pane-original .pane-tools,
+  .panes[data-view=split] #pane-original .pane-tools,
+  .panes[data-view=original] #pane-original .pane-tools,
   .panes[data-view=result] #pane-result .pane-tools { top: 46px; }
   .panes:not([data-view]) #pane-original .scale-box,
   .panes[data-view=split] #pane-original .scale-box,
   .panes[data-view=original] #pane-original .scale-box,
   .panes[data-view=result] #pane-result .scale-box { top: 76px; }
   .pane > .pane-tool, .pane > .pane-tools { right: 8px; }
+  /* Entzerren-Kasten am Handy ohne Hinweistext (spart eine Zeile, das Bild bleibt größer) */
+  #persp-quick-hint { display: none; }
   .busy { top: auto; bottom: 8px; }
   .dropzone { padding-top: 48px; }
   /* Statuszeile liegt am Handy direkt in der Vorschau (bindMobileTabs) */
@@ -1597,6 +1599,12 @@ body.scale-tool #img-original, body.check-tool #img-result { cursor: crosshair; 
   background: rgba(0, 0, 0, .75); color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 10px;
 }
 .scale-box[hidden] { display: none; }
+/* Regler in den Kästen über dem Bild (Wölbung, Radiergröße) */
+.pane-slider { display: flex; align-items: center; gap: 6px; }
+.pane-slider[hidden] { display: none; }
+.pane-slider output { display: inline-block; min-width: 3.2em; font-variant-numeric: tabular-nums; }
+.pane-slider input { width: 110px; }
+#pane-original .pane-tool#btn-persp-quick.active { background: #0284c7; border-color: #0284c7; }
 .scale-field { display: flex; align-items: center; gap: 4px; }
 .scale-field input { width: 72px; font: inherit; padding: 2px 5px; }
 .scale-now { opacity: .85; }

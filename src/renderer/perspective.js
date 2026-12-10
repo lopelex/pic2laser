@@ -404,7 +404,7 @@ const Perspective = (() => {
     return q.map((p) => ({ x: p.x / w, y: p.y / h }));
   }
 
-  return { withMids, valid, homography, applyH, mapper, curve, cylT, extent, outputSize, warp, detect, TL, TR, BR, BL, MT, MB };
+  return { withMids, valid, homography, applyH, mapper, curve, cylT, extent, outputSize, warp, detect, fitLine, intersect, TL, TR, BR, BL, MT, MB };
 })();
 
 if (typeof module !== 'undefined') module.exports = Perspective;

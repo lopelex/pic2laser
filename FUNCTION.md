@@ -222,9 +222,33 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     der Fläche decken, sonst „nichts erkannt“). Danach je Kante eine Ausgleichsgerade durch die
     Randpunkte (ohne die Eckbereiche) – die Ecken sind die Schnittpunkte, abgerundete Ecken liegen
     also dort, wo sich die Kanten treffen.
+  - **Kanten verfeinern** (`refinePerspPoints`, Häkchen „Kanten“ = `state.snapEdges` wie beim Maßstab): Die
+    Erkennung läuft auf 800 px; danach werden die Ecken auf dem unveränderten Foto in voller Auflösung
+    angepasst (`rawSnapSource`, `makeSnapper().across`): je Seite 20 Proben (t 0,12–0,88), jede sucht
+    senkrecht zur Seite die stärkste Kante (Suchweite 0,6 % der Diagonale, mind. 6 px), nur Kanten der
+    vorherrschenden Richtung, Ausgleichsgerade mit Ausreißer-Entfernung (2,5 × Median); Ecke = Schnittpunkt
+    der beiden Seiten, höchstens 2,5 × Suchweite vom alten Punkt. Zylinder: Seiten links/rechts als Gerade,
+    jede Ecke rückt auf ihrer Seite entlang der Seite an die gebogene Kante; die Mitten rücken senkrecht auf
+    die Kante (Mittel dreier Proben); nicht selbst angepasste Mitten wandern halb mit den Ecken ihrer Kante
+    (wie beim Ziehen), damit sich die Biegung nicht ändert. Testbilder: 3600 × 2700 Ecken vorher ~3 px
+    daneben, danach 0,06–0,19 px, ~25 ms; 8000 × 6000 (48 MP) vorher ~7 px, danach 0,2–0,45 px, ~27 ms – es
+    liest nur ~80 kleine Fenster, deshalb bewusst im UI-Thread. Beim Loslassen einer Ecke wird nur diese
+    angepasst (Suchweite 12 bzw. Touch 20 Bildschirmpunkte), Alt hält es an, eine abgebrochene Geste
+    (`pointercancel`) rastet nicht ein. Hinweis im Kasten: `state.perspSnapNote` (gilt nur für diese Punkte;
+    Form, Wölbung, Aus/Ein oder „Kanten“ aus löschen ihn).
   - **Ecken anpassen:** Das Original zeigt das unveränderte Bild mit Ziehpunkten, Umriss und
     Hilfslinien (über `Perspective.mapper` gezeichnet). Loslassen setzt `perspPoints`; Klickpunkte
-    fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören.
+    fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören. Knopf **Entzerren**
+    oben rechts im Original (`togglePerspQuick`): schaltet `perspective` ein und startet das Anpassen; der
+    Kasten `#persp-quick-box` nutzt dieselben `data-key`-Regler wie die Seitenleiste (Wölbung, Zuschneiden)
+    plus Flach/Gewölbt, Neu erkennen, Aus und Kanten. Lupe (`perspLoupe`) aus dem unveränderten Foto mit
+    32 Bildschirmpunkten Ausschnitt (Touch 40): Maus beim Überfahren, Finger beim Ziehen über dem Finger;
+    auch knapp außerhalb des Fotos (Ecken dürfen bis 5 % hinaus, außerhalb durchsichtig).
+    Ansicht der Werkzeuge (`toolView`): am Handy schalten Entzerren und Maßstab auf „Original“, Maß prüfen und
+    Radieren auf „Ergebnis“; beim Beenden kommt die vorige Ansicht zurück (außer man hat selbst umgeschaltet).
+    Am Desktop wird nur aus der Ansicht ohne das nötige Bild auf „Geteilt“ gewechselt. Offene Kästen schieben
+    das Bild am Handy nach unten (`fitPanesUnderBoxes`, auch nach Ansichtswechsel und Drehen), damit sie keine
+    Ecken verdecken. Maß prüfen beendet Ecken anpassen (wie Maßstab und Radieren).
   - Einstellungen: `perspective`, `perspShape` ('flat'/'cylinder'), `perspArc`, `perspCrop`, `perspPoints`
     (je Bild: sechs Punkte als Anteil der Bildgröße – vier Ecken, Mitte oben, Mitte unten; wird nicht
     in Presets gespeichert, wohl aber in der Historie).
@@ -331,7 +355,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 ## Ergebnis radieren
 
 - **Radierer im Ergebnis:** *Radieren* (Abschnitt „Ergebnis radieren“ unter Schrift & Konturen oder der
-  Knopf oben rechts in der Ergebnis-Vorschau) schaltet das Ergebnis in einen Radier-Modus: Linke Maustaste
+  Knopf oben rechts in der Ergebnis-Vorschau, dazu ein Kasten `#erase-box` im Ergebnis mit Größe, Rückgängig,
+  Alle löschen und Strichzahl; am Handy auf „Ergebnis“) schaltet das Ergebnis in einen Radier-Modus: Linke Maustaste
   bzw. ein Finger radiert statt zu verschieben, Mausrad zoomt weiter, die mittlere Maustaste verschiebt.
   Radierte Stellen sind rot markiert, ein roter Kreis zeigt die **Radiergröße** (0,25–15 % der längeren
   Bildseite, gilt für neue Striche, keine Neuberechnung). *Fertig* oder Esc beendet, Strg/Cmd+Z bzw.
@@ -355,7 +380,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Bedienung:** *Maßstab* (Abschnitt „Ausgabegröße“ oder Knopf oben rechts im Original) schaltet das
   Original in einen Mess-Modus: Linke Maustaste bzw. ein Finger zieht eine Strecke (statt zu verschieben),
   ein Griff an einem Ende verschiebt dieses Ende (Trefferradius 12 px, Touch 22 px), Shift rastet auf
-  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers. Ein Kasten
+  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers – mit der Maus
+  immer, mit Finger oder Stift beim Setzen und Ziehen eines Punkts (`loupe(e, dragging)`), dann über dem Finger
+  (sonst verdeckt; oben kein Platz: darunter) und mit größerem Ausschnitt (`loupeSize`: 40 Bildschirmpunkte
+  statt 11 Bildpunkte, höchstens 81 Bildpunkte), weil der Finger nicht pixelgenau trifft. Ein Kasten
   oben rechts im Original zeigt die aktuelle Länge und nimmt das Sollmaß (*Skalieren* oder Enter).
   **Kreis** (Umschalter im Kasten, `state.scaleKind` – Werkzeug, nicht in Einstellungen/Presets): drei Klicks auf den Kreisrand, der Umkreis
   (`circleThrough`) liefert den Durchmesser; nach zwei Punkten Vorschau mit dem Zeiger als drittem Punkt,
@@ -398,7 +426,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
   Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
   `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
-  Vorschau die Flächen statt der Stiche. Lupe (nur Maus, `resultLoupeSample`) wie im Original: bei
+  Vorschau die Flächen statt der Stiche. Lupe (`resultLoupeSample`, Maus immer, Finger beim Ziehen) wie im Original: bei
   Raster-Ergebnissen (PNG-Vorschau, volle Auflösung) Pixel für Pixel ohne Glättung aus dem angezeigten Bild,
   bei SVG als Vektor: das SVG wird einmal geladen (`resultVecSource`) und in der Lupe als Ausschnitt per
   `viewBox` gezeigt – scharf ohne neu zu rastern, Ausschnitt wie bei 4096 px Rasterbreite; bis es geladen ist,
