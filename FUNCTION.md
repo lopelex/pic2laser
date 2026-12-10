@@ -377,7 +377,12 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   16 Bildschirm-Pixel), stärkste Kante mit leichter Bevorzugung der Nähe, Mindeststärke 0,04 und 2,5 × Mittel,
   Unterpixel per Parabel entlang des Gradienten. Strecken-Enden: Profil nur entlang der Strecke (der Anfang
   wird beim Loslassen eingerastet, wenn die Richtung feststeht) – Kante-zu-Kante-Abstand wie mit einem
-  Messschieber. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
+  Messschieber. Schmale Linien (`src.lineMaxPx`, nur im Ergebnis: bis 12 Pixel der scharfen Kopie, z. B. die
+  2 px breite Umrisslinie): gehört die gefundene Kante zu einer Linie, deren dunkle Seite nach höchstens dieser
+  Breite wieder hell wird, gilt deren Mitte (`lineMid`, halber Weg zwischen den Durchgängen durch die halbe
+  Helligkeit) – sonst würde je nach Seite die Innen- oder Außenkante gemessen (Rechteck 36 mm: vorher 35,88,
+  jetzt 35,96 mm; der Rest ist die Umrisslinie selbst). Im Original nicht, dort sind schmale dunkle Streifen
+  oft Schatten an der Kante. Beim Kreis zählen dann die Linienmitten statt einer Kantenrichtung. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
   ± max(25 % r, Suchradius), nur Kanten der vorherrschenden Richtung (hell→dunkel bzw. umgekehrt),
   Kreis nach kleinsten Quadraten (Kåsa) mit Ausreißer-Entfernung, zweiter Durchgang eng um den Kreis;
   verworfen bei > 35 % Abweichung. Die drei Punkte werden mit ihren Winkeln auf den angepassten Kreis

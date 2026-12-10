@@ -5012,7 +5012,8 @@ function fitCircleLsq(pts) {
 
 /**
  * Einrasten auf einer Bildquelle src = { W, H, read(x0, y0, w, h, k) → { g, w, h } } (Pixel der Quelle,
- * die den Anteilen 0..1 entsprechen). reach: Suchradius in Quell-Pixeln. Alle Ein- und Ausgaben in Anteilen.
+ * die den Anteilen 0..1 entsprechen), optional lineMaxPx (schmale Linien bis zu dieser Breite auf ihre Mitte).
+ * reach: Suchradius in Quell-Pixeln. Alle Ein- und Ausgaben in Anteilen.
  */
 function makeSnapper(src, reach) {
   const { W, H } = src;
@@ -5050,6 +5051,34 @@ function makeSnapper(src, reach) {
     const a = best > 1 ? Math.abs(D[best - 1]) : mag, c = best < n - 2 ? Math.abs(D[best + 1]) : mag;
     return { t: tFrom + (best + parabolaPeak(a, mag, c)) * step, mag, sign: Math.sign(D[best]) };
   };
+  // Schmale Linie (Umrisslinie, Strich im Ergebnis): Kante bei t mit Richtung sign (+: heller mit t) gehört zu
+  // einer Linie, wenn die dunkle Seite nach höchstens src.lineMaxPx wieder hell wird – dann gilt ihre Mitte
+  // (die Bahn des Lasers), sonst die Kante. Mitte = halbe Strecke zwischen den Durchgängen durch die halbe Helligkeit.
+  const lineMid = (win, u0, v0, dx, dy, t, sign) => {
+    if (!src.lineMaxPx || !sign) return t;
+    const at = (q) => bilinear(win.g, win.w, win.h, u0 + q * dx, v0 + q * dy);
+    const dir = -sign, maxW = src.lineMaxPx * win.k, step = 0.25;
+    const bright = at(t - dir * 2);
+    const prof = [];
+    let dark = Infinity, darkI = 0, end = -1;
+    for (let i = 0, q = -2; q <= maxW + 3; i++, q += step) {
+      const v = at(t + dir * q);
+      prof.push(v);
+      if (v < dark) { dark = v; darkI = i; } else if (bright - dark >= 0.15 && v >= dark + 0.6 * (bright - dark)) { end = i; break; }
+    }
+    if (end < 0) return t; // breite Fläche, keine Linie
+    const L = (bright + dark) / 2;
+    const cross = (from, to, by) => { // erster Durchgang durch L zwischen den Indizes
+      for (let i = from; by > 0 ? i < to : i > to; i += by) {
+        const a = prof[i], b = prof[i + by];
+        if ((a - L) * (b - L) <= 0 && a !== b) return i + by * ((a - L) / (a - b));
+      }
+      return null;
+    };
+    const c1 = cross(darkI, 0, -1), c2 = cross(darkI, end, 1);
+    if (c1 == null || c2 == null || (c2 - c1) * step > maxW) return t;
+    return t + dir * (-2 + ((c1 + c2) / 2) * step);
+  };
   return {
     /** Punkt an die stärkste Kante im Umkreis setzen: [x, y] oder null. */
     point([fx, fy]) {
@@ -5078,7 +5107,8 @@ function makeSnapper(src, reach) {
       const i = best % w, j = (best - i) / w, m = mag[best];
       const dx = gxA[best] / m, dy = gyA[best] / m;
       const off = parabolaPeak(bilinear(mag, w, h, i - dx, j - dy), m, bilinear(mag, w, h, i + dx, j + dy));
-      return [win.toX(i + off * dx) / W, win.toY(j + off * dy) / H];
+      const t = lineMid(win, i, j, dx, dy, off, 1); // (dx, dy) zeigt zur hellen Seite
+      return [win.toX(i + t * dx) / W, win.toY(j + t * dy) / H];
     },
     /** Punkt nur entlang einer Richtung (Anteile) an die nächste Kante schieben: [x, y] oder null. */
     along([fx, fy], [ddx, ddy]) {
@@ -5090,8 +5120,11 @@ function makeSnapper(src, reach) {
       const win = windowAt(X, Y, reach + 3, 256);
       if (!win) return null;
       const R = reach * win.k;
-      const e = edgeOnRay(win, win.toU(X), win.toV(Y), dx, dy, -R, R, 0);
-      return e ? [(X + (e.t / win.k) * dx) / W, (Y + (e.t / win.k) * dy) / H] : null;
+      const u0 = win.toU(X), v0 = win.toV(Y);
+      const e = edgeOnRay(win, u0, v0, dx, dy, -R, R, 0);
+      if (!e) return null;
+      const t = lineMid(win, u0, v0, dx, dy, e.t, e.sign);
+      return [(X + (t / win.k) * dx) / W, (Y + (t / win.k) * dy) / H];
     },
     /**
      * Kreis durch drei Punkte (Anteile) an die Kante anpassen: tastet den Rand ringsum ab und legt einen
@@ -5112,7 +5145,10 @@ function makeSnapper(src, reach) {
         for (let a = 0; a < N; a++) {
           const th = (a / N) * 2 * Math.PI, dx = Math.cos(th), dy = Math.sin(th);
           const e = edgeOnRay(win, cu, cv, dx, dy, Math.max(0.5, r - mw), r + mw, r, sign);
-          if (e) out.push({ u: cu + e.t * dx, v: cv + e.t * dy, sign: e.sign });
+          if (!e) continue;
+          const t = lineMid(win, cu, cv, dx, dy, e.t, e.sign);
+          // Linie: Innen- und Außenkante führen zur selben Mitte – Richtung zählt dann nicht
+          out.push({ u: cu + t * dx, v: cv + t * dy, sign: t !== e.t ? 0 : e.sign });
         }
         return out;
       };
@@ -5132,12 +5168,14 @@ function makeSnapper(src, reach) {
       let pts = sample(c0, margin, 0);
       // nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur
       const sign = Math.sign(pts.reduce((s, p) => s + p.sign, 0)) || 1;
-      pts = pts.filter((p) => p.sign === sign);
+      const onLine = pts.filter((p) => !p.sign).length;
+      pts = pts.filter((p) => (onLine * 2 > pts.length ? !p.sign : p.sign === sign));
       if (pts.length < Math.max(12, N / 4)) return null;
       let c = solve(pts);
       if (!c) return null;
       // zweiter Durchgang eng um den gefundenen Kreis
-      const pts2 = sample(c, Math.max(3, 0.06 * c.r), sign);
+      let pts2 = sample(c, Math.max(3, 0.06 * c.r), onLine * 2 > pts.length ? 0 : sign);
+      if (onLine * 2 > pts.length) pts2 = pts2.filter((p) => !p.sign);
       if (pts2.length >= Math.max(12, N / 4)) c = solve(pts2) || c;
       if (Math.abs(c.r - c0.r) > 0.35 * c0.r || Math.hypot(c.cx - c0.cx, c.cy - c0.cy) > 0.35 * c0.r) return null;
       const p = P.map(([x, y]) => {
@@ -5185,7 +5223,8 @@ function resultSnapSource() {
   if (!resultSnap.canvas) return null;
   const cv = resultSnap.canvas, c = resultSnap.c;
   // Anteile gelten ohne Rand der Umrisslinie: Quell-Pixel x ↔ Leinwand (pad + x) · c
-  return { W: fr.w, H: fr.h, read: (x0, y0, w, h, k) => readGrayFrom(cv, (fr.pad + x0) * c, (fr.pad + y0) * c, w * c, h * c, k / c) };
+  // lineMaxPx: Striche bis 12 Leinwand-Pixel (Umrisslinie 2 px, Konturstriche) werden auf ihre Mitte eingerastet
+  return { W: fr.w, H: fr.h, lineMaxPx: 12 / c, read: (x0, y0, w, h, k) => readGrayFrom(cv, (fr.pad + x0) * c, (fr.pad + y0) * c, w * c, h * c, k / c) };
 }
 
 /**
