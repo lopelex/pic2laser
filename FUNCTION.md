@@ -355,7 +355,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Bedienung:** *Maßstab* (Abschnitt „Ausgabegröße“ oder Knopf oben rechts im Original) schaltet das
   Original in einen Mess-Modus: Linke Maustaste bzw. ein Finger zieht eine Strecke (statt zu verschieben),
   ein Griff an einem Ende verschiebt dieses Ende (Trefferradius 12 px, Touch 22 px), Shift rastet auf
-  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers. Ein Kasten
+  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers – mit der Maus
+  immer, mit Finger oder Stift beim Setzen und Ziehen eines Punkts (`loupe(e, dragging)`), dann über dem Finger
+  (sonst verdeckt; oben kein Platz: darunter) und mit größerem Ausschnitt (`loupeSize`: 40 Bildschirmpunkte
+  statt 11 Bildpunkte, höchstens 81 Bildpunkte), weil der Finger nicht pixelgenau trifft. Ein Kasten
   oben rechts im Original zeigt die aktuelle Länge und nimmt das Sollmaß (*Skalieren* oder Enter).
   **Kreis** (Umschalter im Kasten, `state.scaleKind` – Werkzeug, nicht in Einstellungen/Presets): drei Klicks auf den Kreisrand, der Umkreis
   (`circleThrough`) liefert den Durchmesser; nach zwei Punkten Vorschau mit dem Zeiger als drittem Punkt,
@@ -398,7 +401,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
   Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
   `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
-  Vorschau die Flächen statt der Stiche. Lupe (nur Maus, `resultLoupeSample`) wie im Original: bei
+  Vorschau die Flächen statt der Stiche. Lupe (`resultLoupeSample`, Maus immer, Finger beim Ziehen) wie im Original: bei
   Raster-Ergebnissen (PNG-Vorschau, volle Auflösung) Pixel für Pixel ohne Glättung aus dem angezeigten Bild,
   bei SVG als Vektor: das SVG wird einmal geladen (`resultVecSource`) und in der Lupe als Ausschnitt per
   `viewBox` gezeigt – scharf ohne neu zu rastern, Ausschnitt wie bei 4096 px Rasterbreite; bis es geladen ist,

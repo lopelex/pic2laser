@@ -422,7 +422,8 @@ Flecken vom Hintergrund.
   1. **Maßstab** drücken – hier oder mit dem Knopf oben rechts im Original. Oben im Original wählst du
      **Strecke** oder **Kreis**.
   2. *Strecke:* im Original eine Strecke ziehen, deren echtes Maß du kennst, z. B. einen Lochabstand, eine Kante oder
-     ein mitfotografiertes Lineal. Eine Lupe hilft, die Enden genau zu setzen; **Shift** rastet waagerecht,
+     ein mitfotografiertes Lineal. Eine Lupe hilft, die Enden genau zu setzen (am Handy erscheint sie beim
+     Ziehen über dem Finger); **Shift** rastet waagerecht,
      senkrecht oder auf 45° ein. Die Enden lassen sich danach verschieben, eine neue Strecke ziehst du
      einfach woanders im Bild. *Kreis:* drei Punkte auf den Rand eines Kreises klicken, dessen Durchmesser
      du kennst (Bohrung, Münze, runder Deckel) – möglichst weit auseinander. Nach dem zweiten Punkt zeigt
@@ -452,7 +453,8 @@ Flecken vom Hintergrund.
   Umrisslinie mit **Abstand** um das Motiv, ist sie um 2 × Abstand größer (Hinweis im Kasten); auch mit
   Abstand 0 folgt sie der Freistellmaske, die oft ein, zwei Bildpunkte neben der sichtbaren Kante liegt.
   Wie im Original zeigt eine
-  **Lupe** neben dem Mauszeiger die Stelle vergrößert – scharf, nicht aus der verkleinerten Vorschau. Punkte lassen sich verschieben,
+  **Lupe** neben dem Mauszeiger die Stelle vergrößert – scharf, nicht aus der verkleinerten Vorschau; am Handy
+  erscheint sie beim Setzen und Ziehen eines Punkts über dem Finger. Punkte lassen sich verschieben,
   **Löschen** entfernt die Messung, **Fertig** oder Esc beendet. Während des Messens zeigt das Ergebnis die
   Flächen statt der Stichvorschau. Die Messung wird nicht gespeichert.
   Mit **Umrisslinie** liegt die rote Linie um den eingestellten **Abstand** außerhalb des Motivs: Ein Kreis

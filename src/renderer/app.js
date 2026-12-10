@@ -5298,7 +5298,7 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
  * einem Vorschaubild. Gemeinsam für den Maßstab im Original und „Maß prüfen“ im Ergebnis; o:
  *  img, active(), kind() → 'line' | 'circle', frac(e) → { x, y, dw, dh } (Anteile, auf das Bild begrenzt;
  *  dw/dh: Bildschirmgröße des Bildes), inside(e), committed(), commit(line, { fresh }), live/setLive,
- *  hover/setHover, redraw(), loupe (optional, Original und Ergebnis), snapSource() → Bildquelle fürs Einrasten oder null.
+ *  hover/setHover, redraw(), loupe(e, dragging) (optional; Maus immer, Finger/Stift nur beim Ziehen), snapSource() → Bildquelle fürs Einrasten oder null.
  * Einrasten (state.snapEdges, Alt hält es an): Kreispunkte an die nächste Kante, Strecken-Enden entlang der
  * Strecke (Kante zu Kante wie ein Messschieber); ein fertiger Kreis wird an die Kante ringsum angepasst.
  */
@@ -5371,6 +5371,7 @@ function bindMeasureTool(o) {
     if (down.size > 1) {
       if (drag) { // zweiter Finger: Ziehen verwerfen, es wird gezoomt
         drag = null;
+        if (o.loupe) hideLoupe();
         if (!building()) o.setLive(null);
         o.redraw();
       }
@@ -5400,10 +5401,11 @@ function bindMeasureTool(o) {
       o.setLive({ a: pt(f), b: pt(f), mm: prevMm, snapped: [] });
     }
     o.redraw();
+    if (o.loupe && e.pointerType !== 'mouse') o.loupe(e, true); // Finger verdeckt den Punkt
   });
   img.addEventListener('pointermove', (e) => {
     if (!o.active()) return;
-    if (o.loupe) o.loupe(e);
+    if (o.loupe) o.loupe(e, !!drag && e.pointerId === drag.id);
     const f = o.frac(e);
     const live = o.live();
     if (!drag || e.pointerId !== drag.id) {
@@ -5434,6 +5436,7 @@ function bindMeasureTool(o) {
   const end = (e) => {
     down.delete(e.pointerId);
     if (!drag || e.pointerId !== drag.id) return;
+    if (o.loupe && e.pointerType !== 'mouse') hideLoupe();
     const { fresh, adding, rawA } = drag;
     drag = null;
     const live = o.live();
@@ -5539,8 +5542,8 @@ function bindScale() {
     setHover: (h) => { state.scaleHover = h; },
     redraw: () => { renderMarkers(); syncScaleUi(); },
     snapSource: originalSnapSource,
-    loupe: (e) => {
-      if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+    loupe: (e, dragging) => {
+      if ((e.pointerType !== 'mouse' && !dragging) || document.body.classList.contains('panning')) { hideLoupe(); return; }
       showLoupe(img, e, undefined, 'Maßstab');
     },
   });
@@ -5709,8 +5712,8 @@ function bindCheck() {
     setHover: (h) => { state.checkHover = h; },
     redraw: () => { renderCheckLayer(); syncCheckUi(); },
     snapSource: resultSnapSource,
-    loupe: (e) => {
-      if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+    loupe: (e, dragging) => {
+      if ((e.pointerType !== 'mouse' && !dragging) || document.body.classList.contains('panning')) { hideLoupe(); return; }
       showLoupe(img, e, resultLoupeSample(img, e), 'Maß prüfen');
     },
   });
@@ -7558,6 +7561,13 @@ function renderColorList() {
 const EYEDROP_ICON = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l4 4"/><path d="M16 4l4 4-2 2-4-4z"/><path d="M14 8l-8.5 8.5L4 20l3.5-1.5L16 10"/></svg>';
 const LOUPE_PX = 11; // Bildpunkte je Seite in der Lupe
 const LOUPE_ZOOM = 12; // Bildschirmpunkte je Bildpunkt
+const LOUPE_TOUCH_SPAN = 40; // Finger/Stift: so viele Bildschirmpunkte zeigt die Lupe (Finger trifft nicht pixelgenau)
+
+/** Bildpunkte je Seite der Lupe: Maus LOUPE_PX; Finger/Stift LOUPE_TOUCH_SPAN Bildschirmpunkte (srcPerScreen: Quellpunkte je Bildschirmpunkt). */
+function loupeSize(e, srcPerScreen) {
+  if (!e.pointerType || e.pointerType === 'mouse') return LOUPE_PX;
+  return Math.max(LOUPE_PX, Math.min(81, Math.round(LOUPE_TOUCH_SPAN * srcPerScreen) | 1));
+}
 const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipette scharf ist
 
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
@@ -7596,10 +7606,12 @@ function eyedropSample(img, e) {
   // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
   const bmp = state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
   const f = imageFractionFromEvent(img, e);
-  if (!bmp || !f) return null;
+  const fc = imageFractionClamped(img, e);
+  if (!bmp || !f || !fc) return null;
   const px = Math.min(bmp.width - 1, Math.floor(f.x * bmp.width));
   const py = Math.min(bmp.height - 1, Math.floor(f.y * bmp.height));
-  const size = LOUPE_PX, r = size >> 1;
+  const size = loupeSize(e, bmp.width / fc.dw), r = size >> 1;
+  if (eyedropCanvas.width !== size) eyedropCanvas.width = eyedropCanvas.height = size;
   const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
   let d;
   try {
@@ -7678,7 +7690,8 @@ function resultLoupeSample(img, e) {
     if (holder.firstChild !== v.svg) holder.replaceChildren(v.svg);
     const [x, y, w, h] = v.vb;
     const c = Math.min(1, 4096 / Math.max(fr.tw, fr.th));
-    const side = LOUPE_PX * w / Math.max(1, fr.tw * c); // Seitenlänge in SVG-Einheiten
+    // Seitenlänge in SVG-Einheiten; am Finger LOUPE_TOUCH_SPAN Bildschirmpunkte
+    const side = Math.max(LOUPE_PX * w / Math.max(1, fr.tw * c), e.pointerType && e.pointerType !== 'mouse' ? LOUPE_TOUCH_SPAN * w / f.dw : 0);
     const cx = x + f.x * w, cy = y + f.y * h;
     v.svg.setAttribute('viewBox', `${cx - side / 2} ${cy - side / 2} ${side} ${side}`);
     return { vec: true, rgb: null };
@@ -7686,7 +7699,8 @@ function resultLoupeSample(img, e) {
   const W = img.naturalWidth, H = img.naturalHeight;
   if (!W || !H) return null;
   const px = Math.min(W - 1, Math.floor(f.x * W)), py = Math.min(H - 1, Math.floor(f.y * H));
-  const size = LOUPE_PX, r = size >> 1;
+  const size = loupeSize(e, W / f.dw), r = size >> 1;
+  if (eyedropCanvas.width !== size) eyedropCanvas.width = eyedropCanvas.height = size;
   const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
   let d;
   try {
@@ -7763,7 +7777,7 @@ function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
   cv.hidden = !!smp.vec;
   box.querySelector('.loupe-vec').hidden = !smp.vec;
   if (!smp.vec) {
-    const size = smp.size, z = LOUPE_ZOOM, W = size * z;
+    const size = smp.size, z = Math.max(1, Math.round((LOUPE_PX * LOUPE_ZOOM) / size)), W = size * z;
     if (cv.width !== W) cv.width = cv.height = W;
     const ctx = cv.getContext('2d');
     ctx.fillStyle = '#16181d';
@@ -7776,12 +7790,14 @@ function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
         ctx.fillRect(x * z, y * z, z, z);
       }
     }
-    const c = (size >> 1) * z;
+    // Mittelpixel markieren, bei großem Ausschnitt (Finger) mindestens so groß wie bei der Maus
+    const m = Math.max(z, Math.round((LOUPE_ZOOM * W) / (LOUPE_PX * LOUPE_ZOOM)));
+    const c = (size >> 1) * z + z / 2 - m / 2;
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(0,0,0,.7)';
-    ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
+    ctx.strokeRect(c - 1, c - 1, m + 2, m + 2);
     ctx.strokeStyle = '#fff';
-    ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
+    ctx.strokeRect(c + 1, c + 1, m - 2, m - 2);
   }
   const label = box.querySelector('.loupe-label');
   box.classList.toggle('titled', !!title); // ohne Farbkästchen
@@ -7796,11 +7812,18 @@ function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
     box.style.setProperty('--loupe-color', hex);
   }
   box.hidden = false;
-  // neben den Mauszeiger, am Fensterrand auf die andere Seite
+  // neben den Mauszeiger, am Fensterrand auf die andere Seite; Finger/Stift: darüber (sonst verdeckt), oben kein Platz: darunter
   const bw = box.offsetWidth, bh = box.offsetHeight, gap = 18;
   let x = e.clientX + gap, y = e.clientY + gap;
-  if (x + bw > window.innerWidth - 4) x = e.clientX - gap - bw;
-  if (y + bh > window.innerHeight - 4) y = e.clientY - gap - bh;
+  if (e.pointerType && e.pointerType !== 'mouse') {
+    const lift = 56;
+    x = Math.min(window.innerWidth - 4 - bw, e.clientX - bw / 2);
+    y = e.clientY - lift - bh;
+    if (y < 4) y = e.clientY + lift;
+  } else {
+    if (x + bw > window.innerWidth - 4) x = e.clientX - gap - bw;
+    if (y + bh > window.innerHeight - 4) y = e.clientY - gap - bh;
+  }
   box.style.left = `${Math.max(4, x)}px`;
   box.style.top = `${Math.max(4, y)}px`;
 }
