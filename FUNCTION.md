@@ -377,7 +377,12 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   16 Bildschirm-Pixel), stärkste Kante mit leichter Bevorzugung der Nähe, Mindeststärke 0,04 und 2,5 × Mittel,
   Unterpixel per Parabel entlang des Gradienten. Strecken-Enden: Profil nur entlang der Strecke (der Anfang
   wird beim Loslassen eingerastet, wenn die Richtung feststeht) – Kante-zu-Kante-Abstand wie mit einem
-  Messschieber. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
+  Messschieber. Schmale Linien (`src.lineMaxPx`, nur im Ergebnis: bis 12 Pixel der scharfen Kopie, z. B. die
+  2 px breite Umrisslinie): gehört die gefundene Kante zu einer Linie, deren dunkle Seite nach höchstens dieser
+  Breite wieder hell wird, gilt deren Mitte (`lineMid`, halber Weg zwischen den Durchgängen durch die halbe
+  Helligkeit) – sonst würde je nach Seite die Innen- oder Außenkante gemessen (Rechteck 36 mm: vorher 35,88,
+  jetzt 35,96 mm; der Rest ist die Umrisslinie selbst). Im Original nicht, dort sind schmale dunkle Streifen
+  oft Schatten an der Kante. Beim Kreis zählen dann die Linienmitten statt einer Kantenrichtung. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
   ± max(25 % r, Suchradius), nur Kanten der vorherrschenden Richtung (hell→dunkel bzw. umgekehrt),
   Kreis nach kleinsten Quadraten (Kåsa) mit Ausreißer-Entfernung, zweiter Durchgang eng um den Kreis;
   verworfen bei > 35 % Abweichung. Die drei Punkte werden mit ihren Winkeln auf den angepassten Kreis
@@ -393,7 +398,12 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
   Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
   `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
-  Vorschau die Flächen statt der Stiche. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
+  Vorschau die Flächen statt der Stiche. Lupe (nur Maus, `resultLoupeSample`) wie im Original: bei
+  Raster-Ergebnissen (PNG-Vorschau, volle Auflösung) Pixel für Pixel ohne Glättung aus dem angezeigten Bild,
+  bei SVG als Vektor: das SVG wird einmal geladen (`resultVecSource`) und in der Lupe als Ausschnitt per
+  `viewBox` gezeigt – scharf ohne neu zu rastern, Ausschnitt wie bei 4096 px Rasterbreite; bis es geladen ist,
+  bleibt die Lupe aus. Durchsichtiges erscheint weiß. SVG und Kopie fürs Einrasten werden beim Beenden
+  von „Maß prüfen“ freigegeben; ein neues Ergebnis blendet die Lupe aus, bis die Maus sich bewegt. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
   beim neuen Bild verworfen); beim Vereinigen aus; schließt sich mit Radieren aus.
 - Einstellungen: `scaleLine` (je Bild: Strecke `{ a: [x, y], b: [x, y], mm }` oder Kreis
   `{ kind: 'circle', p: [[x, y] × 3], mm }`, Anteile am entzerrten Bild, dazu `snapped`/`fit` fürs Einrasten; nicht in

@@ -741,12 +741,21 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
 }
 .loupe[hidden] { display: none; }
 .loupe canvas { display: block; width: 132px; height: 132px; border-radius: 4px; image-rendering: pixelated; }
+.loupe canvas[hidden], .loupe-vec[hidden] { display: none; }
+/* SVG-Ergebnis als Vektor: weißer Grund wie das Material, Fadenkreuz-Kästchen wie im Canvas */
+.loupe-vec { position: relative; width: 132px; height: 132px; border-radius: 4px; overflow: hidden; background: #fff; }
+.loupe-vec svg { display: block; width: 100%; height: 100%; }
+.loupe-vec::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; transform: translate(-50%, -50%);
+  border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .7);
+}
 .loupe-label {
   margin-top: 4px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums;
   max-width: 132px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   display: flex; align-items: center; gap: 5px;
 }
 .loupe-label::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--loupe-color, transparent); border: 1px solid rgba(255, 255, 255, .4); }
+.loupe.titled .loupe-label::before { display: none; }
 
 /* ---------- Stickdatei ---------- */
 .emb-info { color: #c9cdd5; font-variant-numeric: tabular-nums; line-height: 1.45; }

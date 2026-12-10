@@ -434,6 +434,15 @@ nicht bedienbar. In „Geteilt“ verdeckte der Maßstab-Kasten zudem fast das g
 **Lösung:** Im obersten Bild rücken Knöpfe und Kästen unter die Leiste (wie das Bild selbst). Am Handy
 schaltet **Maßstab** auf „Original“ und **Maß prüfen** auf „Ergebnis“ um.
 
+## Maß prüfen rastet auf der Kante statt der Mitte einer Linie ein – ✅ behoben
+**Ort:** `src/renderer/app.js` (`makeSnapper`, `resultSnapSource`). **So tritt es auf:** Ergebnis mit
+Umrisslinie (Abstand 0), **Maß prüfen** mit Einrasten, Strecke von Linie zu Linie. **Folgen:** Das Einrasten
+suchte die stärkste Hell-Dunkel-Kante; eine Linie hat zwei davon, gemessen wurde je nach Lage die Innen- oder
+Außenkante. Ein 36 mm breites Rechteck maß auf der Umrisslinie 35,88 mm. **Lösung:** Im Ergebnis rasten
+schmale Linien (bis 12 px der scharfen Kopie) auf ihre Mitte ein – jetzt 35,96 mm; die übrigen 0,04 mm sind
+die Umrisslinie selbst (aus der Maske 799 statt 800 Bildpunkte breit). Größere Unterschiede zwischen Original
+und Ergebnis kommen vom **Abstand** der Umrisslinie oder von der Freistellmaske, die neben der Kante liegt.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

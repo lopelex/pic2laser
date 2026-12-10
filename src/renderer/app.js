@@ -237,6 +237,8 @@ const state = {
   zoom: 1,
   viewMode: 'split',
   resultUrl: null,
+  resultRaster: false, // angezeigtes Ergebnis ist ein Rasterbild (PNG), kein SVG
+  resultBlob: null, // angezeigtes Ergebnis als Blob (zu state.resultUrl)
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -3589,6 +3591,9 @@ function showResult(blob, pixelated) {
   state.resultUrl = URL.createObjectURL(blob);
   const img = $('#img-result');
   img.classList.toggle('pixelated', pixelated);
+  state.resultRaster = blob.type !== 'image/svg+xml'; // Lupe bei „Maß prüfen“: Rasterbild direkt lesen
+  state.resultBlob = blob; // SVG für die Vektor-Lupe (fetch auf die Blob-Adresse verbietet die CSP)
+  if (state.checkTool) hideLoupe(); // Lupe zeigte noch das alte Ergebnis
   img.src = state.resultUrl;
 }
 
@@ -5007,7 +5012,8 @@ function fitCircleLsq(pts) {
 
 /**
  * Einrasten auf einer Bildquelle src = { W, H, read(x0, y0, w, h, k) → { g, w, h } } (Pixel der Quelle,
- * die den Anteilen 0..1 entsprechen). reach: Suchradius in Quell-Pixeln. Alle Ein- und Ausgaben in Anteilen.
+ * die den Anteilen 0..1 entsprechen), optional lineMaxPx (schmale Linien bis zu dieser Breite auf ihre Mitte).
+ * reach: Suchradius in Quell-Pixeln. Alle Ein- und Ausgaben in Anteilen.
  */
 function makeSnapper(src, reach) {
   const { W, H } = src;
@@ -5045,6 +5051,34 @@ function makeSnapper(src, reach) {
     const a = best > 1 ? Math.abs(D[best - 1]) : mag, c = best < n - 2 ? Math.abs(D[best + 1]) : mag;
     return { t: tFrom + (best + parabolaPeak(a, mag, c)) * step, mag, sign: Math.sign(D[best]) };
   };
+  // Schmale Linie (Umrisslinie, Strich im Ergebnis): Kante bei t mit Richtung sign (+: heller mit t) gehört zu
+  // einer Linie, wenn die dunkle Seite nach höchstens src.lineMaxPx wieder hell wird – dann gilt ihre Mitte
+  // (die Bahn des Lasers), sonst die Kante. Mitte = halbe Strecke zwischen den Durchgängen durch die halbe Helligkeit.
+  const lineMid = (win, u0, v0, dx, dy, t, sign) => {
+    if (!src.lineMaxPx || !sign) return t;
+    const at = (q) => bilinear(win.g, win.w, win.h, u0 + q * dx, v0 + q * dy);
+    const dir = -sign, maxW = src.lineMaxPx * win.k, step = 0.25;
+    const bright = at(t - dir * 2);
+    const prof = [];
+    let dark = Infinity, darkI = 0, end = -1;
+    for (let i = 0, q = -2; q <= maxW + 3; i++, q += step) {
+      const v = at(t + dir * q);
+      prof.push(v);
+      if (v < dark) { dark = v; darkI = i; } else if (bright - dark >= 0.15 && v >= dark + 0.6 * (bright - dark)) { end = i; break; }
+    }
+    if (end < 0) return t; // breite Fläche, keine Linie
+    const L = (bright + dark) / 2;
+    const cross = (from, to, by) => { // erster Durchgang durch L zwischen den Indizes
+      for (let i = from; by > 0 ? i < to : i > to; i += by) {
+        const a = prof[i], b = prof[i + by];
+        if ((a - L) * (b - L) <= 0 && a !== b) return i + by * ((a - L) / (a - b));
+      }
+      return null;
+    };
+    const c1 = cross(darkI, 0, -1), c2 = cross(darkI, end, 1);
+    if (c1 == null || c2 == null || (c2 - c1) * step > maxW) return t;
+    return t + dir * (-2 + ((c1 + c2) / 2) * step);
+  };
   return {
     /** Punkt an die stärkste Kante im Umkreis setzen: [x, y] oder null. */
     point([fx, fy]) {
@@ -5073,7 +5107,8 @@ function makeSnapper(src, reach) {
       const i = best % w, j = (best - i) / w, m = mag[best];
       const dx = gxA[best] / m, dy = gyA[best] / m;
       const off = parabolaPeak(bilinear(mag, w, h, i - dx, j - dy), m, bilinear(mag, w, h, i + dx, j + dy));
-      return [win.toX(i + off * dx) / W, win.toY(j + off * dy) / H];
+      const t = lineMid(win, i, j, dx, dy, off, 1); // (dx, dy) zeigt zur hellen Seite
+      return [win.toX(i + t * dx) / W, win.toY(j + t * dy) / H];
     },
     /** Punkt nur entlang einer Richtung (Anteile) an die nächste Kante schieben: [x, y] oder null. */
     along([fx, fy], [ddx, ddy]) {
@@ -5085,8 +5120,11 @@ function makeSnapper(src, reach) {
       const win = windowAt(X, Y, reach + 3, 256);
       if (!win) return null;
       const R = reach * win.k;
-      const e = edgeOnRay(win, win.toU(X), win.toV(Y), dx, dy, -R, R, 0);
-      return e ? [(X + (e.t / win.k) * dx) / W, (Y + (e.t / win.k) * dy) / H] : null;
+      const u0 = win.toU(X), v0 = win.toV(Y);
+      const e = edgeOnRay(win, u0, v0, dx, dy, -R, R, 0);
+      if (!e) return null;
+      const t = lineMid(win, u0, v0, dx, dy, e.t, e.sign);
+      return [(X + (t / win.k) * dx) / W, (Y + (t / win.k) * dy) / H];
     },
     /**
      * Kreis durch drei Punkte (Anteile) an die Kante anpassen: tastet den Rand ringsum ab und legt einen
@@ -5107,7 +5145,10 @@ function makeSnapper(src, reach) {
         for (let a = 0; a < N; a++) {
           const th = (a / N) * 2 * Math.PI, dx = Math.cos(th), dy = Math.sin(th);
           const e = edgeOnRay(win, cu, cv, dx, dy, Math.max(0.5, r - mw), r + mw, r, sign);
-          if (e) out.push({ u: cu + e.t * dx, v: cv + e.t * dy, sign: e.sign });
+          if (!e) continue;
+          const t = lineMid(win, cu, cv, dx, dy, e.t, e.sign);
+          // Linie: Innen- und Außenkante führen zur selben Mitte – Richtung zählt dann nicht
+          out.push({ u: cu + t * dx, v: cv + t * dy, sign: t !== e.t ? 0 : e.sign });
         }
         return out;
       };
@@ -5127,12 +5168,14 @@ function makeSnapper(src, reach) {
       let pts = sample(c0, margin, 0);
       // nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur
       const sign = Math.sign(pts.reduce((s, p) => s + p.sign, 0)) || 1;
-      pts = pts.filter((p) => p.sign === sign);
+      const onLine = pts.filter((p) => !p.sign).length;
+      pts = pts.filter((p) => (onLine * 2 > pts.length ? !p.sign : p.sign === sign));
       if (pts.length < Math.max(12, N / 4)) return null;
       let c = solve(pts);
       if (!c) return null;
       // zweiter Durchgang eng um den gefundenen Kreis
-      const pts2 = sample(c, Math.max(3, 0.06 * c.r), sign);
+      let pts2 = sample(c, Math.max(3, 0.06 * c.r), onLine * 2 > pts.length ? 0 : sign);
+      if (onLine * 2 > pts.length) pts2 = pts2.filter((p) => !p.sign);
       if (pts2.length >= Math.max(12, N / 4)) c = solve(pts2) || c;
       if (Math.abs(c.r - c0.r) > 0.35 * c0.r || Math.hypot(c.cx - c0.cx, c.cy - c0.cy) > 0.35 * c0.r) return null;
       const p = P.map(([x, y]) => {
@@ -5180,7 +5223,8 @@ function resultSnapSource() {
   if (!resultSnap.canvas) return null;
   const cv = resultSnap.canvas, c = resultSnap.c;
   // Anteile gelten ohne Rand der Umrisslinie: Quell-Pixel x ↔ Leinwand (pad + x) · c
-  return { W: fr.w, H: fr.h, read: (x0, y0, w, h, k) => readGrayFrom(cv, (fr.pad + x0) * c, (fr.pad + y0) * c, w * c, h * c, k / c) };
+  // lineMaxPx: Striche bis 12 Leinwand-Pixel (Umrisslinie 2 px, Konturstriche) werden auf ihre Mitte eingerastet
+  return { W: fr.w, H: fr.h, lineMaxPx: 12 / c, read: (x0, y0, w, h, k) => readGrayFrom(cv, (fr.pad + x0) * c, (fr.pad + y0) * c, w * c, h * c, k / c) };
 }
 
 /**
@@ -5254,7 +5298,7 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
  * einem Vorschaubild. Gemeinsam für den Maßstab im Original und „Maß prüfen“ im Ergebnis; o:
  *  img, active(), kind() → 'line' | 'circle', frac(e) → { x, y, dw, dh } (Anteile, auf das Bild begrenzt;
  *  dw/dh: Bildschirmgröße des Bildes), inside(e), committed(), commit(line, { fresh }), live/setLive,
- *  hover/setHover, redraw(), loupe (optional, nur Original), snapSource() → Bildquelle fürs Einrasten oder null.
+ *  hover/setHover, redraw(), loupe (optional, Original und Ergebnis), snapSource() → Bildquelle fürs Einrasten oder null.
  * Einrasten (state.snapEdges, Alt hält es an): Kreispunkte an die nächste Kante, Strecken-Enden entlang der
  * Strecke (Kante zu Kante wie ein Messschieber); ein fertiger Kreis wird an die Kante ringsum angepasst.
  */
@@ -5497,9 +5541,7 @@ function bindScale() {
     snapSource: originalSnapSource,
     loupe: (e) => {
       if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
-      showLoupe(img, e);
-      const label = $('#loupe .loupe-label');
-      if (label) label.textContent = 'Maßstab';
+      showLoupe(img, e, undefined, 'Maßstab');
     },
   });
   syncScaleUi();
@@ -5528,6 +5570,9 @@ function setCheckTool(on) {
       if (MOBILE.matches) { if (state.viewMode !== 'result') setViewMode('result'); }
       else if (state.viewMode === 'original') setViewMode('split');
     }
+    hideLoupe();
+    // scharfe Kopie (bis 4096 × 4096 px) und SVG der Lupe nur solange gemessen wird im Speicher halten
+    if (!on) { resultSnap.url = null; resultSnap.canvas = null; freeResultVec(); }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderCheckLayer();
   }
@@ -5664,6 +5709,10 @@ function bindCheck() {
     setHover: (h) => { state.checkHover = h; },
     redraw: () => { renderCheckLayer(); syncCheckUi(); },
     snapSource: resultSnapSource,
+    loupe: (e) => {
+      if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+      showLoupe(img, e, resultLoupeSample(img, e), 'Maß prüfen');
+    },
   });
   syncCheckUi();
 }
@@ -7573,6 +7622,88 @@ function eyedropSample(img, e) {
   return { d, size, rgb: n ? [sr / n, sg / n, sb / n] : null };
 }
 
+/** SVG-Ergebnis als Vektor für die Lupe: { url, svg (Element), vb [x, y, w, h] } – je Vorschau-Adresse einmal geladen. */
+const resultVec = { url: null, svg: null, vb: null };
+function resultVecSource(img) {
+  if (resultVec.url === img.src) return resultVec.svg ? resultVec : null;
+  const url = img.src;
+  resultVec.url = url;
+  resultVec.svg = null;
+  const blob = url === state.resultUrl ? state.resultBlob : null;
+  if (!blob) return null;
+  blob.text().then((text) => {
+    if (resultVec.url !== url) return;
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName !== 'svg' || doc.querySelector('parsererror')) return;
+    svg.querySelectorAll('script, foreignObject').forEach((el) => el.remove());
+    let vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length !== 4 || vb.some((v) => !Number.isFinite(v)) || vb[2] <= 0 || vb[3] <= 0) {
+      const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+      if (!(w > 0 && h > 0)) return;
+      vb = [0, 0, w, h];
+    }
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    resultVec.svg = document.importNode(svg, true);
+    resultVec.vb = vb;
+  }).catch(() => {});
+  return null;
+}
+
+/** Vektor-Lupe freigeben (Messen beendet). */
+function freeResultVec() {
+  resultVec.url = null;
+  resultVec.svg = null;
+  const holder = document.querySelector('#loupe .loupe-vec');
+  if (holder) holder.replaceChildren();
+}
+
+/**
+ * Bildpunkte um den Mauszeiger im Ergebnis (für die Lupe bei „Maß prüfen“), wie eyedropSample.
+ * Rasterergebnis (PNG-Vorschau, z. B. Foto/Punkte): das angezeigte Bild selbst – es hat die volle Auflösung,
+ * gelesen wird Pixel für Pixel ohne Glättung. SVG: das SVG selbst als Ausschnitt (viewBox) – scharf bei
+ * jeder Vergrößerung, ohne neu zu rastern; bis es geladen ist, bleibt die Lupe aus. Gezeigt wird dabei
+ * derselbe Ausschnitt wie bei einem Raster von bis zu 4096 px. Durchsichtiges erscheint weiß.
+ */
+function resultLoupeSample(img, e) {
+  const fr = eraseFrame();
+  const f = imageFractionClamped(img, e);
+  if (!fr || !f || !imageFractionFromEvent(img, e)) return null;
+  if (!state.resultRaster) {
+    const v = resultVecSource(img);
+    if (!v) return null;
+    const holder = document.querySelector('#loupe .loupe-vec');
+    if (holder.firstChild !== v.svg) holder.replaceChildren(v.svg);
+    const [x, y, w, h] = v.vb;
+    const c = Math.min(1, 4096 / Math.max(fr.tw, fr.th));
+    const side = LOUPE_PX * w / Math.max(1, fr.tw * c); // Seitenlänge in SVG-Einheiten
+    const cx = x + f.x * w, cy = y + f.y * h;
+    v.svg.setAttribute('viewBox', `${cx - side / 2} ${cy - side / 2} ${side} ${side}`);
+    return { vec: true, rgb: null };
+  }
+  const W = img.naturalWidth, H = img.naturalHeight;
+  if (!W || !H) return null;
+  const px = Math.min(W - 1, Math.floor(f.x * W)), py = Math.min(H - 1, Math.floor(f.y * H));
+  const size = LOUPE_PX, r = size >> 1;
+  const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
+  let d;
+  try {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false; // 1:1 – echte Pixel, keine Mischwerte
+    ctx.drawImage(img, px - r, py - r, size, size, 0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
+    d = ctx.getImageData(0, 0, size, size).data;
+  } catch {
+    return null;
+  }
+  const i = (r * size + r) * 4;
+  return { d, size, rgb: d[i + 3] >= 128 ? [d[i], d[i + 1], d[i + 2]] : null };
+}
+
 /** Ebene, deren (ursprüngliche) Farbe der Pixelfarbe am nächsten liegt – auch zusammengeführte Farben zählen. */
 function nearestColorLayer(rgb) {
   const layers = (state.baseResult && state.baseResult.colorLayers) || [];
@@ -7620,32 +7751,44 @@ function showColorRow(from) {
 }
 
 /** Lupe: vergrößerte Pixel unter dem Mauszeiger, Fadenkreuz in der Mitte, darunter die Farbe. */
-function showLoupe(img, e) {
-  const smp = eyedropSample(img, e);
+/**
+ * Lupe neben dem Mauszeiger. smp: Bildpunkte (Standard: Arbeitsbild unter dem Zeiger). title: feste
+ * Beschriftung (Messwerkzeuge) – dann ohne Farbwert und ohne Suche nach der nächsten Farbebene.
+ */
+function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
   if (!smp) { hideLoupe(); return; }
   const box = $('#loupe');
   const cv = box.querySelector('canvas');
-  const size = smp.size, z = LOUPE_ZOOM, W = size * z;
-  if (cv.width !== W) cv.width = cv.height = W;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#16181d';
-  ctx.fillRect(0, 0, W, W);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      if (smp.d[i + 3] < 8) continue;
-      ctx.fillStyle = `rgba(${smp.d[i]},${smp.d[i + 1]},${smp.d[i + 2]},${smp.d[i + 3] / 255})`;
-      ctx.fillRect(x * z, y * z, z, z);
+  // Vektor (SVG-Ergebnis): Ausschnitt liegt schon in .loupe-vec, sonst Pixel aufs Canvas
+  cv.hidden = !!smp.vec;
+  box.querySelector('.loupe-vec').hidden = !smp.vec;
+  if (!smp.vec) {
+    const size = smp.size, z = LOUPE_ZOOM, W = size * z;
+    if (cv.width !== W) cv.width = cv.height = W;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#16181d';
+    ctx.fillRect(0, 0, W, W);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        if (smp.d[i + 3] < 8) continue;
+        ctx.fillStyle = `rgba(${smp.d[i]},${smp.d[i + 1]},${smp.d[i + 2]},${smp.d[i + 3] / 255})`;
+        ctx.fillRect(x * z, y * z, z, z);
+      }
     }
+    const c = (size >> 1) * z;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(0,0,0,.7)';
+    ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
   }
-  const c = (size >> 1) * z;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(0,0,0,.7)';
-  ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
   const label = box.querySelector('.loupe-label');
-  if (!smp.rgb) label.textContent = 'kein Bild';
+  box.classList.toggle('titled', !!title); // ohne Farbkästchen
+  if (title) {
+    label.textContent = title;
+    box.style.setProperty('--loupe-color', 'transparent');
+  } else if (!smp.rgb) label.textContent = 'kein Bild';
   else {
     const hex = Colors.toHex(smp.rgb);
     const l = Eyedrop.target ? null : nearestColorLayer(smp.rgb);
