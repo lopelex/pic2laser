@@ -5,6 +5,23 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.3 – 10.12.2026
+
+### Neu
+- **Entzerren im Original:** Knopf **Entzerren** oben rechts im Original schaltet „Verzerrung korrigieren“
+  ein und startet gleich das Anpassen der Ecken. Ein Kasten bietet Flach/Gewölbt, Wölbung, Zuschneiden,
+  Neu erkennen, Aus und Kanten. Eine **Lupe** zeigt die Ecke vergrößert.
+- **Ecken an die Kanten anpassen:** Die automatisch gefundenen Ecken werden in voller Auflösung genau an die
+  Kanten der Fläche gelegt (auf Bruchteile eines Pixels), eine losgelassene Ecke rastet dort ein, wo sich die
+  Kanten treffen – wie beim Maßstab. **Alt** setzt frei.
+- **Radieren:** Kasten im Ergebnis mit **Größe**, **Rückgängig** und **Alle löschen**.
+- **Handy:** Beim Ziehen von Messpunkten (Maßstab, Maß prüfen) und Ecken erscheint eine Lupe über dem Finger.
+
+### Behoben
+- **Maß prüfen** beendet jetzt „Ecken anpassen“ (blieb sonst verdeckt aktiv).
+- **Handy:** Nach Maßstab, Maß prüfen, Entzerren und Radieren kommt die vorige Ansicht zurück; offene
+  Werkzeug-Kästen verdecken das Bild nicht mehr.
+
 ## 1.32.2 – 10.12.2026
 
 ### Neu
