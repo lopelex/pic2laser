@@ -416,21 +416,33 @@ Flecken vom Hintergrund.
 - **Breite (mm)** oder **Höhe (mm)** – das Seitenverhältnis bleibt erhalten.
 - **Weiß als transparent (PNG/SVG).**
 - **Maßstab** – Größe über ein bekanntes Maß im Bild statt über die Gesamtbreite:
-  1. **Maßstab** drücken – hier oder mit dem Knopf oben rechts im Original.
-  2. Im Original eine Strecke ziehen, deren echtes Maß du kennst, z. B. einen Lochabstand, eine Kante oder
+  1. **Maßstab** drücken – hier oder mit dem Knopf oben rechts im Original. Oben im Original wählst du
+     **Strecke** oder **Kreis**.
+  2. *Strecke:* im Original eine Strecke ziehen, deren echtes Maß du kennst, z. B. einen Lochabstand, eine Kante oder
      ein mitfotografiertes Lineal. Eine Lupe hilft, die Enden genau zu setzen; **Shift** rastet waagerecht,
      senkrecht oder auf 45° ein. Die Enden lassen sich danach verschieben, eine neue Strecke ziehst du
-     einfach woanders im Bild.
-  3. Oben im Original unter **Soll** das echte Maß in mm eintragen und **Skalieren** (oder Enter) drücken.
-     Pic2Laser setzt die Breite so, dass die Strecke genau dieses Maß bekommt.
-- **Maßstab – gut zu wissen:** Die Zahl an der Strecke zeigt immer, wie lang sie in der Ausgabe wird –
-  damit lässt sich auch nur nachmessen, ohne etwas zu ändern. **Fertig** oder Esc beendet den Maßstab,
-  **Strecke löschen** entfernt die Strecke (die Breite bleibt). Die Strecke gehört zum Bild: nicht in
+     einfach woanders im Bild. *Kreis:* drei Punkte auf den Rand eines Kreises klicken, dessen Durchmesser
+     du kennst (Bohrung, Münze, runder Deckel) – möglichst weit auseinander. Nach dem zweiten Punkt zeigt
+     eine gestrichelte Vorschau den Kreis; die Punkte lassen sich danach verschieben, Esc verwirft einen
+     angefangenen Kreis.
+  3. Oben im Original unter **Soll** bzw. **Soll Ø** das echte Maß in mm eintragen und **Skalieren** (oder
+     Enter) drücken. Pic2Laser setzt die Breite so, dass Strecke bzw. Durchmesser genau dieses Maß bekommt.
+- **Maßstab – gut zu wissen:** Die Zahl am Maß zeigt immer, wie groß es in der Ausgabe wird. **Fertig**
+  oder Esc beendet den Maßstab, **Strecke löschen** bzw. **Kreis löschen** entfernt das Maß (die Breite
+  bleibt). Die Strecke gehört zum Bild: nicht in
   Presets, wohl aber in der Historie.
 - **Maßstab bei schrägen Fotos:** erst **Verzerrung korrigieren**, dann messen – gemessen wird im
   entzerrten Bild. Neue Ecken verwerfen die Strecke.
 - **Maßstab beim Sticken:** Mit Stickformat bezieht sich das Maß auf die **Stickdatei** (siehe unten); SVG
   und Rasterbilder sind dann größer, weil sie die ganze Bildbreite behalten.
+- **Maß prüfen** – im Ergebnis nachmessen, ohne etwas zu ändern: Knopf **Maß prüfen** oben rechts im
+  Ergebnis, dann **Strecke** ziehen oder beim **Kreis** drei Punkte auf den Rand setzen. Angezeigt wird das
+  Maß in der Ausgabe (mit Stickformat die gestickte Länge, „gestickt“). Punkte lassen sich verschieben,
+  **Löschen** entfernt die Messung, **Fertig** oder Esc beendet. Während des Messens zeigt das Ergebnis die
+  Flächen statt der Stichvorschau. Die Messung wird nicht gespeichert.
+  Mit **Umrisslinie** liegt die rote Linie um den eingestellten **Abstand** außerhalb des Motivs: Ein Kreis
+  auf der Linie ist um 2 × Abstand größer als derselbe Kreis am Motiv im Original (z. B. 23 mm Motiv,
+  2 mm Abstand → 27 mm Linie). Das Ergebnis zeigt den Rand mit, deshalb wirkt das Motiv dort auch kleiner.
 - Beim Sticken gilt die Breite für das **gestickte Motiv** ohne Rand und Hintergrund (siehe
   [Abschnitt 7](#7-sticken)).
 
@@ -652,8 +664,8 @@ Die **Breite (mm)** gilt für das **gestickte Motiv** ohne Rand und Hintergrund 
 diese Breite gebracht (der Zugausgleich kann bis ca. 0,6 mm dazugeben). Die Höhe ergibt sich aus dem Motiv
 und steht unter „Stickdatei“. SVG und Rasterbilder behalten die Bildbreite. Übliche Maße: Brustlogo
 75–100 mm, Mütze ca. 55 mm, Sweatshirt-Front bis etwa 240 mm. Höchstens 400 mm.
-Mit **Maßstab** (unter „Ausgabegröße“) skalierst du stattdessen nach einer Strecke im Bild – mit Stickformat
-gilt das Maß für die gestickte Strecke.
+Mit **Maßstab** (unter „Ausgabegröße“) skalierst du stattdessen nach einer Strecke oder einem Kreisdurchmesser
+im Bild – mit Stickformat gilt das Maß gestickt. **Maß prüfen** im Ergebnis misst die gestickten Maße nach.
 
 ### 7.8 Stickformate
 
@@ -865,6 +877,8 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Klick ins Original** (Modus Farben) | Farbe in der Ebenenliste zeigen | nur ohne Klickpunkte fürs Freistellen; mit Lupe |
 | **Malen, dann Ziehen im Original** | Bereiche aufhellen/abdunkeln | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Maßstab, dann Ziehen im Original** | Strecke mit bekanntem Maß setzen | linke Maustaste oder ein Finger; an einem Ende ziehen verschiebt es, Shift rastet auf 45° ein, Enter im Feld „Soll“ skaliert, Esc beendet |
+| **Maßstab „Kreis“, dann drei Klicks im Original** | Kreis über drei Randpunkte setzen | Punkte verschiebbar; Esc verwirft einen angefangenen Kreis, sonst beendet Esc |
+| **Maß prüfen, dann Ziehen bzw. drei Klicks im Ergebnis** | Strecke oder Kreisdurchmesser in der Ausgabe nachmessen | ändert nichts; Esc beendet |
 | **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |

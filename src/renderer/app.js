@@ -138,7 +138,8 @@ const DEFAULTS = Object.freeze({
   eraseStrokes: [], // je Bild: [{ r: Radius (Anteil der längeren Seite), p: [[x, y], …] (Anteil am Ergebnis ohne Rand der Umrisslinie) }]
   eraseBrushSize: 2, // Radius neuer Striche in % der längeren Bildseite
   // Maßstab: Strecke im (entzerrten) Original, auf deren Länge die Ausgabe skaliert wird
-  scaleLine: null, // je Bild: { a: [x, y], b: [x, y] (Anteil am Bild), mm: zuletzt eingegebenes Sollmaß oder null }
+  scaleLine: null, // je Bild: Strecke { a: [x, y], b: [x, y] } oder Kreis { kind: 'circle', p: [[x, y] × 3] } (Anteile am Bild), dazu mm: zuletzt eingegebenes Sollmaß oder null
+  scaleKind: 'line', // Art neuer Maße: 'line' = Strecke, 'circle' = Kreis durch drei Punkte (Durchmesser)
   faceOrder: 'before', // Gesichter erkennen: 'before' = ganzes Bild, 'after' = nur im freigestellten Motiv
   faceLocate: 'box', // Merkmale: 'box' = aus dem Gesichtsrahmen geschätzt, 'parse' = Face Parsing (nicht kommerziell)
   // Altes Foto restaurieren
@@ -210,7 +211,13 @@ const state = {
   eraseCursor: null, // Pinselspitze in der Radier-Ebene
   eraseGeo: null, // Lage des Ergebnisses in der Radier-Ebene beim letzten Zeichnen
   scaleTool: false, // „Maßstab“: Strecke im Original ziehen aktiv
-  scaleLive: null, // Strecke, die gerade gezogen wird
+  scaleLive: null, // Strecke bzw. Kreis, der gerade gesetzt oder verschoben wird
+  scaleHover: null, // Kreis mit zwei Punkten: Mauszeiger als Vorschau des dritten
+  checkTool: false, // „Maß prüfen“: im Ergebnis messen (ändert nichts, gilt nur bis zum nächsten Bild)
+  checkKind: 'line', // 'line' = Strecke, 'circle' = Kreis durch drei Punkte
+  checkLine: null, // gemessenes Maß (Anteile am Ergebnis ohne Rand der Umrisslinie)
+  checkLive: null,
+  checkHover: null,
   lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
@@ -249,7 +256,7 @@ const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
 /** Einstellungen des Radierers, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
 const ERASE_TOOL_KEYS = ['eraseBrushSize'];
 /** Maßstab-Strecke: ändert das Ergebnis nicht (erst „Skalieren“ setzt die Breite). */
-const SCALE_TOOL_KEYS = ['scaleLine'];
+const SCALE_TOOL_KEYS = ['scaleLine', 'scaleKind'];
 /** Einstellungen von „Bereiche aufhellen“, die nur über lightSig ins Ergebnis eingehen. */
 const LIGHT_PARAM_KEYS = ['lightOn', 'lightStrokes', 'lightStrength', 'lightFeather', 'darkStrength', 'darkFeather'];
 /** Einstellung der Pinselart: 'Strength', 'Feather' oder 'BrushSize' für Aufhellen (m > 0) bzw. Abdunkeln (m < 0). */
@@ -421,6 +428,7 @@ function syncControls() {
   setLightPaint(state.lightPaint); // prüft Häkchen und Modus erneut (Preset, Historie) und zeichnet die Knöpfe
   setErasePaint(state.erasePaint);
   setScaleTool(state.scaleTool);
+  setCheckTool(state.checkTool);
 
   $('#face-info').hidden = !(s.faceBoost || s.faceShadow);
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
@@ -745,7 +753,7 @@ function setSetting(key, value) {
   // Abschnitt gibt es im Relief nicht; ausgeschaltet wird nicht weiter gemalt
   if ((key === 'mode' && state.settings.mode === 'relief') || (key === 'lightOn' && !state.settings.lightOn)) setLightPaint(false);
   updatePresetHint();
-  if (key === 'widthMm' || key === 'scaleLine') syncScaleUi();
+  if (key === 'widthMm' || key === 'scaleLine' || key === 'scaleKind') { syncScaleUi(); syncCheckUi(); }
   if (LIGHT_BRUSH_KEYS.includes(key) || ERASE_TOOL_KEYS.includes(key) || SCALE_TOOL_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
     // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
   } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
@@ -1367,7 +1375,7 @@ function applyPreset(key) {
   for (const k of [...LIGHT_PARAM_KEYS, ...LIGHT_BRUSH_KEYS]) {
     if (k !== 'lightStrokes' && !(k in preset.settings)) keep[k] = cur[k];
   }
-  for (const k of ERASE_TOOL_KEYS) if (!(k in preset.settings)) keep[k] = cur[k];
+  for (const k of [...ERASE_TOOL_KEYS, 'scaleKind']) if (!(k in preset.settings)) keep[k] = cur[k];
   state.settings = {
     ...withDefaults({ ...keep, ...preset.settings }),
     bgSeeds: cur.bgSeeds,
@@ -1650,6 +1658,8 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.lastView = null;
   $('#persp-info').textContent = '';
   state.perspFound = null; // Ergebnis der Eckensuche gehört zum vorigen Bild
+  state.checkLine = null; // „Maß prüfen“ gehört zum vorigen Bild
+  state.checkLive = null;
 
   if (settings) {
     state.settings = withDefaults(settings);
@@ -2815,6 +2825,7 @@ function planStitches(r, s = state.settings) {
     pat.heightMm = (pat.bounds[3] - pat.bounds[1]) / 10;
     r.embCache = { key, pat, autos: d.result.autos, f: d.result.f };
     if (state.scaleTool && r === state.baseResult) syncScaleUi(); // gestickte Länge der Maßstab-Strecke
+    if (state.checkTool && r === state.baseResult) syncCheckUi();
     job.resolve(pat);
   };
   w.onerror = (ev) => {
@@ -4056,8 +4067,9 @@ function perspChanged(key) {
     toast('Radierstriche zurückgesetzt – das entzerrte Bild hat andere Maße.');
   }
   if (s.scaleLine) {
+    toast(`Maßstab-${isScaleCircle(s.scaleLine) ? 'Kreis' : 'Strecke'} zurückgesetzt – das entzerrte Bild hat andere Maße. Bitte neu setzen.`);
     s.scaleLine = null;
-    toast('Maßstab-Strecke zurückgesetzt – das entzerrte Bild hat andere Maße. Bitte neu ziehen.');
+    state.scaleLive = null;
   }
 }
 
@@ -4495,6 +4507,7 @@ function setErasePaint(on) {
       setPerspEdit(false);
       setLightPaint(false);
       setScaleTool(false);
+      setCheckTool(false);
       if (state.viewMode === 'original') setViewMode('split');
     }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
@@ -4686,19 +4699,20 @@ function bindErase() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Maßstab: Strecke im Original bemaßen, Ausgabe darauf skalieren     */
+/* Maßstab: Strecke oder Kreis im Original bemaßen, Ausgabe skalieren  */
 /* ------------------------------------------------------------------ */
 
 /**
- * Maßstab ein/aus. Solange es an ist, zieht die linke Maustaste (bzw. ein Finger) im Original eine
- * Strecke bzw. verschiebt deren Enden, statt die Ansicht zu verschieben; Klickpunkte und Pipette ruhen.
- * Nicht beim Vereinigen (das Ergebnis hat dann andere Maße).
+ * Maßstab ein/aus. Solange es an ist, setzt die linke Maustaste (bzw. ein Finger) im Original die Strecke
+ * bzw. die drei Kreispunkte oder verschiebt sie, statt die Ansicht zu verschieben; Klickpunkte und Pipette
+ * ruhen. Nicht beim Vereinigen (das Ergebnis hat dann andere Maße).
  */
 function setScaleTool(on) {
   on = !!on && !!state.source && !state.merge;
   if (!!state.scaleTool !== on) {
     state.scaleTool = on;
     state.scaleLive = null;
+    state.scaleHover = null;
     document.body.classList.toggle('scale-tool', on);
     if (on) {
       setPerspEdit(false);
@@ -4722,18 +4736,46 @@ const fmtMmDe = (v) => {
 /** Stickdatei bestimmt die Größe: „Breite (mm)“ gilt dann für das gestickte Motiv, nicht für das Bild. */
 const scaleUsesEmb = (s = state.settings) => embFormats(s) && !state.merge;
 
+const isScaleCircle = (line) => !!line && line.kind === 'circle';
+
 /**
- * Länge der Strecke in der Ausgabe: { mm, emb } – emb: gemessen an der Stickdatei. { pending, emb } solange
- * die Stiche noch geplant werden, null ohne Bild oder Strecke.
- * Lasern: „Breite (mm)“ ist die Bildbreite, die Strecke wird über die Pixel des (entzerrten) Bildes umgerechnet.
+ * Umkreis durch drei Punkte [[x, y], …] (beliebige, aber gleich skalierte Einheiten): { cx, cy, r } oder null,
+ * wenn die Punkte (fast) auf einer Linie liegen.
+ */
+function circleThrough(p) {
+  if (!p || p.length < 3) return null;
+  const [[ax, ay], [bx, by], [cx, cy]] = p;
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  const side = Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - bx, cy - by), Math.hypot(ax - cx, ay - cy));
+  // |d| = 4 × Dreiecksfläche: sehr flache Dreiecke ergeben riesige, unsichere Kreise
+  if (!side || Math.abs(d) < side * side * 0.02) return null;
+  const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+  const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+  const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+  return { cx: ux, cy: uy, r: Math.hypot(ax - ux, ay - uy) };
+}
+
+/** Gemessene Größe in Pixeln eines Bildes w × h: Streckenlänge bzw. Kreisdurchmesser (null: kein Kreis). */
+function scalePx(line, w, h) {
+  if (isScaleCircle(line)) {
+    const c = circleThrough(line.p.map(([x, y]) => [x * w, y * h]));
+    return c ? 2 * c.r : null;
+  }
+  return Math.hypot((line.b[0] - line.a[0]) * w, (line.b[1] - line.a[1]) * h);
+}
+
+/**
+ * Länge der Strecke bzw. Durchmesser des Kreises in der Ausgabe: { mm, emb } – emb: gemessen an der
+ * Stickdatei. { pending, emb } solange die Stiche noch geplant werden, { flat } bei drei Punkten auf einer
+ * Linie, null ohne Bild oder Maß (auch: Kreis mit weniger als drei Punkten).
+ * Lasern: „Breite (mm)“ ist die Bildbreite, umgerechnet wird über die Pixel des (entzerrten) Bildes.
  * Sticken: die Stiche werden auf die Motivbreite gebracht (Faktor f im Stich-Worker) – gemessen wird deshalb
  * mit den gestickten mm je Ergebnis-Pixel.
  */
 function scaleLineLength(line = state.scaleLive || state.settings.scaleLine) {
   const src = state.source;
   const s = state.settings;
-  if (!src || !line) return null;
-  const dx = line.b[0] - line.a[0], dy = line.b[1] - line.a[1];
+  if (!src || !line || (isScaleCircle(line) && line.p.length < 3)) return null;
   if (scaleUsesEmb(s)) {
     const r = state.baseResult;
     if (!r || !r.emb || !resultIsCurrent(r)) return { pending: true, emb: true }; // neues Ergebnis folgt
@@ -4742,10 +4784,20 @@ function scaleLineLength(line = state.scaleLive || state.settings.scaleLine) {
       planStitches(r, s).then(() => { if (state.baseResult === r) syncScaleUi(); }, () => {});
       return { pending: true, emb: true };
     }
-    return { mm: Math.hypot(dx * r.w, dy * r.h) * r.emb.mmPerPx * c.f, emb: true };
+    const px = scalePx(line, r.w, r.h);
+    return px == null ? { flat: true } : { mm: px * r.emb.mmPerPx * c.f, emb: true };
   }
   const W = src.bitmap.width, H = src.bitmap.height;
-  return { mm: (Math.hypot(dx * W, dy * H) * Math.max(0.1, Number(s.widthMm) || 0)) / W, emb: false };
+  const px = scalePx(line, W, H);
+  return px == null ? { flat: true } : { mm: (px * Math.max(0.1, Number(s.widthMm) || 0)) / W, emb: false };
+}
+
+/** Beschriftung des Maßes: „25,4 mm“ bzw. „Ø 25,4 mm“. */
+function scaleLabelText(line, len) {
+  if (!len) return '';
+  if (len.flat) return 'auf einer Linie';
+  if (len.pending) return '… mm';
+  return `${isScaleCircle(line) ? 'Ø ' : ''}${fmtMmDe(len.mm)} mm`;
 }
 
 function syncScaleUi() {
@@ -4753,7 +4805,9 @@ function syncScaleUi() {
   if (!btn) return;
   const s = state.settings;
   const line = state.scaleLive || s.scaleLine;
+  const circle = s.scaleKind === 'circle';
   const on = !!state.scaleTool;
+  document.body.classList.toggle('scale-circle', circle);
   btn.textContent = on ? 'Fertig' : 'Maßstab';
   btn.setAttribute('aria-pressed', String(on));
   btn.classList.toggle('btn-primary', on);
@@ -4763,24 +4817,39 @@ function syncScaleUi() {
   quick.classList.toggle('active', on);
   quick.setAttribute('aria-pressed', String(on));
   quick.textContent = on ? 'Fertig' : 'Maßstab';
+  for (const b of $$('#scale-kind button')) {
+    const act = b.dataset.value === (circle ? 'circle' : 'line');
+    b.classList.toggle('active', act);
+    b.setAttribute('aria-pressed', String(act));
+  }
   const len = line ? scaleLineLength(line) : null;
-  const now = !line ? (on ? 'Im Original eine Strecke ziehen, deren Maß du kennst.' : '')
-    : !len || len.pending ? 'Länge wird berechnet …'
-      : `Strecke jetzt ${fmtMmDe(len.mm)} mm${len.emb ? ' (Stickdatei)' : ''}`;
+  const what = isScaleCircle(line) ? 'Durchmesser' : 'Strecke';
+  const pts = isScaleCircle(line) ? line.p.length : 0;
+  const now = !line
+    ? (on ? (circle ? 'Im Original drei Punkte auf den Rand eines Kreises setzen, dessen Durchmesser du kennst.' : 'Im Original eine Strecke ziehen, deren Maß du kennst.') : '')
+    : isScaleCircle(line) && pts < 3 ? `Noch ${3 - pts} Punkt${pts === 2 ? '' : 'e'} auf den Kreisrand setzen.`
+      : len && len.flat ? 'Die drei Punkte liegen fast auf einer Linie – weiter auseinander setzen.'
+        : !len || len.pending ? `${what} wird berechnet …`
+          : `${what} jetzt ${fmtMmDe(len.mm)} mm${len.emb ? ' (Stickdatei)' : ''}`;
   $('#scale-info').textContent = state.merge ? 'Beim Vereinigen mit einem Historie-Eintrag nicht möglich.' : now;
   $('#scale-box').hidden = !on;
-  $('#scale-now').textContent = line ? now.replace(/^Strecke jetzt /, 'jetzt ') : 'Strecke ziehen';
+  const done = !!s.scaleLine && !(len && len.flat);
+  $('#scale-now').textContent = !line ? (circle ? '3 Punkte setzen' : 'Strecke ziehen')
+    : done && len && !len.pending && !state.scaleLive ? now.replace(/^(Strecke|Durchmesser) jetzt /, (m, w) => (w === 'Durchmesser' ? 'Ø jetzt ' : 'jetzt '))
+      : isScaleCircle(line) && pts < 3 ? `${pts}/3 Punkte` : now.replace(/^(Strecke|Durchmesser) jetzt /, 'jetzt ');
   const input = $('#scale-mm');
-  if (document.activeElement !== input) input.value = line && line.mm ? String(line.mm) : '';
-  input.disabled = !line;
-  $('#btn-scale-apply').disabled = !line || !(Number(input.value) > 0);
+  if (document.activeElement !== input) input.value = s.scaleLine && s.scaleLine.mm ? String(s.scaleLine.mm) : '';
+  input.disabled = !done;
+  $('#scale-field-label').textContent = circle ? 'Soll Ø' : 'Soll';
+  $('#btn-scale-apply').disabled = !done || !(Number(String(input.value).replace(',', '.')) > 0);
   $('#btn-scale-clear').disabled = !s.scaleLine;
-  // Beschriftung an der Strecke mitziehen
+  $('#btn-scale-clear').textContent = isScaleCircle(s.scaleLine) ? 'Kreis löschen' : 'Strecke löschen';
+  // Beschriftung am Maß mitziehen
   const label = $('#marker-layer .scale-label');
-  if (label && line) label.textContent = !len || len.pending ? '… mm' : `${fmtMmDe(len.mm)} mm`;
+  if (label && line) label.textContent = scaleLabelText(line, len);
 }
 
-/** Breite so setzen, dass die Strecke das eingegebene Maß bekommt. */
+/** Breite so setzen, dass Strecke bzw. Durchmesser das eingegebene Maß bekommt. */
 async function applyScale() {
   const s = state.settings;
   const line = s.scaleLine;
@@ -4792,12 +4861,17 @@ async function applyScale() {
     if (state.settings !== s || s.scaleLine !== line) return; // inzwischen geändert
     len = scaleLineLength(line);
   }
+  if (len && len.flat) {
+    toast('Die drei Punkte liegen fast auf einer Linie – bitte weiter auseinander auf den Kreisrand setzen.', true);
+    return;
+  }
   if (!len || len.pending) {
     toast('Die Stickdatei ist noch nicht berechnet – bitte kurz warten und noch einmal „Skalieren“ drücken.', true);
     return;
   }
+  const circle = isScaleCircle(line);
   if (!(len.mm > 1e-6)) {
-    toast('Die Strecke ist zu kurz – bitte länger ziehen.', true);
+    toast(circle ? 'Der Kreis ist zu klein.' : 'Die Strecke ist zu kurz – bitte länger ziehen.', true);
     return;
   }
   const want = (Number(s.widthMm) * target) / len.mm;
@@ -4805,49 +4879,204 @@ async function applyScale() {
   setSetting('scaleLine', { ...line, mm: target });
   setSetting('widthMm', width);
   updateHeightField();
+  const what = circle ? 'der Kreis hat jetzt' : 'die Strecke ist jetzt';
   if (width !== Math.round(want * 100) / 100) {
     toast(`Breite auf ${fmtMmDe(width)} mm begrenzt – für ${fmtMmDe(target)} mm wären ${fmtMmDe(want)} mm nötig.`, true);
   } else {
-    toast(`Breite auf ${fmtMmDe(width)} mm gesetzt – die Strecke ist jetzt ${fmtMmDe(target)} mm lang${len.emb ? ' (gestickt)' : ''}.`);
+    toast(`Breite auf ${fmtMmDe(width)} mm gesetzt – ${what} ${circle ? `${fmtMmDe(target)} mm Durchmesser` : `${fmtMmDe(target)} mm lang`}${len.emb ? ' (gestickt)' : ''}.`);
   }
 }
 
-/** Strecke mit Endpunkten, Endstrichen und Maß über dem Original (nur mit Maßstab). */
-function renderScaleLine(layer, geo) {
-  const line = state.scaleLive || state.settings.scaleLine;
+/**
+ * Strecke bzw. Kreis mit Griffen und Maß zeichnen. geo: Lage des Bildes in der Ebene (ox, oy, dw, dh),
+ * line: das Maß (Anteile), hover: Mauszeiger als Vorschau des dritten Kreispunkts.
+ */
+function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.scaleLine, hover = state.scaleHover) {
   if (!line) return;
   const NS = 'http://www.w3.org/2000/svg';
-  const ax = geo.ox + line.a[0] * geo.dw, ay = geo.oy + line.a[1] * geo.dh;
-  const bx = geo.ox + line.b[0] * geo.dw, by = geo.oy + line.b[1] * geo.dh;
-  const len = Math.hypot(bx - ax, by - ay) || 1;
-  const nx = -(by - ay) / len, ny = (bx - ax) / len; // Senkrechte für die Endstriche
+  const scr = ([x, y]) => [geo.ox + x * geo.dw, geo.oy + y * geo.dh];
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'scale-line');
-  const d = `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`
-    + [[ax, ay], [bx, by]].map(([x, y]) => `M${(x - nx * 9).toFixed(1)} ${(y - ny * 9).toFixed(1)}l${(nx * 18).toFixed(1)} ${(ny * 18).toFixed(1)}`).join('');
-  for (const cls of ['halo', 'main']) {
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('class', cls);
-    path.setAttribute('d', d);
-    svg.append(path);
+  const addPath = (d, cls = '') => {
+    for (const part of ['halo', 'main']) {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('class', `${part} ${cls}`.trim());
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+  };
+  const f1 = (v) => v.toFixed(1);
+  let handles, labelAt;
+  if (isScaleCircle(line)) {
+    handles = line.p.map(scr);
+    // unfertig: Vorschau mit dem Mauszeiger als drittem Punkt
+    const pts = handles.length === 2 && hover ? [...handles, scr(hover)] : handles;
+    const c = circleThrough(pts);
+    if (c) {
+      const { cx, cy, r } = c;
+      addPath(`M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`, handles.length < 3 ? 'preview' : '');
+      addPath(`M${f1(cx - r)} ${f1(cy)}L${f1(cx + r)} ${f1(cy)}`, 'dia'); // Durchmesser
+      addPath(`M${f1(cx - 6)} ${f1(cy)}h12M${f1(cx)} ${f1(cy - 6)}v12`); // Mittelpunkt
+      labelAt = [cx, cy - Math.min(r * 0.5, 22) - 2];
+    } else if (handles.length === 2) {
+      addPath(`M${f1(handles[0][0])} ${f1(handles[0][1])}L${f1(handles[1][0])} ${f1(handles[1][1])}`, 'preview');
+    }
+  } else {
+    const [ax, ay] = scr(line.a), [bx, by] = scr(line.b);
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = -(by - ay) / len, ny = (bx - ax) / len; // Senkrechte für die Endstriche
+    addPath(`M${f1(ax)} ${f1(ay)}L${f1(bx)} ${f1(by)}`
+      + [[ax, ay], [bx, by]].map(([x, y]) => `M${f1(x - nx * 9)} ${f1(y - ny * 9)}l${f1(nx * 18)} ${f1(ny * 18)}`).join(''));
+    handles = [[ax, ay], [bx, by]];
+    // neben die Mitte, auf der Seite der Senkrechten, die nach oben zeigt
+    const side = ny <= 0 ? 1 : -1;
+    labelAt = [(ax + bx) / 2 + nx * 16 * side, (ay + by) / 2 + ny * 16 * side];
   }
   layer.append(svg);
-  for (const [x, y] of [[ax, ay], [bx, by]]) {
+  for (const [x, y] of handles) {
     const h = document.createElement('div');
     h.className = 'scale-end';
     h.style.left = `${x}px`;
     h.style.top = `${y}px`;
     layer.append(h);
   }
-  const label = document.createElement('div');
-  label.className = 'scale-label';
-  // neben die Mitte, auf der Seite der Senkrechten, die nach oben zeigt
-  const side = ny <= 0 ? 1 : -1;
-  label.style.left = `${(ax + bx) / 2 + nx * 16 * side}px`;
-  label.style.top = `${(ay + by) / 2 + ny * 16 * side}px`;
-  const l = scaleLineLength(line);
-  label.textContent = !l || l.pending ? '… mm' : `${fmtMmDe(l.mm)} mm`;
-  layer.append(label);
+  const len = scaleLineLength(line);
+  if (labelAt && len) {
+    const label = document.createElement('div');
+    label.className = 'scale-label';
+    label.style.left = `${labelAt[0]}px`;
+    label.style.top = `${labelAt[1]}px`;
+    label.textContent = scaleLabelText(line, len);
+    layer.append(label);
+  }
+}
+
+/**
+ * Bedienung eines Messwerkzeugs (Strecke ziehen bzw. drei Kreispunkte setzen, Griffe verschieben) auf
+ * einem Vorschaubild. Gemeinsam für den Maßstab im Original und „Maß prüfen“ im Ergebnis; o:
+ *  img, active(), kind() → 'line' | 'circle', frac(e) → { x, y, dw, dh } (Anteile, auf das Bild begrenzt;
+ *  dw/dh: Bildschirmgröße des Bildes), inside(e), committed(), commit(line, { fresh }), live/setLive,
+ *  hover/setHover, redraw(), loupe (optional, nur Original).
+ */
+function bindMeasureTool(o) {
+  const { img } = o;
+  const r4 = (v) => Math.round(v * 10000) / 10000;
+  const pt = (f) => [r4(f.x), r4(f.y)];
+  const building = () => { const l = o.live(); return l && isScaleCircle(l) && l.p.length < 3 ? l : null; };
+  // Griff unter dem Zeiger: 'a'/'b' (Strecke), 0–2 (Kreispunkt) oder null – in Bildschirm-Pixeln gemessen
+  const handleAt = (line, f, touch) => {
+    if (!line) return null;
+    const reach = touch ? 22 : 12;
+    const list = isScaleCircle(line) ? line.p.map((p, i) => [i, p]) : [['a', line.a], ['b', line.b]];
+    let best = null, bestD = reach;
+    for (const [k, p] of list) {
+      const dd = Math.hypot((f.x - p[0]) * f.dw, (f.y - p[1]) * f.dh);
+      if (dd <= bestD) { best = k; bestD = dd; }
+    }
+    return best;
+  };
+  const getP = (line, k) => (typeof k === 'number' ? line.p[k] : line[k]);
+  const setP = (line, k, p) => { if (typeof k === 'number') line.p[k] = p; else line[k] = p; };
+  const copy = (line) => (isScaleCircle(line) ? { ...line, p: line.p.map((p) => [...p]) } : { ...line, a: [...line.a], b: [...line.b] });
+  // Shift (nur Strecke): auf waagerecht, senkrecht oder 45° einrasten (Länge bleibt)
+  const snap = (p, q, f) => {
+    const vx = (p[0] - q[0]) * f.dw, vy = (p[1] - q[1]) * f.dh;
+    const len = Math.hypot(vx, vy);
+    if (!len) return p;
+    const ang = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * (Math.PI / 4);
+    const x = q[0] + (Math.cos(ang) * len) / f.dw, y = q[1] + (Math.sin(ang) * len) / f.dh;
+    return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))];
+  };
+
+  // { id, key: Griff, fresh: neue Strecke, adding: neuer Kreispunkt }
+  let drag = null;
+  const down = new Set(); // gedrückte Zeiger (zweiter Finger = Zoomen statt Ziehen)
+  img.addEventListener('pointerdown', (e) => {
+    if (!o.active() || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    down.add(e.pointerId);
+    if (down.size > 1) {
+      if (drag) { // zweiter Finger: Ziehen verwerfen, es wird gezoomt
+        drag = null;
+        if (!building()) o.setLive(null);
+        o.redraw();
+      }
+      return;
+    }
+    const f = o.frac(e);
+    if (!f) return;
+    const b = building();
+    const committed = o.committed();
+    const key = handleAt(b || committed, f, e.pointerType === 'touch');
+    if (key == null && !o.inside(e)) return; // außerhalb des Bildes
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
+    const prevMm = committed ? committed.mm : null;
+    if (key != null) { // vorhandenen Punkt verschieben
+      drag = { id: e.pointerId, key };
+      if (!b) o.setLive(copy(committed));
+    } else if (o.kind() === 'circle') { // Kreispunkt setzen (mit dem dritten fertig)
+      const live = b || { kind: 'circle', p: [], mm: prevMm };
+      live.p.push(pt(f));
+      o.setLive(live);
+      drag = { id: e.pointerId, key: live.p.length - 1, adding: true };
+    } else { // neue Strecke
+      drag = { id: e.pointerId, key: 'b', fresh: true };
+      o.setLive({ a: pt(f), b: pt(f), mm: prevMm });
+    }
+    o.redraw();
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (!o.active()) return;
+    if (o.loupe) o.loupe(e);
+    const f = o.frac(e);
+    const live = o.live();
+    if (!drag || e.pointerId !== drag.id) {
+      if (!f) return;
+      const b = building();
+      img.style.cursor = handleAt(b || o.committed(), f, e.pointerType === 'touch') != null ? 'move' : '';
+      if (b && b.p.length === 2) { // Vorschau des Kreises mit dem Zeiger als drittem Punkt
+        o.setHover([f.x, f.y]);
+        o.redraw();
+      }
+      return;
+    }
+    if (!f || !live) return;
+    let p = [f.x, f.y];
+    if (e.shiftKey && !isScaleCircle(live)) p = snap(p, getP(live, drag.key === 'a' ? 'b' : 'a'), f);
+    setP(live, drag.key, [r4(p[0]), r4(p[1])]);
+    o.redraw();
+  });
+  const end = (e) => {
+    down.delete(e.pointerId);
+    if (!drag || e.pointerId !== drag.id) return;
+    const { fresh, adding } = drag;
+    drag = null;
+    const live = o.live();
+    if (!live || !o.active()) { o.setLive(null); o.redraw(); return; }
+    if (isScaleCircle(live)) {
+      if (live.p.length < 3) { o.redraw(); return; } // weitere Punkte folgen
+      o.setLive(null);
+      o.setHover(null);
+      o.commit(live, { fresh: !!adding });
+      return;
+    }
+    o.setLive(null);
+    const f = o.frac(e);
+    // nur geklickt (kaum gezogen): keine neue Strecke
+    const tiny = !f || Math.hypot((live.b[0] - live.a[0]) * f.dw, (live.b[1] - live.a[1]) * f.dh) < 4;
+    if (!tiny) o.commit(live, { fresh: !!fresh });
+    else o.redraw();
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+  const forget = (e) => down.delete(e.pointerId);
+  window.addEventListener('pointerup', forget);
+  window.addEventListener('pointercancel', forget);
+  img.addEventListener('pointerleave', () => {
+    if (!o.active()) return;
+    if (o.loupe) hideLoupe();
+    if (o.hover()) { o.setHover(null); o.redraw(); }
+  });
 }
 
 function bindScale() {
@@ -4859,9 +5088,23 @@ function bindScale() {
   $('#btn-scale-quick').addEventListener('click', toggle);
   $('#btn-scale-apply').addEventListener('click', () => { applyScale(); });
   $('#btn-scale-clear').addEventListener('click', () => setSetting('scaleLine', null));
+  // Art wechseln: ein Maß der anderen Art passt nicht mehr dazu
+  for (const b of $$('#scale-kind button')) {
+    b.addEventListener('click', () => {
+      const kind = b.dataset.value;
+      if (state.settings.scaleKind === kind) return;
+      state.scaleLive = null;
+      state.scaleHover = null;
+      const cur = state.settings.scaleLine;
+      if (cur && (isScaleCircle(cur) !== (kind === 'circle'))) setSetting('scaleLine', null);
+      setSetting('scaleKind', kind);
+      renderMarkers();
+    });
+  }
   const input = $('#scale-mm');
   input.addEventListener('input', () => {
-    $('#btn-scale-apply').disabled = !state.settings.scaleLine || !(Number(String(input.value).replace(',', '.')) > 0);
+    const len = state.settings.scaleLine && scaleLineLength(state.settings.scaleLine);
+    $('#btn-scale-apply').disabled = !len || !!len.flat || !(Number(String(input.value).replace(',', '.')) > 0);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -4869,121 +5112,194 @@ function bindScale() {
       applyScale();
     }
   });
-  // Esc beendet den Maßstab (vor dem Abbrechen laufender Berechnungen)
+  // Esc: angefangenen Kreis verwerfen, sonst den Maßstab beenden (vor dem Abbrechen laufender Berechnungen)
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !state.scaleTool || document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    setScaleTool(false);
+    if (state.scaleLive && isScaleCircle(state.scaleLive)) {
+      state.scaleLive = null;
+      state.scaleHover = null;
+      renderMarkers();
+      syncScaleUi();
+    } else setScaleTool(false);
   }, true);
 
   const img = $('#img-original');
-  const r4 = (v) => Math.round(v * 10000) / 10000;
-  // Ende der Strecke unter dem Zeiger ('a', 'b' oder null) – in Bildschirm-Pixeln gemessen
-  const endAt = (f, touch) => {
-    const line = state.settings.scaleLine;
-    if (!line) return null;
-    const reach = touch ? 22 : 12;
-    let best = null, bestD = reach;
-    for (const k of ['a', 'b']) {
-      const dd = Math.hypot((f.x - line[k][0]) * f.dw, (f.y - line[k][1]) * f.dh);
-      if (dd <= bestD) { best = k; bestD = dd; }
-    }
-    return best;
-  };
-  // Shift: auf waagerecht, senkrecht oder 45° einrasten (Länge bleibt)
-  const snap = (p, o, f) => {
-    const vx = (p[0] - o[0]) * f.dw, vy = (p[1] - o[1]) * f.dh;
-    const len = Math.hypot(vx, vy);
-    if (!len) return p;
-    const ang = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * (Math.PI / 4);
-    const x = o[0] + (Math.cos(ang) * len) / f.dw, y = o[1] + (Math.sin(ang) * len) / f.dh;
-    return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))];
-  };
-  const loupe = (e) => {
-    if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
-    showLoupe(img, e);
-    const label = $('#loupe .loupe-label');
-    if (label) label.textContent = 'Maßstab';
-  };
-
-  let drag = null; // { id, end: 'a' | 'b', fresh, prev }
-  const down = new Set(); // gedrückte Zeiger (zweiter Finger = Zoomen statt Ziehen)
-  img.addEventListener('pointerdown', (e) => {
-    if (!state.scaleTool || e.button !== 0 || e.ctrlKey || e.metaKey) return;
-    down.add(e.pointerId);
-    if (down.size > 1) {
-      if (drag) { // zweiter Finger: Ziehen verwerfen, es wird gezoomt
-        drag = null;
-        state.scaleLive = null;
-        renderMarkers();
-        syncScaleUi();
-      }
-      return;
-    }
-    const f = imageFractionClamped(img, e);
-    if (!f) return;
-    const end = endAt(f, e.pointerType === 'touch');
-    if (!end && !imageFractionFromEvent(img, e)) return; // außerhalb des Bildes
-    e.preventDefault();
-    try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
-    const prev = state.settings.scaleLine;
-    const p = [r4(f.x), r4(f.y)];
-    if (end) {
-      drag = { id: e.pointerId, end, fresh: false };
-      state.scaleLive = { ...prev, a: [...prev.a], b: [...prev.b] };
-    } else {
-      drag = { id: e.pointerId, end: 'b', fresh: true };
-      state.scaleLive = { a: p, b: [...p], mm: prev ? prev.mm : null };
-    }
-    renderMarkers();
-    syncScaleUi();
-  });
-  img.addEventListener('pointermove', (e) => {
-    if (!state.scaleTool) return;
-    loupe(e);
-    const f = imageFractionClamped(img, e);
-    if (!drag || e.pointerId !== drag.id) {
-      if (f) img.style.cursor = endAt(f, e.pointerType === 'touch') ? 'move' : '';
-      return;
-    }
-    const line = state.scaleLive;
-    if (!f || !line) return;
-    let p = [f.x, f.y];
-    if (e.shiftKey) p = snap(p, line[drag.end === 'a' ? 'b' : 'a'], f);
-    line[drag.end] = [r4(p[0]), r4(p[1])];
-    renderMarkers();
-    syncScaleUi();
-  });
-  const end = (e) => {
-    down.delete(e.pointerId);
-    if (!drag || e.pointerId !== drag.id) return;
-    const { fresh } = drag;
-    drag = null;
-    const line = state.scaleLive;
-    state.scaleLive = null;
-    const f = imageFractionClamped(img, e);
-    // nur geklickt (kaum gezogen): keine neue Strecke
-    const tiny = !line || !f || Math.hypot((line.b[0] - line.a[0]) * f.dw, (line.b[1] - line.a[1]) * f.dh) < 4;
-    if (line && !tiny && state.scaleTool) {
+  bindMeasureTool({
+    img,
+    active: () => !!state.scaleTool,
+    kind: () => state.settings.scaleKind,
+    frac: (e) => imageFractionClamped(img, e),
+    inside: (e) => !!imageFractionFromEvent(img, e),
+    committed: () => state.settings.scaleLine,
+    commit: (line, { fresh }) => {
       setSetting('scaleLine', line);
-      if (fresh) {
-        const input = $('#scale-mm');
-        input.focus();
-        input.select();
-      }
-    } else {
-      renderMarkers();
-      syncScaleUi();
-    }
-  };
-  img.addEventListener('pointerup', end);
-  img.addEventListener('pointercancel', end);
-  const forget = (e) => down.delete(e.pointerId);
-  window.addEventListener('pointerup', forget);
-  window.addEventListener('pointercancel', forget);
-  img.addEventListener('pointerleave', () => { if (state.scaleTool) hideLoupe(); });
+      if (fresh) { input.focus(); input.select(); } // neues Maß: Sollwert eingeben
+    },
+    live: () => state.scaleLive,
+    setLive: (l) => { state.scaleLive = l; },
+    hover: () => state.scaleHover,
+    setHover: (h) => { state.scaleHover = h; },
+    redraw: () => { renderMarkers(); syncScaleUi(); },
+    loupe: (e) => {
+      if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+      showLoupe(img, e);
+      const label = $('#loupe .loupe-label');
+      if (label) label.textContent = 'Maßstab';
+    },
+  });
   syncScaleUi();
+  bindCheck();
+}
+
+/* ------------------------------------------------------------------ */
+/* Maß prüfen: im Ergebnis nachmessen (ändert nichts)                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Messen im Ergebnis ein/aus. Gemessen wird in Anteilen am Ergebnis ohne Rand der Umrisslinie – dieselben
+ * Anteile wie im Arbeitsbild, deshalb rechnet scaleLineLength (Lasern: Breite, Sticken: gestickte Länge).
+ * Während des Messens zeigt die Vorschau die Flächen statt der Stiche (andere Maße). Nicht beim Vereinigen.
+ */
+function setCheckTool(on) {
+  on = !!on && !!state.source && !state.merge;
+  if (!!state.checkTool !== on) {
+    state.checkTool = on;
+    state.checkLive = null;
+    state.checkHover = null;
+    document.body.classList.toggle('check-tool', on);
+    if (on) {
+      setErasePaint(false);
+      if (state.viewMode === 'original') setViewMode('split');
+    }
+    if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
+    renderCheckLayer();
+  }
+  syncCheckUi();
+}
+
+function syncCheckUi() {
+  const quick = $('#btn-check-quick');
+  if (!quick) return;
+  const on = !!state.checkTool;
+  quick.hidden = !state.source || !!state.merge;
+  quick.classList.toggle('active', on);
+  quick.setAttribute('aria-pressed', String(on));
+  quick.textContent = on ? 'Fertig' : 'Maß prüfen';
+  $('#check-box').hidden = !on;
+  const circle = state.checkKind === 'circle';
+  for (const b of $$('#check-kind button')) {
+    const act = b.dataset.value === (circle ? 'circle' : 'line');
+    b.classList.toggle('active', act);
+    b.setAttribute('aria-pressed', String(act));
+  }
+  const line = state.checkLive || state.checkLine;
+  const len = line ? scaleLineLength(line) : null;
+  const pts = isScaleCircle(line) ? line.p.length : 0;
+  $('#check-now').textContent = !line ? (circle ? 'Drei Punkte auf den Kreisrand setzen' : 'Strecke ziehen')
+    : isScaleCircle(line) && pts < 3 ? `${pts}/3 Punkte`
+      : len && len.flat ? 'Punkte liegen auf einer Linie'
+        : !len || len.pending ? 'wird berechnet …'
+          : `${isScaleCircle(line) ? 'Ø ' : ''}${fmtMmDe(len.mm)} mm${len.emb ? ' gestickt' : ''}`;
+  $('#btn-check-clear').disabled = !state.checkLine && !state.checkLive;
+  // Umrisslinie liegt um den Abstand außerhalb des Motivs – ein Kreis darauf ist um 2 × Abstand größer
+  const r = state.baseResult;
+  const hint = $('#check-hint');
+  hint.hidden = !(r && r.outline);
+  if (r && r.outline) {
+    const off = fmtMmDe(Number(r.settings && r.settings.outlineOffsetMm) || 0);
+    hint.textContent = `Rote Umrisslinie liegt ${off} mm außerhalb des Motivs (Kreis darauf: Ø + 2 × ${off} mm).`;
+  }
+  const label = $('#check-layer .scale-label');
+  if (label && line) label.textContent = scaleLabelText(line, len);
+}
+
+/** Lage des Ergebnisses ohne Rand in der Ebene über dem Ergebnis: { ox, oy, dw, dh } oder null. */
+function checkGeo() {
+  const img = $('#img-result');
+  const fr = eraseFrame();
+  if (!fr || !img.naturalWidth) return null;
+  const iw = img.clientWidth, ih = img.clientHeight;
+  const sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
+  const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  return {
+    ox: img.offsetLeft + (iw - dw) / 2 + (fr.pad / fr.tw) * dw,
+    oy: img.offsetTop + (ih - dh) / 2 + (fr.pad / fr.th) * dh,
+    dw: (fr.w / fr.tw) * dw,
+    dh: (fr.h / fr.th) * dh,
+  };
+}
+
+function renderCheckLayer() {
+  const layer = $('#check-layer');
+  if (!layer) return;
+  layer.textContent = '';
+  if (!state.checkTool || !state.source) return;
+  const geo = checkGeo();
+  if (geo) renderScaleLine(layer, geo, state.checkLive || state.checkLine, state.checkHover);
+}
+
+function bindCheck() {
+  state.checkKind = 'line';
+  $('#btn-check-quick').addEventListener('click', () => setCheckTool(!state.checkTool));
+  $('#btn-check-clear').addEventListener('click', () => {
+    state.checkLine = null;
+    state.checkLive = null;
+    renderCheckLayer();
+    syncCheckUi();
+  });
+  for (const b of $$('#check-kind button')) {
+    b.addEventListener('click', () => {
+      if (state.checkKind === b.dataset.value) return;
+      state.checkKind = b.dataset.value;
+      state.checkLine = null;
+      state.checkLive = null;
+      state.checkHover = null;
+      renderCheckLayer();
+      syncCheckUi();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !state.checkTool || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (state.checkLive && isScaleCircle(state.checkLive)) {
+      state.checkLive = null;
+      state.checkHover = null;
+      renderCheckLayer();
+      syncCheckUi();
+    } else setCheckTool(false);
+  }, true);
+  const img = $('#img-result');
+  const frac = (e) => {
+    const f = eraseFraction(img, e);
+    if (!f) return null;
+    return {
+      x: Math.max(0, Math.min(1, f.x)),
+      y: Math.max(0, Math.min(1, f.y)),
+      dw: f.dw * (f.fr.w / f.fr.tw),
+      dh: f.dh * (f.fr.h / f.fr.th),
+    };
+  };
+  bindMeasureTool({
+    img,
+    active: () => !!state.checkTool,
+    kind: () => state.checkKind,
+    frac,
+    inside: (e) => {
+      const f = eraseFraction(img, e);
+      return !!f && !!imageFractionFromEvent(img, e) && f.x >= 0 && f.x <= 1 && f.y >= 0 && f.y <= 1;
+    },
+    committed: () => state.checkLine,
+    commit: (line) => { state.checkLine = line; renderCheckLayer(); syncCheckUi(); },
+    live: () => state.checkLive,
+    setLive: (l) => { state.checkLive = l; },
+    hover: () => state.checkHover,
+    setHover: (h) => { state.checkHover = h; },
+    redraw: () => { renderCheckLayer(); syncCheckUi(); },
+  });
+  syncCheckUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -6402,8 +6718,9 @@ function publishResult(r, rev = mergeRev) {
 async function showPreview(r) {
   const s = state.settings;
   if (state.scaleTool) syncScaleUi(); // neues Ergebnis: gestickte Länge neu bestimmen
+  if (state.checkTool) syncCheckUi();
   // Radieren: die Flächen zeigen (die Stichvorschau hat andere Maße)
-  if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint) {
+  if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint && !state.checkTool) {
     try {
       const blob = await stitchPreviewBlob(r, s);
       if (r !== state.result) return;
@@ -7288,6 +7605,7 @@ function renderMergePanel() {
   // Radieren: beim Vereinigen aus (andere Maße), danach wieder möglich – alle Wege rufen diese Funktion
   setErasePaint(state.erasePaint);
   setScaleTool(state.scaleTool);
+  setCheckTool(state.checkTool);
   $('#merge-group').hidden = !m;
   syncEmbFormats(); // eine Vereinigung kann eine Stickdatei liefern
   $('#pane-result .pane-label').textContent = m ? `Ergebnis + ${m.name}` : 'Ergebnis';
@@ -7377,6 +7695,8 @@ function bindView() {
       if (e.button === 0 && state.scaleTool && e.target.id === 'img-original') return;
       // Radieren: linke Taste bzw. ein Finger im Ergebnis radiert
       if (e.button === 0 && state.erasePaint && e.target.id === 'img-result') return;
+      // Maß prüfen: linke Taste bzw. ein Finger im Ergebnis misst
+      if (e.button === 0 && state.checkTool && e.target.id === 'img-result') return;
       if (e.button === 1) e.preventDefault(); // kein Auto-Scroll-Modus
       drag = { scroller, x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, moved: false, id: e.pointerId };
     });
@@ -7539,6 +7859,7 @@ function setZoomValue(value, anchor = null) {
  */
 function renderMarkers() {
   renderEraseLayer();
+  renderCheckLayer();
   const layer = $('#marker-layer');
   const img = $('#img-original');
   const mode = state.settings.bgRemove;
@@ -7958,7 +8279,7 @@ window.api.history.onChanged?.(onHistoryChanged);
 bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
-$('#img-result').addEventListener('load', renderEraseLayer);
+$('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); });
 window.addEventListener('resize', renderMarkers);
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();

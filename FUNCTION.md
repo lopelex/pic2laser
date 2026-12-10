@@ -350,13 +350,18 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - Einstellungen: `eraseStrokes` (je Bild: `[{ r, p: [[x, y], …] }]`; nicht in Presets, wohl aber in der
   Historie; wird beim Entzerren und bei einem neuen Bild verworfen), `eraseBrushSize`.
 
-## Maßstab (Größe nach bekanntem Maß)
+## Maßstab (Größe nach bekanntem Maß) und Maß prüfen
 
 - **Bedienung:** *Maßstab* (Abschnitt „Ausgabegröße“ oder Knopf oben rechts im Original) schaltet das
   Original in einen Mess-Modus: Linke Maustaste bzw. ein Finger zieht eine Strecke (statt zu verschieben),
   ein Griff an einem Ende verschiebt dieses Ende (Trefferradius 12 px, Touch 22 px), Shift rastet auf
   Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers. Ein Kasten
   oben rechts im Original zeigt die aktuelle Länge und nimmt das Sollmaß (*Skalieren* oder Enter).
+  **Kreis** (Umschalter im Kasten, `scaleKind`): drei Klicks auf den Kreisrand, der Umkreis
+  (`circleThrough`) liefert den Durchmesser; nach zwei Punkten Vorschau mit dem Zeiger als drittem Punkt,
+  Esc verwirft einen angefangenen Kreis. Fast kollineare Punkte (|d| < 2 % der längsten Seite²) gelten
+  als „auf einer Linie“ – kein Maß. Gemessen wird in Bildpixeln (Anteile × Bildgröße), damit der Kreis
+  auch bei nicht quadratischen Bildern rund bleibt.
   *Fertig* oder Esc beendet; Klickpunkte fürs Freistellen, Pipette, Malen, Radieren und Ecken anpassen
   schließen sich gegenseitig mit dem Maßstab aus. Beim Vereinigen aus (andere Maße).
 - **Rechnung:** neue Breite = Breite × Soll ÷ aktuelle Länge (auf 0,01 mm gerundet, 0,1–2000 mm).
@@ -367,7 +372,14 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   solange steht „Länge wird berechnet …“.
 - **Anzeige:** die Beschriftung an der Strecke zeigt immer die Länge in der Ausgabe (auch zum reinen
   Nachmessen) und folgt Breitenänderungen und neuen Stichplänen.
-- Einstellungen: `scaleLine` (je Bild: `{ a: [x, y], b: [x, y], mm }`, Anteile am entzerrten Bild; nicht in
+- **Maß prüfen** (Knopf oben rechts im Ergebnis, `setCheckTool`): dieselbe Bedienung (`bindMeasureTool`,
+  gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
+  Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
+  `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
+  Vorschau die Flächen statt der Stiche. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
+  beim neuen Bild verworfen); beim Vereinigen aus; schließt sich mit Radieren aus.
+- Einstellungen: `scaleLine` (je Bild: Strecke `{ a: [x, y], b: [x, y], mm }` oder Kreis
+  `{ kind: 'circle', p: [[x, y] × 3], mm }`, Anteile am entzerrten Bild; `scaleKind` 'line' | 'circle'; nicht in
   Presets, wohl aber in der Historie; ändert das Ergebnis nicht und löst keine Neuberechnung aus; wird beim
   Entzerren und bei einem neuen Bild verworfen).
 
