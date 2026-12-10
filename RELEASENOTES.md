@@ -5,6 +5,17 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.2 – 10.12.2026
+
+### Neu
+- **Maß prüfen mit Lupe:** Wie im Original zeigt eine Lupe neben dem Mauszeiger die Stelle im Ergebnis
+  vergrößert – bei SVG als Vektor, also auch stark vergrößert scharf; bei Rasterbildern Pixel für Pixel.
+
+### Behoben
+- **Maß prüfen auf Linien:** Auf der roten Umrisslinie und auf Konturstrichen rasten die Punkte jetzt auf
+  die Mitte der Linie ein (dort fährt der Laser) statt auf ihre Innen- oder Außenkante. Messungen auf der
+  Umrisslinie sind dadurch genauer.
+
 ## 1.32.1 – 10.12.2026
 
 ### Behoben
