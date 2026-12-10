@@ -1462,6 +1462,16 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
   .panes[data-view=split] #pane-original .pane-scroll,
   .panes[data-view=original] #pane-original .pane-scroll,
   .panes[data-view=result] #pane-result .pane-scroll { padding-top: 44px; }
+  /* Knöpfe (Maßstab, Maß prüfen, Radieren) und Messkästen im obersten Bild unter die Leiste */
+  .panes:not([data-view]) #pane-original .pane-tool,
+  .panes[data-view=split] #pane-original .pane-tool,
+  .panes[data-view=original] #pane-original .pane-tool,
+  .panes[data-view=result] #pane-result .pane-tools { top: 46px; }
+  .panes:not([data-view]) #pane-original .scale-box,
+  .panes[data-view=split] #pane-original .scale-box,
+  .panes[data-view=original] #pane-original .scale-box,
+  .panes[data-view=result] #pane-result .scale-box { top: 76px; }
+  .pane > .pane-tool, .pane > .pane-tools { right: 8px; }
   .busy { top: auto; bottom: 8px; }
   .dropzone { padding-top: 48px; }
   /* Statuszeile liegt am Handy direkt in der Vorschau (bindMobileTabs) */

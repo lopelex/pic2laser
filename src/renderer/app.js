@@ -4730,7 +4730,9 @@ function setScaleTool(on) {
       setLightPaint(false);
       setErasePaint(false);
       armEyedrop(null, true);
-      if (state.viewMode === 'result') setViewMode('split');
+      // am Handy ist das Original in „Geteilt“ zu niedrig für Strecke und Eingabe: nur das Original zeigen
+      if (MOBILE.matches) { if (state.viewMode !== 'original') setViewMode('original'); }
+      else if (state.viewMode === 'result') setViewMode('split');
     }
     hideLoupe();
     updatePickUi();
@@ -5522,7 +5524,9 @@ function setCheckTool(on) {
     document.body.classList.toggle('check-tool', on);
     if (on) {
       setErasePaint(false);
-      if (state.viewMode === 'original') setViewMode('split');
+      // am Handy nur das Ergebnis zeigen (in „Geteilt“ verdeckt der Kasten zu viel)
+      if (MOBILE.matches) { if (state.viewMode !== 'result') setViewMode('result'); }
+      else if (state.viewMode === 'original') setViewMode('split');
     }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderCheckLayer();
