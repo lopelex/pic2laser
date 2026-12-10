@@ -395,8 +395,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
   Vorschau die Flächen statt der Stiche. Lupe (nur Maus, `resultLoupeSample`) wie im Original: bei
   Raster-Ergebnissen (PNG-Vorschau, volle Auflösung) Pixel für Pixel ohne Glättung aus dem angezeigten Bild,
-  bei SVG aus der scharfen Kopie (bis 4096 px; bis sie fertig ist, bleibt die Lupe aus – das SVG je
-  Mausbewegung neu zu rastern wäre zu langsam). Durchsichtiges erscheint weiß. Die Kopie wird beim Beenden
+  bei SVG als Vektor: das SVG wird einmal geladen (`resultVecSource`) und in der Lupe als Ausschnitt per
+  `viewBox` gezeigt – scharf ohne neu zu rastern, Ausschnitt wie bei 4096 px Rasterbreite; bis es geladen ist,
+  bleibt die Lupe aus. Durchsichtiges erscheint weiß. SVG und Kopie fürs Einrasten werden beim Beenden
   von „Maß prüfen“ freigegeben; ein neues Ergebnis blendet die Lupe aus, bis die Maus sich bewegt. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
   beim neuen Bild verworfen); beim Vereinigen aus; schließt sich mit Radieren aus.
 - Einstellungen: `scaleLine` (je Bild: Strecke `{ a: [x, y], b: [x, y], mm }` oder Kreis

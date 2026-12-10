@@ -238,6 +238,7 @@ const state = {
   viewMode: 'split',
   resultUrl: null,
   resultRaster: false, // angezeigtes Ergebnis ist ein Rasterbild (PNG), kein SVG
+  resultBlob: null, // angezeigtes Ergebnis als Blob (zu state.resultUrl)
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -3591,6 +3592,7 @@ function showResult(blob, pixelated) {
   const img = $('#img-result');
   img.classList.toggle('pixelated', pixelated);
   state.resultRaster = blob.type !== 'image/svg+xml'; // Lupe bei „Maß prüfen“: Rasterbild direkt lesen
+  state.resultBlob = blob; // SVG für die Vektor-Lupe (fetch auf die Blob-Adresse verbietet die CSP)
   if (state.checkTool) hideLoupe(); // Lupe zeigte noch das alte Ergebnis
   img.src = state.resultUrl;
 }
@@ -5530,8 +5532,8 @@ function setCheckTool(on) {
       else if (state.viewMode === 'original') setViewMode('split');
     }
     hideLoupe();
-    // scharfe Kopie (bis 4096 × 4096 px) nur solange gemessen wird im Speicher halten
-    if (!on) { resultSnap.url = null; resultSnap.canvas = null; }
+    // scharfe Kopie (bis 4096 × 4096 px) und SVG der Lupe nur solange gemessen wird im Speicher halten
+    if (!on) { resultSnap.url = null; resultSnap.canvas = null; freeResultVec(); }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderCheckLayer();
   }
@@ -7581,24 +7583,68 @@ function eyedropSample(img, e) {
   return { d, size, rgb: n ? [sr / n, sg / n, sb / n] : null };
 }
 
+/** SVG-Ergebnis als Vektor für die Lupe: { url, svg (Element), vb [x, y, w, h] } – je Vorschau-Adresse einmal geladen. */
+const resultVec = { url: null, svg: null, vb: null };
+function resultVecSource(img) {
+  if (resultVec.url === img.src) return resultVec.svg ? resultVec : null;
+  const url = img.src;
+  resultVec.url = url;
+  resultVec.svg = null;
+  const blob = url === state.resultUrl ? state.resultBlob : null;
+  if (!blob) return null;
+  blob.text().then((text) => {
+    if (resultVec.url !== url) return;
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName !== 'svg' || doc.querySelector('parsererror')) return;
+    svg.querySelectorAll('script, foreignObject').forEach((el) => el.remove());
+    let vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length !== 4 || vb.some((v) => !Number.isFinite(v)) || vb[2] <= 0 || vb[3] <= 0) {
+      const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+      if (!(w > 0 && h > 0)) return;
+      vb = [0, 0, w, h];
+    }
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    resultVec.svg = document.importNode(svg, true);
+    resultVec.vb = vb;
+  }).catch(() => {});
+  return null;
+}
+
+/** Vektor-Lupe freigeben (Messen beendet). */
+function freeResultVec() {
+  resultVec.url = null;
+  resultVec.svg = null;
+  const holder = document.querySelector('#loupe .loupe-vec');
+  if (holder) holder.replaceChildren();
+}
+
 /**
  * Bildpunkte um den Mauszeiger im Ergebnis (für die Lupe bei „Maß prüfen“), wie eyedropSample.
  * Rasterergebnis (PNG-Vorschau, z. B. Foto/Punkte): das angezeigte Bild selbst – es hat die volle Auflösung,
- * gelesen wird Pixel für Pixel ohne Glättung. SVG: die scharf gerenderte Kopie (resultSnapSource, bis
- * 4096 px); das SVG je Mausbewegung neu zu rastern wäre zu langsam, bis die Kopie fertig ist, bleibt die
- * Lupe deshalb aus. Durchsichtiges erscheint in beiden Fällen weiß (wie in der Kopie).
+ * gelesen wird Pixel für Pixel ohne Glättung. SVG: das SVG selbst als Ausschnitt (viewBox) – scharf bei
+ * jeder Vergrößerung, ohne neu zu rastern; bis es geladen ist, bleibt die Lupe aus. Gezeigt wird dabei
+ * derselbe Ausschnitt wie bei einem Raster von bis zu 4096 px. Durchsichtiges erscheint weiß.
  */
 function resultLoupeSample(img, e) {
   const fr = eraseFrame();
   const f = imageFractionClamped(img, e);
   if (!fr || !f || !imageFractionFromEvent(img, e)) return null;
-  let src = img;
   if (!state.resultRaster) {
-    resultSnapSource(); // Kopie anlegen, falls noch nicht geschehen
-    if (!resultSnap.canvas || resultSnap.url !== img.src) return null;
-    src = resultSnap.canvas;
+    const v = resultVecSource(img);
+    if (!v) return null;
+    const holder = document.querySelector('#loupe .loupe-vec');
+    if (holder.firstChild !== v.svg) holder.replaceChildren(v.svg);
+    const [x, y, w, h] = v.vb;
+    const c = Math.min(1, 4096 / Math.max(fr.tw, fr.th));
+    const side = LOUPE_PX * w / Math.max(1, fr.tw * c); // Seitenlänge in SVG-Einheiten
+    const cx = x + f.x * w, cy = y + f.y * h;
+    v.svg.setAttribute('viewBox', `${cx - side / 2} ${cy - side / 2} ${side} ${side}`);
+    return { vec: true, rgb: null };
   }
-  const W = src === img ? img.naturalWidth : src.width, H = src === img ? img.naturalHeight : src.height;
+  const W = img.naturalWidth, H = img.naturalHeight;
   if (!W || !H) return null;
   const px = Math.min(W - 1, Math.floor(f.x * W)), py = Math.min(H - 1, Math.floor(f.y * H));
   const size = LOUPE_PX, r = size >> 1;
@@ -7609,7 +7655,7 @@ function resultLoupeSample(img, e) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false; // 1:1 – echte Pixel, keine Mischwerte
-    ctx.drawImage(src, px - r, py - r, size, size, 0, 0, size, size);
+    ctx.drawImage(img, px - r, py - r, size, size, 0, 0, size, size);
     ctx.imageSmoothingEnabled = true;
     d = ctx.getImageData(0, 0, size, size).data;
   } catch {
@@ -7674,26 +7720,32 @@ function showLoupe(img, e, smp = eyedropSample(img, e), title = null) {
   if (!smp) { hideLoupe(); return; }
   const box = $('#loupe');
   const cv = box.querySelector('canvas');
-  const size = smp.size, z = LOUPE_ZOOM, W = size * z;
-  if (cv.width !== W) cv.width = cv.height = W;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#16181d';
-  ctx.fillRect(0, 0, W, W);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      if (smp.d[i + 3] < 8) continue;
-      ctx.fillStyle = `rgba(${smp.d[i]},${smp.d[i + 1]},${smp.d[i + 2]},${smp.d[i + 3] / 255})`;
-      ctx.fillRect(x * z, y * z, z, z);
+  // Vektor (SVG-Ergebnis): Ausschnitt liegt schon in .loupe-vec, sonst Pixel aufs Canvas
+  cv.hidden = !!smp.vec;
+  box.querySelector('.loupe-vec').hidden = !smp.vec;
+  if (!smp.vec) {
+    const size = smp.size, z = LOUPE_ZOOM, W = size * z;
+    if (cv.width !== W) cv.width = cv.height = W;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#16181d';
+    ctx.fillRect(0, 0, W, W);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        if (smp.d[i + 3] < 8) continue;
+        ctx.fillStyle = `rgba(${smp.d[i]},${smp.d[i + 1]},${smp.d[i + 2]},${smp.d[i + 3] / 255})`;
+        ctx.fillRect(x * z, y * z, z, z);
+      }
     }
+    const c = (size >> 1) * z;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(0,0,0,.7)';
+    ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
   }
-  const c = (size >> 1) * z;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(0,0,0,.7)';
-  ctx.strokeRect(c - 1, c - 1, z + 2, z + 2);
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(c + 1, c + 1, z - 2, z - 2);
   const label = box.querySelector('.loupe-label');
+  box.classList.toggle('titled', !!title); // ohne Farbkästchen
   if (title) {
     label.textContent = title;
     box.style.setProperty('--loupe-color', 'transparent');
