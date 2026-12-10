@@ -350,6 +350,27 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - Einstellungen: `eraseStrokes` (je Bild: `[{ r, p: [[x, y], …] }]`; nicht in Presets, wohl aber in der
   Historie; wird beim Entzerren und bei einem neuen Bild verworfen), `eraseBrushSize`.
 
+## Maßstab (Größe nach bekanntem Maß)
+
+- **Bedienung:** *Maßstab* (Abschnitt „Ausgabegröße“ oder Knopf oben rechts im Original) schaltet das
+  Original in einen Mess-Modus: Linke Maustaste bzw. ein Finger zieht eine Strecke (statt zu verschieben),
+  ein Griff an einem Ende verschiebt dieses Ende (Trefferradius 12 px, Touch 22 px), Shift rastet auf
+  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers. Ein Kasten
+  oben rechts im Original zeigt die aktuelle Länge und nimmt das Sollmaß (*Skalieren* oder Enter).
+  *Fertig* oder Esc beendet; Klickpunkte fürs Freistellen, Pipette, Malen, Radieren und Ecken anpassen
+  schließen sich gegenseitig mit dem Maßstab aus. Beim Vereinigen aus (andere Maße).
+- **Rechnung:** neue Breite = Breite × Soll ÷ aktuelle Länge (auf 0,01 mm gerundet, 0,1–2000 mm).
+  Lasern: aktuelle Länge = Streckenlänge in Pixeln des (entzerrten) Arbeitsbildes × Breite ÷ Bildbreite –
+  braucht kein Ergebnis. Sticken (`embFormats`): „Breite“ gilt für das gestickte Motiv, der Stich-Worker
+  skaliert mit dem Faktor `f`; aktuelle Länge = Länge in Ergebnis-Pixeln × `emb.mmPerPx` × `embCache.f`.
+  Dafür muss das Ergebnis aktuell sein und die Stiche für die aktuelle Breite geplant (`planStitches`);
+  solange steht „Länge wird berechnet …“.
+- **Anzeige:** die Beschriftung an der Strecke zeigt immer die Länge in der Ausgabe (auch zum reinen
+  Nachmessen) und folgt Breitenänderungen und neuen Stichplänen.
+- Einstellungen: `scaleLine` (je Bild: `{ a: [x, y], b: [x, y], mm }`, Anteile am entzerrten Bild; nicht in
+  Presets, wohl aber in der Historie; ändert das Ergebnis nicht und löst keine Neuberechnung aus; wird beim
+  Entzerren und bei einem neuen Bild verworfen).
+
 ## Presets
 
 - **84 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App

@@ -76,6 +76,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   Brauen, Nasenlöcher und Haare bleiben dunkel
 - **Bereiche aufhellen**: mit dem Pinsel im Original einzelne Stellen aufhellen oder abdunkeln (Stärke und weicher Rand nachträglich
   einstellbar, Rückgängig mit Strg/Cmd+Z)
+- **Größe nach Maßstab**: im Original eine Strecke mit bekanntem Maß ziehen (z. B. Lochabstand), Maß eintragen –
+  die Ausgabe wird darauf skaliert; beim Sticken bezogen auf das gestickte Motiv
 - **Ergebnis radieren**: störende Reste wie schwarze Kanten direkt in der Ergebnis-Vorschau wegradieren
   (wirkt auf SVG, Rasterbilder und Stickdateien, Rückgängig mit Strg/Cmd+Z)
 - **Motivkontur**: dünne Linie dort, wo Motiv und Hintergrund ineinander verschwimmen (auch in Wellen und Farben – dort als eigene schwarze Ebene)

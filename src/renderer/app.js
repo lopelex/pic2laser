@@ -137,6 +137,8 @@ const DEFAULTS = Object.freeze({
   // Ergebnis radieren (Pinsel in der Ergebnis-Vorschau)
   eraseStrokes: [], // je Bild: [{ r: Radius (Anteil der längeren Seite), p: [[x, y], …] (Anteil am Ergebnis ohne Rand der Umrisslinie) }]
   eraseBrushSize: 2, // Radius neuer Striche in % der längeren Bildseite
+  // Maßstab: Strecke im (entzerrten) Original, auf deren Länge die Ausgabe skaliert wird
+  scaleLine: null, // je Bild: { a: [x, y], b: [x, y] (Anteil am Bild), mm: zuletzt eingegebenes Sollmaß oder null }
   faceOrder: 'before', // Gesichter erkennen: 'before' = ganzes Bild, 'after' = nur im freigestellten Motiv
   faceLocate: 'box', // Merkmale: 'box' = aus dem Gesichtsrahmen geschätzt, 'parse' = Face Parsing (nicht kommerziell)
   // Altes Foto restaurieren
@@ -207,6 +209,8 @@ const state = {
   eraseLive: null, // Radierstrich, der gerade gezogen wird
   eraseCursor: null, // Pinselspitze in der Radier-Ebene
   eraseGeo: null, // Lage des Ergebnisses in der Radier-Ebene beim letzten Zeichnen
+  scaleTool: false, // „Maßstab“: Strecke im Original ziehen aktiv
+  scaleLive: null, // Strecke, die gerade gezogen wird
   lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
@@ -244,6 +248,8 @@ const isOutputKey = (k) => k.startsWith('fmt') || k.startsWith('emb');
 const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
 /** Einstellungen des Radierers, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
 const ERASE_TOOL_KEYS = ['eraseBrushSize'];
+/** Maßstab-Strecke: ändert das Ergebnis nicht (erst „Skalieren“ setzt die Breite). */
+const SCALE_TOOL_KEYS = ['scaleLine'];
 /** Einstellungen von „Bereiche aufhellen“, die nur über lightSig ins Ergebnis eingehen. */
 const LIGHT_PARAM_KEYS = ['lightOn', 'lightStrokes', 'lightStrength', 'lightFeather', 'darkStrength', 'darkFeather'];
 /** Einstellung der Pinselart: 'Strength', 'Feather' oder 'BrushSize' für Aufhellen (m > 0) bzw. Abdunkeln (m < 0). */
@@ -414,6 +420,7 @@ function syncControls() {
   syncPerspUi();
   setLightPaint(state.lightPaint); // prüft Häkchen und Modus erneut (Preset, Historie) und zeichnet die Knöpfe
   setErasePaint(state.erasePaint);
+  setScaleTool(state.scaleTool);
 
   $('#face-info').hidden = !(s.faceBoost || s.faceShadow);
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
@@ -734,11 +741,12 @@ function setSetting(key, value) {
   if (PERSP_KEYS.includes(key)) perspChanged(key);
   persistSettings();
   syncControls();
-  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || key === 'lightStrokes' || key === 'lightFeather' || key === 'darkFeather' || key === 'eraseStrokes' || PERSP_KEYS.includes(key)) renderMarkers();
+  if (key === 'bgSeeds' || key === 'samPoints' || key === 'bgRemove' || key === 'lightStrokes' || key === 'lightFeather' || key === 'darkFeather' || key === 'eraseStrokes' || key === 'scaleLine' || PERSP_KEYS.includes(key)) renderMarkers();
   // Abschnitt gibt es im Relief nicht; ausgeschaltet wird nicht weiter gemalt
   if ((key === 'mode' && state.settings.mode === 'relief') || (key === 'lightOn' && !state.settings.lightOn)) setLightPaint(false);
   updatePresetHint();
-  if (LIGHT_BRUSH_KEYS.includes(key) || ERASE_TOOL_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
+  if (key === 'widthMm' || key === 'scaleLine') syncScaleUi();
+  if (LIGHT_BRUSH_KEYS.includes(key) || ERASE_TOOL_KEYS.includes(key) || SCALE_TOOL_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
     // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
   } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
     scheduleEmbRefresh(); // Stiche neu planen (Vorschau, Herausziehen) – ohne neue Berechnung
@@ -804,7 +812,7 @@ function bindControls() {
   const pickPoints = () => (usesSeeds(state.settings.bgRemove) ? state.settings.bgSeeds : state.settings.samPoints);
   const pickActive = () => !!state.source && (usesSeeds(state.settings.bgRemove) || isSam(state.settings.bgRemove));
   const pick = (e, negative) => {
-    if (state.perspEdit || state.lightPaint) return; // Ecken anpassen / Malen: Klicks gehören dem Werkzeug
+    if (state.perspEdit || state.lightPaint || state.scaleTool) return; // Ecken anpassen / Malen / Maßstab: Klicks gehören dem Werkzeug
     // Pipette (Modus Farbflächen) hat Vorrang, solange sie für eine Farbe scharf ist
     if (Eyedrop.target || (!pickActive() && colorPickActive())) { eyedropClick(e); return; }
     if (!pickActive()) return;
@@ -822,7 +830,7 @@ function bindControls() {
   };
   $('#img-original').addEventListener('click', (e) => pick(e, e.altKey));
   $('#img-original').addEventListener('contextmenu', (e) => {
-    if (state.perspEdit || state.lightPaint) return;
+    if (state.perspEdit || state.lightPaint || state.scaleTool) return;
     if (Eyedrop.target) { e.preventDefault(); armEyedrop(null, true); return; } // Rechtsklick bricht die Pipette ab
     if (!isSam(state.settings.bgRemove)) return;
     e.preventDefault();
@@ -830,7 +838,7 @@ function bindControls() {
   });
   // Mauszeiger: Hand über einem Punkt (anklicken = entfernen), sonst Fadenkreuz
   $('#img-original').addEventListener('mousemove', (e) => {
-    if (state.lightPaint) return; // Pinselspitze zeigt die Marker-Ebene (bindLight)
+    if (state.lightPaint || state.scaleTool) return; // Pinselspitze bzw. Maßstab zeigt die Marker-Ebene
     const over = !state.perspEdit && !Eyedrop.target && pickActive() && markerAt(e.currentTarget, e, pickPoints()) >= 0;
     e.currentTarget.style.cursor = over ? 'pointer' : '';
     e.currentTarget.title = over ? 'Klicken, um diesen Punkt zu entfernen' : '';
@@ -856,7 +864,7 @@ function bindControls() {
   $('#btn-reset').addEventListener('click', () => {
     const keep = outputPrefs(state.settings);
     for (const k of Object.keys(keep)) if (k.startsWith('emb')) delete keep[k]; // Stickeinstellungen zurücksetzen
-    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [], eraseStrokes: [] };
+    state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [], eraseStrokes: [], scaleLine: null };
     setPerspEdit(false);
     setLightPaint(false);
     setErasePaint(false);
@@ -1331,7 +1339,7 @@ const BUILTIN_PRESETS = [
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
-const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes', 'eraseStrokes'];
+const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes', 'eraseStrokes', 'scaleLine'];
 
 function presetSettingsFromCurrent() {
   const out = { ...state.settings };
@@ -1369,6 +1377,7 @@ function applyPreset(key) {
     perspPoints: cur.perspPoints,
     lightStrokes: cur.lightStrokes,
     eraseStrokes: cur.eraseStrokes,
+    scaleLine: cur.scaleLine,
   };
   // wie in setSetting: Bearbeitungen passen nicht zwischen Graustufen und Farbe
   if ((state.settings.colorPalette === 'gray') !== (cur.colorPalette === 'gray')) state.settings.colorEdits = [];
@@ -1645,7 +1654,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   if (settings) {
     state.settings = withDefaults(settings);
   } else {
-    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [], eraseStrokes: [] }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel- und Radierstriche gelten nur für ein Bild
+    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [], eraseStrokes: [], scaleLine: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel-, Radierstriche und Maßstab gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
     if (svgWidthMm && svgWidthMm >= 1 && svgWidthMm <= 2000) {
       state.settings.widthMm = round1(svgWidthMm);
@@ -1842,7 +1851,7 @@ let processTimer = null;
 
 /** Kennung der Einstellungen ohne Exportformate und Stickeinstellungen (die ändern das Ergebnis nicht). */
 const resultSig = (s) => JSON.stringify([
-  ...Object.keys(s).filter((k) => !isOutputKey(k) && !LIGHT_BRUSH_KEYS.includes(k) && !ERASE_TOOL_KEYS.includes(k) && !LIGHT_PARAM_KEYS.includes(k)).sort().map((k) => [k, s[k]]),
+  ...Object.keys(s).filter((k) => !isOutputKey(k) && !LIGHT_BRUSH_KEYS.includes(k) && !ERASE_TOOL_KEYS.includes(k) && !SCALE_TOOL_KEYS.includes(k) && !LIGHT_PARAM_KEYS.includes(k)).sort().map((k) => [k, s[k]]),
   ['light', lightSig(s)], // Pinsel- und Schatten-Einstellungen zählen nur, soweit sie wirken
 ]);
 
@@ -2805,6 +2814,7 @@ function planStitches(r, s = state.settings) {
     pat.widthMm = (pat.bounds[2] - pat.bounds[0]) / 10;
     pat.heightMm = (pat.bounds[3] - pat.bounds[1]) / 10;
     r.embCache = { key, pat, autos: d.result.autos, f: d.result.f };
+    if (state.scaleTool && r === state.baseResult) syncScaleUi(); // gestickte Länge der Maßstab-Strecke
     job.resolve(pat);
   };
   w.onerror = (ev) => {
@@ -4045,6 +4055,10 @@ function perspChanged(key) {
     s.eraseStrokes = [];
     toast('Radierstriche zurückgesetzt – das entzerrte Bild hat andere Maße.');
   }
+  if (s.scaleLine) {
+    s.scaleLine = null;
+    toast('Maßstab-Strecke zurückgesetzt – das entzerrte Bild hat andere Maße. Bitte neu ziehen.');
+  }
 }
 
 /**
@@ -4119,6 +4133,7 @@ function setPerspEdit(on) {
     const img = $('#img-original');
     if (on) {
       setLightPaint(false);
+      setScaleTool(false);
       armEyedrop(null, true);
       hideLoupe();
       img.src = state.source.raw.url;
@@ -4277,6 +4292,7 @@ function setLightPaint(on) {
     if (on) {
       setPerspEdit(false);
       setErasePaint(false);
+      setScaleTool(false);
       armEyedrop(null, true);
       hideLoupe();
       if (state.viewMode === 'result') setViewMode('split');
@@ -4478,6 +4494,7 @@ function setErasePaint(on) {
     if (on) {
       setPerspEdit(false);
       setLightPaint(false);
+      setScaleTool(false);
       if (state.viewMode === 'original') setViewMode('split');
     }
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
@@ -4666,6 +4683,307 @@ function bindErase() {
   window.addEventListener('pointercancel', forget);
   img.addEventListener('pointerleave', (e) => { if (!live || e.pointerType === 'touch') hideCursor(); });
   syncEraseUi();
+}
+
+/* ------------------------------------------------------------------ */
+/* Maßstab: Strecke im Original bemaßen, Ausgabe darauf skalieren     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Maßstab ein/aus. Solange es an ist, zieht die linke Maustaste (bzw. ein Finger) im Original eine
+ * Strecke bzw. verschiebt deren Enden, statt die Ansicht zu verschieben; Klickpunkte und Pipette ruhen.
+ * Nicht beim Vereinigen (das Ergebnis hat dann andere Maße).
+ */
+function setScaleTool(on) {
+  on = !!on && !!state.source && !state.merge;
+  if (!!state.scaleTool !== on) {
+    state.scaleTool = on;
+    state.scaleLive = null;
+    document.body.classList.toggle('scale-tool', on);
+    if (on) {
+      setPerspEdit(false);
+      setLightPaint(false);
+      setErasePaint(false);
+      armEyedrop(null, true);
+      if (state.viewMode === 'result') setViewMode('split');
+    }
+    hideLoupe();
+    updatePickUi();
+    renderMarkers();
+  }
+  syncScaleUi();
+}
+
+const fmtMmDe = (v) => {
+  const d = v >= 100 ? 1 : 2;
+  return String(Math.round(v * 10 ** d) / 10 ** d).replace('.', ',');
+};
+
+/** Stickdatei bestimmt die Größe: „Breite (mm)“ gilt dann für das gestickte Motiv, nicht für das Bild. */
+const scaleUsesEmb = (s = state.settings) => embFormats(s) && !state.merge;
+
+/**
+ * Länge der Strecke in der Ausgabe: { mm, emb } – emb: gemessen an der Stickdatei. { pending, emb } solange
+ * die Stiche noch geplant werden, null ohne Bild oder Strecke.
+ * Lasern: „Breite (mm)“ ist die Bildbreite, die Strecke wird über die Pixel des (entzerrten) Bildes umgerechnet.
+ * Sticken: die Stiche werden auf die Motivbreite gebracht (Faktor f im Stich-Worker) – gemessen wird deshalb
+ * mit den gestickten mm je Ergebnis-Pixel.
+ */
+function scaleLineLength(line = state.scaleLive || state.settings.scaleLine) {
+  const src = state.source;
+  const s = state.settings;
+  if (!src || !line) return null;
+  const dx = line.b[0] - line.a[0], dy = line.b[1] - line.a[1];
+  if (scaleUsesEmb(s)) {
+    const r = state.baseResult;
+    if (!r || !r.emb || !resultIsCurrent(r)) return { pending: true, emb: true }; // neues Ergebnis folgt
+    const c = r.embCache;
+    if (!c || c.key !== embKey(s)) {
+      planStitches(r, s).then(() => { if (state.baseResult === r) syncScaleUi(); }, () => {});
+      return { pending: true, emb: true };
+    }
+    return { mm: Math.hypot(dx * r.w, dy * r.h) * r.emb.mmPerPx * c.f, emb: true };
+  }
+  const W = src.bitmap.width, H = src.bitmap.height;
+  return { mm: (Math.hypot(dx * W, dy * H) * Math.max(0.1, Number(s.widthMm) || 0)) / W, emb: false };
+}
+
+function syncScaleUi() {
+  const btn = $('#btn-scale-tool');
+  if (!btn) return;
+  const s = state.settings;
+  const line = state.scaleLive || s.scaleLine;
+  const on = !!state.scaleTool;
+  btn.textContent = on ? 'Fertig' : 'Maßstab';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.classList.toggle('btn-primary', on);
+  btn.disabled = !state.source || !!state.merge;
+  const quick = $('#btn-scale-quick');
+  quick.hidden = !state.source || !!state.merge;
+  quick.classList.toggle('active', on);
+  quick.setAttribute('aria-pressed', String(on));
+  quick.textContent = on ? 'Fertig' : 'Maßstab';
+  const len = line ? scaleLineLength(line) : null;
+  const now = !line ? (on ? 'Im Original eine Strecke ziehen, deren Maß du kennst.' : '')
+    : !len || len.pending ? 'Länge wird berechnet …'
+      : `Strecke jetzt ${fmtMmDe(len.mm)} mm${len.emb ? ' (Stickdatei)' : ''}`;
+  $('#scale-info').textContent = state.merge ? 'Beim Vereinigen mit einem Historie-Eintrag nicht möglich.' : now;
+  $('#scale-box').hidden = !on;
+  $('#scale-now').textContent = line ? now.replace(/^Strecke jetzt /, 'jetzt ') : 'Strecke ziehen';
+  const input = $('#scale-mm');
+  if (document.activeElement !== input) input.value = line && line.mm ? String(line.mm) : '';
+  input.disabled = !line;
+  $('#btn-scale-apply').disabled = !line || !(Number(input.value) > 0);
+  $('#btn-scale-clear').disabled = !s.scaleLine;
+  // Beschriftung an der Strecke mitziehen
+  const label = $('#marker-layer .scale-label');
+  if (label && line) label.textContent = !len || len.pending ? '… mm' : `${fmtMmDe(len.mm)} mm`;
+}
+
+/** Breite so setzen, dass die Strecke das eingegebene Maß bekommt. */
+async function applyScale() {
+  const s = state.settings;
+  const line = s.scaleLine;
+  const target = Number(String($('#scale-mm').value).replace(',', '.'));
+  if (!line || !(target > 0)) return;
+  let len = scaleLineLength(line);
+  if (len && len.pending && state.baseResult && state.baseResult.emb) {
+    try { await planStitches(state.baseResult, s); } catch { /* unten gemeldet */ }
+    if (state.settings !== s || s.scaleLine !== line) return; // inzwischen geändert
+    len = scaleLineLength(line);
+  }
+  if (!len || len.pending) {
+    toast('Die Stickdatei ist noch nicht berechnet – bitte kurz warten und noch einmal „Skalieren“ drücken.', true);
+    return;
+  }
+  if (!(len.mm > 1e-6)) {
+    toast('Die Strecke ist zu kurz – bitte länger ziehen.', true);
+    return;
+  }
+  const want = (Number(s.widthMm) * target) / len.mm;
+  const width = Math.min(2000, Math.max(0.1, Math.round(want * 100) / 100));
+  setSetting('scaleLine', { ...line, mm: target });
+  setSetting('widthMm', width);
+  updateHeightField();
+  if (width !== Math.round(want * 100) / 100) {
+    toast(`Breite auf ${fmtMmDe(width)} mm begrenzt – für ${fmtMmDe(target)} mm wären ${fmtMmDe(want)} mm nötig.`, true);
+  } else {
+    toast(`Breite auf ${fmtMmDe(width)} mm gesetzt – die Strecke ist jetzt ${fmtMmDe(target)} mm lang${len.emb ? ' (gestickt)' : ''}.`);
+  }
+}
+
+/** Strecke mit Endpunkten, Endstrichen und Maß über dem Original (nur mit Maßstab). */
+function renderScaleLine(layer, geo) {
+  const line = state.scaleLive || state.settings.scaleLine;
+  if (!line) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const ax = geo.ox + line.a[0] * geo.dw, ay = geo.oy + line.a[1] * geo.dh;
+  const bx = geo.ox + line.b[0] * geo.dw, by = geo.oy + line.b[1] * geo.dh;
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const nx = -(by - ay) / len, ny = (bx - ax) / len; // Senkrechte für die Endstriche
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'scale-line');
+  const d = `M${ax.toFixed(1)} ${ay.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`
+    + [[ax, ay], [bx, by]].map(([x, y]) => `M${(x - nx * 9).toFixed(1)} ${(y - ny * 9).toFixed(1)}l${(nx * 18).toFixed(1)} ${(ny * 18).toFixed(1)}`).join('');
+  for (const cls of ['halo', 'main']) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', cls);
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  layer.append(svg);
+  for (const [x, y] of [[ax, ay], [bx, by]]) {
+    const h = document.createElement('div');
+    h.className = 'scale-end';
+    h.style.left = `${x}px`;
+    h.style.top = `${y}px`;
+    layer.append(h);
+  }
+  const label = document.createElement('div');
+  label.className = 'scale-label';
+  // neben die Mitte, auf der Seite der Senkrechten, die nach oben zeigt
+  const side = ny <= 0 ? 1 : -1;
+  label.style.left = `${(ax + bx) / 2 + nx * 16 * side}px`;
+  label.style.top = `${(ay + by) / 2 + ny * 16 * side}px`;
+  const l = scaleLineLength(line);
+  label.textContent = !l || l.pending ? '… mm' : `${fmtMmDe(l.mm)} mm`;
+  layer.append(label);
+}
+
+function bindScale() {
+  const toggle = () => {
+    setScaleTool(!state.scaleTool);
+    if (state.scaleTool && state.settings.scaleLine) $('#scale-mm').focus();
+  };
+  $('#btn-scale-tool').addEventListener('click', toggle);
+  $('#btn-scale-quick').addEventListener('click', toggle);
+  $('#btn-scale-apply').addEventListener('click', () => { applyScale(); });
+  $('#btn-scale-clear').addEventListener('click', () => setSetting('scaleLine', null));
+  const input = $('#scale-mm');
+  input.addEventListener('input', () => {
+    $('#btn-scale-apply').disabled = !state.settings.scaleLine || !(Number(String(input.value).replace(',', '.')) > 0);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyScale();
+    }
+  });
+  // Esc beendet den Maßstab (vor dem Abbrechen laufender Berechnungen)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !state.scaleTool || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setScaleTool(false);
+  }, true);
+
+  const img = $('#img-original');
+  const r4 = (v) => Math.round(v * 10000) / 10000;
+  // Ende der Strecke unter dem Zeiger ('a', 'b' oder null) – in Bildschirm-Pixeln gemessen
+  const endAt = (f, touch) => {
+    const line = state.settings.scaleLine;
+    if (!line) return null;
+    const reach = touch ? 22 : 12;
+    let best = null, bestD = reach;
+    for (const k of ['a', 'b']) {
+      const dd = Math.hypot((f.x - line[k][0]) * f.dw, (f.y - line[k][1]) * f.dh);
+      if (dd <= bestD) { best = k; bestD = dd; }
+    }
+    return best;
+  };
+  // Shift: auf waagerecht, senkrecht oder 45° einrasten (Länge bleibt)
+  const snap = (p, o, f) => {
+    const vx = (p[0] - o[0]) * f.dw, vy = (p[1] - o[1]) * f.dh;
+    const len = Math.hypot(vx, vy);
+    if (!len) return p;
+    const ang = Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) * (Math.PI / 4);
+    const x = o[0] + (Math.cos(ang) * len) / f.dw, y = o[1] + (Math.sin(ang) * len) / f.dh;
+    return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))];
+  };
+  const loupe = (e) => {
+    if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
+    showLoupe(img, e);
+    const label = $('#loupe .loupe-label');
+    if (label) label.textContent = 'Maßstab';
+  };
+
+  let drag = null; // { id, end: 'a' | 'b', fresh, prev }
+  const down = new Set(); // gedrückte Zeiger (zweiter Finger = Zoomen statt Ziehen)
+  img.addEventListener('pointerdown', (e) => {
+    if (!state.scaleTool || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    down.add(e.pointerId);
+    if (down.size > 1) {
+      if (drag) { // zweiter Finger: Ziehen verwerfen, es wird gezoomt
+        drag = null;
+        state.scaleLive = null;
+        renderMarkers();
+        syncScaleUi();
+      }
+      return;
+    }
+    const f = imageFractionClamped(img, e);
+    if (!f) return;
+    const end = endAt(f, e.pointerType === 'touch');
+    if (!end && !imageFractionFromEvent(img, e)) return; // außerhalb des Bildes
+    e.preventDefault();
+    try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
+    const prev = state.settings.scaleLine;
+    const p = [r4(f.x), r4(f.y)];
+    if (end) {
+      drag = { id: e.pointerId, end, fresh: false };
+      state.scaleLive = { ...prev, a: [...prev.a], b: [...prev.b] };
+    } else {
+      drag = { id: e.pointerId, end: 'b', fresh: true };
+      state.scaleLive = { a: p, b: [...p], mm: prev ? prev.mm : null };
+    }
+    renderMarkers();
+    syncScaleUi();
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (!state.scaleTool) return;
+    loupe(e);
+    const f = imageFractionClamped(img, e);
+    if (!drag || e.pointerId !== drag.id) {
+      if (f) img.style.cursor = endAt(f, e.pointerType === 'touch') ? 'move' : '';
+      return;
+    }
+    const line = state.scaleLive;
+    if (!f || !line) return;
+    let p = [f.x, f.y];
+    if (e.shiftKey) p = snap(p, line[drag.end === 'a' ? 'b' : 'a'], f);
+    line[drag.end] = [r4(p[0]), r4(p[1])];
+    renderMarkers();
+    syncScaleUi();
+  });
+  const end = (e) => {
+    down.delete(e.pointerId);
+    if (!drag || e.pointerId !== drag.id) return;
+    const { fresh } = drag;
+    drag = null;
+    const line = state.scaleLive;
+    state.scaleLive = null;
+    const f = imageFractionClamped(img, e);
+    // nur geklickt (kaum gezogen): keine neue Strecke
+    const tiny = !line || !f || Math.hypot((line.b[0] - line.a[0]) * f.dw, (line.b[1] - line.a[1]) * f.dh) < 4;
+    if (line && !tiny && state.scaleTool) {
+      setSetting('scaleLine', line);
+      if (fresh) {
+        const input = $('#scale-mm');
+        input.focus();
+        input.select();
+      }
+    } else {
+      renderMarkers();
+      syncScaleUi();
+    }
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+  const forget = (e) => down.delete(e.pointerId);
+  window.addEventListener('pointerup', forget);
+  window.addEventListener('pointercancel', forget);
+  img.addEventListener('pointerleave', () => { if (state.scaleTool) hideLoupe(); });
+  syncScaleUi();
 }
 
 /* ------------------------------------------------------------------ */
@@ -6083,6 +6401,7 @@ function publishResult(r, rev = mergeRev) {
 /** Vorschau des Ergebnisses: Flächen bzw. mit „Stiche in der Vorschau zeigen“ die geplanten Stiche. */
 async function showPreview(r) {
   const s = state.settings;
+  if (state.scaleTool) syncScaleUi(); // neues Ergebnis: gestickte Länge neu bestimmen
   // Radieren: die Flächen zeigen (die Stichvorschau hat andere Maße)
   if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint) {
     try {
@@ -6512,14 +6831,14 @@ const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipett
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
 function colorPickActive() {
   const r = state.baseResult;
-  return !!state.source && !state.perspEdit && !state.lightPaint && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
+  return !!state.source && !state.perspEdit && !state.lightPaint && !state.scaleTool && state.settings.mode === 'color' && !!(r && r.mode === 'color' && r.colorLayers && r.colorLayers.length);
 }
 
 /** Zustand der Original-Ansicht: Klickpunkte fürs Freistellen, Pipette oder Farbe in der Liste zeigen. */
 function updatePickUi() {
   const s = state.settings;
   if (Eyedrop.target && !state.source) armEyedrop(null, true);
-  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source && !state.perspEdit && !state.lightPaint;
+  const bgPick = (usesSeeds(s.bgRemove) || isSam(s.bgRemove)) && !!state.source && !state.perspEdit && !state.lightPaint && !state.scaleTool;
   const pane = $('#pane-original');
   pane.classList.toggle('pickable', bgPick || colorPickActive() || !!Eyedrop.target);
   pane.dataset.pick = Eyedrop.target ? 'eyedrop' : bgPick ? (isSam(s.bgRemove) ? 'sam' : s.bgRemove) : 'colorlist';
@@ -6530,6 +6849,7 @@ function updatePickUi() {
 function armEyedrop(target, cancelled = false) {
   if (target && state.perspEdit) setPerspEdit(false); // Pipette braucht das Arbeitsbild, nicht das unveränderte
   if (target && state.lightPaint) setLightPaint(false); // Klicks gehören dann der Pipette
+  if (target && state.scaleTool) setScaleTool(false);
   const old = Eyedrop.target;
   Eyedrop.target = target || null;
   if (old && old !== target && cancelled && old.cancel) old.cancel();
@@ -6668,6 +6988,7 @@ function bindEyedrop() {
   const img = $('#img-original');
   const loupeWanted = () => Eyedrop.target || (colorPickActive() && $('#pane-original').dataset.pick === 'colorlist');
   img.addEventListener('pointermove', (e) => {
+    if (state.scaleTool) return; // Lupe gehört dem Maßstab (bindScale)
     if (e.pointerType !== 'mouse' || !loupeWanted() || document.body.classList.contains('panning')) { hideLoupe(); return; }
     showLoupe(img, e);
   });
@@ -6966,6 +7287,7 @@ function renderMergePanel() {
   const m = state.merge;
   // Radieren: beim Vereinigen aus (andere Maße), danach wieder möglich – alle Wege rufen diese Funktion
   setErasePaint(state.erasePaint);
+  setScaleTool(state.scaleTool);
   $('#merge-group').hidden = !m;
   syncEmbFormats(); // eine Vereinigung kann eine Stickdatei liefern
   $('#pane-result .pane-label').textContent = m ? `Ergebnis + ${m.name}` : 'Ergebnis';
@@ -7051,6 +7373,8 @@ function bindView() {
       if (e.button === 0 && (e.ctrlKey || e.metaKey)) return;
       // Malen (Bereiche aufhellen): linke Taste bzw. ein Finger im Original malt statt zu verschieben
       if (e.button === 0 && state.lightPaint && e.target.id === 'img-original') return;
+      // Maßstab: linke Taste bzw. ein Finger im Original zieht die Strecke
+      if (e.button === 0 && state.scaleTool && e.target.id === 'img-original') return;
       // Radieren: linke Taste bzw. ein Finger im Ergebnis radiert
       if (e.button === 0 && state.erasePaint && e.target.id === 'img-result') return;
       if (e.button === 1) e.preventDefault(); // kein Auto-Scroll-Modus
@@ -7223,7 +7547,8 @@ function renderMarkers() {
     : isSam(mode) ? state.settings.samPoints : [];
   layer.textContent = '';
   const paint = !!state.lightPaint && !!state.source;
-  if (!img.naturalWidth || (!points.length && !state.perspEdit && !paint)) return;
+  const scale = !!state.scaleTool && !!state.source;
+  if (!img.naturalWidth || (!points.length && !state.perspEdit && !paint && !scale)) return;
   // Lage des Bildinhalts (object-fit: contain) innerhalb des <img>
   const iw = img.clientWidth, ih = img.clientHeight;
   const sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
@@ -7234,6 +7559,10 @@ function renderMarkers() {
     return;
   }
   if (paint) renderLightStrokes(layer, { ox, oy, dw, dh });
+  if (scale) {
+    renderScaleLine(layer, { ox, oy, dw, dh });
+    return; // Klickpunkte fürs Freistellen ruhen
+  }
   for (const p of points) {
     const m = document.createElement('div');
     m.className = `marker ${p.positive ? 'plus' : 'minus'}`;
@@ -7618,6 +7947,7 @@ bindEyedrop();
 bindPerspective();
 bindLight();
 bindErase();
+bindScale();
 bindColorPop();
 bindMerge();
 bindPerf();

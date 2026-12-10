@@ -695,7 +695,9 @@ const Tour = (() => {
       target: () => [groupByTitle('Ausgabegröße'), groupByTitle('Exportformate')],
       html: `<p>Gib die <b>Breite oder Höhe in mm</b> an – das Seitenverhältnis bleibt erhalten, die Datei kommt in
         LightBurn sofort in der richtigen Größe an. Darunter wählst du die Formate: SVG, PNG, JPG, BMP und für
-        Stickmaschinen PES, DST, EXP, JEF und VP3.</p>`,
+        Stickmaschinen PES, DST, EXP, JEF und VP3.</p>
+        <p>Kennst du ein Maß im Bild, etwa einen Lochabstand? Dann drück <b>Maßstab</b>, zieh im Original eine
+        Strecke darüber, trag das echte Maß ein und drück <b>Skalieren</b> – die Breite wird passend gesetzt.</p>`,
     },
     {
       title: 'Sticken',
@@ -868,7 +870,8 @@ const Tour = (() => {
       before: toTab('edit'),
       target: () => [groupByTitle('Ausgabegröße'), groupByTitle('Exportformate')],
       html: `<p>Gib die <b>Breite oder Höhe in mm</b> an – das Seitenverhältnis bleibt erhalten. Darunter wählst du
-        die Formate.</p>`,
+        die Formate.</p>
+        <p>Mit <b>Maßstab</b> ziehst du im Original eine Strecke mit bekanntem Maß und skalierst das Ergebnis darauf.</p>`,
     },
     {
       title: '5 · Exportieren',

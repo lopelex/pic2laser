@@ -415,6 +415,22 @@ Flecken vom Hintergrund.
 
 - **Breite (mm)** oder **Höhe (mm)** – das Seitenverhältnis bleibt erhalten.
 - **Weiß als transparent (PNG/SVG).**
+- **Maßstab** – Größe über ein bekanntes Maß im Bild statt über die Gesamtbreite:
+  1. **Maßstab** drücken – hier oder mit dem Knopf oben rechts im Original.
+  2. Im Original eine Strecke ziehen, deren echtes Maß du kennst, z. B. einen Lochabstand, eine Kante oder
+     ein mitfotografiertes Lineal. Eine Lupe hilft, die Enden genau zu setzen; **Shift** rastet waagerecht,
+     senkrecht oder auf 45° ein. Die Enden lassen sich danach verschieben, eine neue Strecke ziehst du
+     einfach woanders im Bild.
+  3. Oben im Original unter **Soll** das echte Maß in mm eintragen und **Skalieren** (oder Enter) drücken.
+     Pic2Laser setzt die Breite so, dass die Strecke genau dieses Maß bekommt.
+- **Maßstab – gut zu wissen:** Die Zahl an der Strecke zeigt immer, wie lang sie in der Ausgabe wird –
+  damit lässt sich auch nur nachmessen, ohne etwas zu ändern. **Fertig** oder Esc beendet den Maßstab,
+  **Strecke löschen** entfernt die Strecke (die Breite bleibt). Die Strecke gehört zum Bild: nicht in
+  Presets, wohl aber in der Historie.
+- **Maßstab bei schrägen Fotos:** erst **Verzerrung korrigieren**, dann messen – gemessen wird im
+  entzerrten Bild. Neue Ecken verwerfen die Strecke.
+- **Maßstab beim Sticken:** Mit Stickformat bezieht sich das Maß auf die **Stickdatei** (siehe unten); SVG
+  und Rasterbilder sind dann größer, weil sie die ganze Bildbreite behalten.
 - Beim Sticken gilt die Breite für das **gestickte Motiv** ohne Rand und Hintergrund (siehe
   [Abschnitt 7](#7-sticken)).
 
@@ -636,6 +652,8 @@ Die **Breite (mm)** gilt für das **gestickte Motiv** ohne Rand und Hintergrund 
 diese Breite gebracht (der Zugausgleich kann bis ca. 0,6 mm dazugeben). Die Höhe ergibt sich aus dem Motiv
 und steht unter „Stickdatei“. SVG und Rasterbilder behalten die Bildbreite. Übliche Maße: Brustlogo
 75–100 mm, Mütze ca. 55 mm, Sweatshirt-Front bis etwa 240 mm. Höchstens 400 mm.
+Mit **Maßstab** (unter „Ausgabegröße“) skalierst du stattdessen nach einer Strecke im Bild – mit Stickformat
+gilt das Maß für die gestickte Strecke.
 
 ### 7.8 Stickformate
 
@@ -846,6 +864,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Klick auf einen Klickpunkt** | Punkt entfernen | der Mauszeiger wird über einem Punkt zur Hand |
 | **Klick ins Original** (Modus Farben) | Farbe in der Ebenenliste zeigen | nur ohne Klickpunkte fürs Freistellen; mit Lupe |
 | **Malen, dann Ziehen im Original** | Bereiche aufhellen/abdunkeln | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
+| **Maßstab, dann Ziehen im Original** | Strecke mit bekanntem Maß setzen | linke Maustaste oder ein Finger; an einem Ende ziehen verschiebt es, Shift rastet auf 45° ein, Enter im Feld „Soll“ skaliert, Esc beendet |
 | **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
