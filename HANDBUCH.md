@@ -151,6 +151,9 @@ geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden d
 - **Info im Originalfeld:** Größe und Bearbeitungsschritte des aufbereiteten Originals.
 - Markierungen im Original: entfernter Hintergrund rot schraffiert mit Schnittlinie, Klickpunkte
   (Plus/Minus), erkannte Schrift blau.
+- **Knöpfe oben rechts:** im Original **Maßstab** (Größe nach einer Strecke oder einem Kreis mit bekanntem
+  Maß, siehe [Ausgabegröße](#ausgabegröße)), im Ergebnis **Maß prüfen** (nachmessen, ändert nichts) und
+  **Radieren** (siehe [Ergebnis radieren](#ergebnis-radieren)).
 
 ### Historie (rechts)
 
