@@ -5,6 +5,13 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.1 – 10.12.2026
+
+### Behoben
+- **Handy:** Die Knöpfe **Maßstab**, **Maß prüfen** und **Radieren** lagen unter der Vorschau-Leiste und waren
+  verdeckt. Sie sitzen jetzt darunter. **Maßstab** schaltet am Handy auf „Original“, **Maß prüfen** auf
+  „Ergebnis“ um, damit der Messkasten das Bild nicht verdeckt.
+
 ## 1.32.0 – 10.12.2026
 
 ### Neu
