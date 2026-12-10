@@ -78,7 +78,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   einstellbar, Rückgängig mit Strg/Cmd+Z)
 - **Größe nach Maßstab**: im Original eine Strecke mit bekanntem Maß ziehen (z. B. Lochabstand) oder drei Punkte
   auf einen Kreisrand setzen (Durchmesser), Maß eintragen – die Ausgabe wird darauf skaliert; beim Sticken
-  bezogen auf das gestickte Motiv. **Maß prüfen** misst Strecken und Kreise im Ergebnis nach
+  bezogen auf das gestickte Motiv. **Maß prüfen** misst Strecken und Kreise im Ergebnis nach. Punkte rasten an
+  Kanten ein (Kante zu Kante wie ein Messschieber), Kreise werden ringsum an den Rand angepasst
 - **Ergebnis radieren**: störende Reste wie schwarze Kanten direkt in der Ergebnis-Vorschau wegradieren
   (wirkt auf SVG, Rasterbilder und Stickdateien, Rückgängig mit Strg/Cmd+Z)
 - **Motivkontur**: dünne Linie dort, wo Motiv und Hintergrund ineinander verschwimmen (auch in Wellen und Farben – dort als eigene schwarze Ebene)

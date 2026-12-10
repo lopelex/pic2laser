@@ -425,6 +425,12 @@ Flecken vom Hintergrund.
      du kennst (Bohrung, Münze, runder Deckel) – möglichst weit auseinander. Nach dem zweiten Punkt zeigt
      eine gestrichelte Vorschau den Kreis; die Punkte lassen sich danach verschieben, Esc verwirft einen
      angefangenen Kreis.
+     - **Kanten** (Häkchen im Kasten, Standard an): Punkte rasten an der nächsten Hell-Dunkel-Kante ein und
+       werden grün. Strecken-Enden rücken dabei nur entlang der Strecke auf die Kante – so misst du den
+       Abstand zweier Kanten wie mit einem Messschieber, auch wenn du nicht genau triffst. Ein Kreis wird
+       nach dem dritten Punkt ringsum an den Rand angepasst (grüner Kreis, „Kante ✓“) – bei Bohrungen und
+       Münzen deutlich genauer als drei Klicks, Schrift oder Kerben am Rand stören kaum. **Alt** gedrückt
+       halten setzt einen Punkt frei, ohne Einrasten.
   3. Oben im Original unter **Soll** bzw. **Soll Ø** das echte Maß in mm eintragen und **Skalieren** (oder
      Enter) drücken. Pic2Laser setzt die Breite so, dass Strecke bzw. Durchmesser genau dieses Maß bekommt.
 - **Maßstab – gut zu wissen:** Die Zahl am Maß zeigt immer, wie groß es in der Ausgabe wird. **Fertig**
@@ -437,7 +443,8 @@ Flecken vom Hintergrund.
   und Rasterbilder sind dann größer, weil sie die ganze Bildbreite behalten.
 - **Maß prüfen** – im Ergebnis nachmessen, ohne etwas zu ändern: Knopf **Maß prüfen** oben rechts im
   Ergebnis, dann **Strecke** ziehen oder beim **Kreis** drei Punkte auf den Rand setzen. Angezeigt wird das
-  Maß in der Ausgabe (mit Stickformat die gestickte Länge, „gestickt“). Punkte lassen sich verschieben,
+  Maß in der Ausgabe (mit Stickformat die gestickte Länge, „gestickt“). Einrasten an **Kanten** wie beim
+  Maßstab – im Ergebnis sind die Kanten scharf, das rastet besonders sicher ein. Punkte lassen sich verschieben,
   **Löschen** entfernt die Messung, **Fertig** oder Esc beendet. Während des Messens zeigt das Ergebnis die
   Flächen statt der Stichvorschau. Die Messung wird nicht gespeichert.
   Mit **Umrisslinie** liegt die rote Linie um den eingestellten **Abstand** außerhalb des Motivs: Ein Kreis
@@ -879,6 +886,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Maßstab, dann Ziehen im Original** | Strecke mit bekanntem Maß setzen | linke Maustaste oder ein Finger; an einem Ende ziehen verschiebt es, Shift rastet auf 45° ein, Enter im Feld „Soll“ skaliert, Esc beendet |
 | **Maßstab „Kreis“, dann drei Klicks im Original** | Kreis über drei Randpunkte setzen | Punkte verschiebbar; Esc verwirft einen angefangenen Kreis, sonst beendet Esc |
 | **Maß prüfen, dann Ziehen bzw. drei Klicks im Ergebnis** | Strecke oder Kreisdurchmesser in der Ausgabe nachmessen | ändert nichts; Esc beendet |
+| **Alt** beim Setzen oder Ziehen eines Messpunkts | ohne Einrasten an Kanten setzen | Maßstab und Maß prüfen |
 | **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |

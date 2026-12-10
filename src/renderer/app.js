@@ -139,7 +139,6 @@ const DEFAULTS = Object.freeze({
   eraseBrushSize: 2, // Radius neuer Striche in % der längeren Bildseite
   // Maßstab: Strecke im (entzerrten) Original, auf deren Länge die Ausgabe skaliert wird
   scaleLine: null, // je Bild: Strecke { a: [x, y], b: [x, y] } oder Kreis { kind: 'circle', p: [[x, y] × 3] } (Anteile am Bild), dazu mm: zuletzt eingegebenes Sollmaß oder null
-  scaleKind: 'line', // Art neuer Maße: 'line' = Strecke, 'circle' = Kreis durch drei Punkte (Durchmesser)
   faceOrder: 'before', // Gesichter erkennen: 'before' = ganzes Bild, 'after' = nur im freigestellten Motiv
   faceLocate: 'box', // Merkmale: 'box' = aus dem Gesichtsrahmen geschätzt, 'parse' = Face Parsing (nicht kommerziell)
   // Altes Foto restaurieren
@@ -213,8 +212,10 @@ const state = {
   scaleTool: false, // „Maßstab“: Strecke im Original ziehen aktiv
   scaleLive: null, // Strecke bzw. Kreis, der gerade gesetzt oder verschoben wird
   scaleHover: null, // Kreis mit zwei Punkten: Mauszeiger als Vorschau des dritten
+  scaleKind: 'line', // Art neuer Maße: 'line' = Strecke, 'circle' = Kreis durch drei Punkte (Werkzeug, kein Preset)
   checkTool: false, // „Maß prüfen“: im Ergebnis messen (ändert nichts, gilt nur bis zum nächsten Bild)
   checkKind: 'line', // 'line' = Strecke, 'circle' = Kreis durch drei Punkte
+  snapEdges: true, // Messpunkte an Kanten einrasten (Maßstab und Maß prüfen; Alt hält es an)
   checkLine: null, // gemessenes Maß (Anteile am Ergebnis ohne Rand der Umrisslinie)
   checkLive: null,
   checkHover: null,
@@ -256,7 +257,7 @@ const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
 /** Einstellungen des Radierers, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
 const ERASE_TOOL_KEYS = ['eraseBrushSize'];
 /** Maßstab-Strecke: ändert das Ergebnis nicht (erst „Skalieren“ setzt die Breite). */
-const SCALE_TOOL_KEYS = ['scaleLine', 'scaleKind'];
+const SCALE_TOOL_KEYS = ['scaleLine'];
 /** Einstellungen von „Bereiche aufhellen“, die nur über lightSig ins Ergebnis eingehen. */
 const LIGHT_PARAM_KEYS = ['lightOn', 'lightStrokes', 'lightStrength', 'lightFeather', 'darkStrength', 'darkFeather'];
 /** Einstellung der Pinselart: 'Strength', 'Feather' oder 'BrushSize' für Aufhellen (m > 0) bzw. Abdunkeln (m < 0). */
@@ -753,7 +754,7 @@ function setSetting(key, value) {
   // Abschnitt gibt es im Relief nicht; ausgeschaltet wird nicht weiter gemalt
   if ((key === 'mode' && state.settings.mode === 'relief') || (key === 'lightOn' && !state.settings.lightOn)) setLightPaint(false);
   updatePresetHint();
-  if (key === 'widthMm' || key === 'scaleLine' || key === 'scaleKind') { syncScaleUi(); syncCheckUi(); }
+  if (key === 'widthMm' || key === 'scaleLine') { syncScaleUi(); syncCheckUi(); }
   if (LIGHT_BRUSH_KEYS.includes(key) || ERASE_TOOL_KEYS.includes(key) || SCALE_TOOL_KEYS.includes(key) || (lightBefore !== null && lightBefore === lightSig(state.settings))) {
     // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
   } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
@@ -873,6 +874,8 @@ function bindControls() {
     const keep = outputPrefs(state.settings);
     for (const k of Object.keys(keep)) if (k.startsWith('emb')) delete keep[k]; // Stickeinstellungen zurücksetzen
     state.settings = { ...DEFAULTS, ...keep, bgSeeds: [], samPoints: [], colorEdits: [], lightStrokes: [], eraseStrokes: [], scaleLine: null };
+    state.scaleLive = null; // angefangener Kreis gehört zur verworfenen Einstellung
+    state.scaleHover = null;
     setPerspEdit(false);
     setLightPaint(false);
     setErasePaint(false);
@@ -1375,7 +1378,7 @@ function applyPreset(key) {
   for (const k of [...LIGHT_PARAM_KEYS, ...LIGHT_BRUSH_KEYS]) {
     if (k !== 'lightStrokes' && !(k in preset.settings)) keep[k] = cur[k];
   }
-  for (const k of [...ERASE_TOOL_KEYS, 'scaleKind']) if (!(k in preset.settings)) keep[k] = cur[k];
+  for (const k of ERASE_TOOL_KEYS) if (!(k in preset.settings)) keep[k] = cur[k];
   state.settings = {
     ...withDefaults({ ...keep, ...preset.settings }),
     bgSeeds: cur.bgSeeds,
@@ -1660,6 +1663,9 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.perspFound = null; // Ergebnis der Eckensuche gehört zum vorigen Bild
   state.checkLine = null; // „Maß prüfen“ gehört zum vorigen Bild
   state.checkLive = null;
+  state.checkHover = null;
+  state.scaleLive = null; // angefangener Kreis des Maßstabs ebenso
+  state.scaleHover = null;
 
   if (settings) {
     state.settings = withDefaults(settings);
@@ -4066,6 +4072,11 @@ function perspChanged(key) {
     s.eraseStrokes = [];
     toast('Radierstriche zurückgesetzt – das entzerrte Bild hat andere Maße.');
   }
+  if (state.checkLine || state.checkLive) { // Ergebnis bekommt andere Maße
+    state.checkLine = null;
+    state.checkLive = null;
+    state.checkHover = null;
+  }
   if (s.scaleLine) {
     toast(`Maßstab-${isScaleCircle(s.scaleLine) ? 'Kreis' : 'Strecke'} zurückgesetzt – das entzerrte Bild hat andere Maße. Bitte neu setzen.`);
     s.scaleLine = null;
@@ -4772,30 +4783,56 @@ function scalePx(line, w, h) {
  * Sticken: die Stiche werden auf die Motivbreite gebracht (Faktor f im Stich-Worker) – gemessen wird deshalb
  * mit den gestickten mm je Ergebnis-Pixel.
  */
-function scaleLineLength(line = state.scaleLive || state.settings.scaleLine) {
+function scaleLineLength(line = state.scaleLive || state.settings.scaleLine, { plan = false } = {}) {
   const src = state.source;
   const s = state.settings;
   if (!src || !line || (isScaleCircle(line) && line.p.length < 3)) return null;
+  // Entzerrung noch nicht angewendet (z. B. Historie-Eintrag geladen): Anteile gehören zum entzerrten Bild
+  if (src.perspSig !== perspSig(s)) return { pending: true };
   if (scaleUsesEmb(s)) {
     const r = state.baseResult;
-    if (!r || !r.emb || !resultIsCurrent(r)) return { pending: true, emb: true }; // neues Ergebnis folgt
-    const c = r.embCache;
-    if (!c || c.key !== embKey(s)) {
-      planStitches(r, s).then(() => { if (state.baseResult === r) syncScaleUi(); }, () => {});
-      return { pending: true, emb: true };
+    if (!r || !resultIsCurrent(r)) return { pending: true, emb: true }; // neues Ergebnis folgt
+    if (r.emb) {
+      const key = embKey(s);
+      const c = r.embCache;
+      if (!c || c.key !== key) {
+        if (r.embScaleFail === key) return { failed: true, emb: true };
+        if (stitchPlanner.userCancelled) return { cancelled: true, emb: true };
+        if (plan) requestScalePlan(r);
+        return { pending: true, emb: true };
+      }
+      const px = scalePx(line, r.w, r.h);
+      return px == null ? { flat: true } : { mm: px * r.emb.mmPerPx * c.f, emb: true };
     }
-    const px = scalePx(line, r.w, r.h);
-    return px == null ? { flat: true } : { mm: px * r.emb.mmPerPx * c.f, emb: true };
+    // keine Stickdatei (leeres Ergebnis): wie beim Lasern über die Bildbreite messen
   }
   const W = src.bitmap.width, H = src.bitmap.height;
   const px = scalePx(line, W, H);
   return px == null ? { flat: true } : { mm: (px * Math.max(0.1, Number(s.widthMm) || 0)) / W, emb: false };
 }
 
+/**
+ * Stiche für die Messung planen lassen – verzögert (Regler erzeugen viele Änderungen hintereinander) und nur
+ * einmal je Stand: Scheitert die Planung, wird es für diesen Stand nicht erneut versucht.
+ */
+let scalePlanTimer = null;
+function requestScalePlan(r) {
+  clearTimeout(scalePlanTimer);
+  scalePlanTimer = setTimeout(() => {
+    const s = state.settings;
+    if (state.baseResult !== r || !r.emb || !(state.scaleTool || state.checkTool) || stitchPlanner.userCancelled) return;
+    const key = embKey(s);
+    planStitches(r, s).then(() => {}, (err) => { if (!isCancelled(err)) r.embScaleFail = key; })
+      .finally(() => { if (state.baseResult === r) { syncScaleUi(); syncCheckUi(); renderMarkers(); } });
+  }, 300);
+}
+
 /** Beschriftung des Maßes: „25,4 mm“ bzw. „Ø 25,4 mm“. */
 function scaleLabelText(line, len) {
   if (!len) return '';
   if (len.flat) return 'auf einer Linie';
+  if (len.failed) return 'Stichplanung fehlgeschlagen';
+  if (len.cancelled) return 'Stiche nicht geplant';
   if (len.pending) return '… mm';
   return `${isScaleCircle(line) ? 'Ø ' : ''}${fmtMmDe(len.mm)} mm`;
 }
@@ -4805,7 +4842,7 @@ function syncScaleUi() {
   if (!btn) return;
   const s = state.settings;
   const line = state.scaleLive || s.scaleLine;
-  const circle = s.scaleKind === 'circle';
+  const circle = state.scaleKind === 'circle';
   const on = !!state.scaleTool;
   document.body.classList.toggle('scale-circle', circle);
   btn.textContent = on ? 'Fertig' : 'Maßstab';
@@ -4822,21 +4859,24 @@ function syncScaleUi() {
     b.classList.toggle('active', act);
     b.setAttribute('aria-pressed', String(act));
   }
-  const len = line ? scaleLineLength(line) : null;
+  const len = line ? scaleLineLength(line, { plan: on }) : null;
   const what = isScaleCircle(line) ? 'Durchmesser' : 'Strecke';
   const pts = isScaleCircle(line) ? line.p.length : 0;
   const now = !line
     ? (on ? (circle ? 'Im Original drei Punkte auf den Rand eines Kreises setzen, dessen Durchmesser du kennst.' : 'Im Original eine Strecke ziehen, deren Maß du kennst.') : '')
     : isScaleCircle(line) && pts < 3 ? `Noch ${3 - pts} Punkt${pts === 2 ? '' : 'e'} auf den Kreisrand setzen.`
       : len && len.flat ? 'Die drei Punkte liegen fast auf einer Linie – weiter auseinander setzen.'
-        : !len || len.pending ? `${what} wird berechnet …`
-          : `${what} jetzt ${fmtMmDe(len.mm)} mm${len.emb ? ' (Stickdatei)' : ''}`;
+        : len && len.failed ? 'Die Stichplanung ist fehlgeschlagen – Maß der Stickdatei unbekannt.'
+          : len && len.cancelled ? 'Stichplanung abgebrochen – „Skalieren“ plant neu.'
+            : !len || len.pending ? `${what} wird berechnet …`
+              : `${what} jetzt ${fmtMmDe(len.mm)} mm${len.emb ? ' (Stickdatei)' : ''}${line.fit ? ' · an Kante angepasst' : ''}`;
   $('#scale-info').textContent = state.merge ? 'Beim Vereinigen mit einem Historie-Eintrag nicht möglich.' : now;
   $('#scale-box').hidden = !on;
-  const done = !!s.scaleLine && !(len && len.flat);
+  const done = !!s.scaleLine && !(len && (len.flat || len.failed));
   $('#scale-now').textContent = !line ? (circle ? '3 Punkte setzen' : 'Strecke ziehen')
     : done && len && !len.pending && !state.scaleLive ? now.replace(/^(Strecke|Durchmesser) jetzt /, (m, w) => (w === 'Durchmesser' ? 'Ø jetzt ' : 'jetzt '))
       : isScaleCircle(line) && pts < 3 ? `${pts}/3 Punkte` : now.replace(/^(Strecke|Durchmesser) jetzt /, 'jetzt ');
+  $('#scale-now').textContent = $('#scale-now').textContent.replace(' · an Kante angepasst', ' · Kante ✓');
   const input = $('#scale-mm');
   if (document.activeElement !== input) input.value = s.scaleLine && s.scaleLine.mm ? String(s.scaleLine.mm) : '';
   input.disabled = !done;
@@ -4856,17 +4896,28 @@ async function applyScale() {
   const target = Number(String($('#scale-mm').value).replace(',', '.'));
   if (!line || !(target > 0)) return;
   let len = scaleLineLength(line);
-  if (len && len.pending && state.baseResult && state.baseResult.emb) {
-    try { await planStitches(state.baseResult, s); } catch { /* unten gemeldet */ }
+  const r = state.baseResult;
+  if (len && (len.pending || len.cancelled) && len.emb && r && r.emb && resultIsCurrent(r)) {
+    // „Skalieren“ ist ein neuer Auftrag: Stiche jetzt planen, auch nach einem Abbruch
+    try {
+      await planStitches(r, s);
+    } catch (err) {
+      if (!isCancelled(err)) r.embScaleFail = embKey(s);
+    }
     if (state.settings !== s || s.scaleLine !== line) return; // inzwischen geändert
     len = scaleLineLength(line);
+  }
+  if (len && len.failed) {
+    toast('Die Stichplanung ist fehlgeschlagen – das Maß der Stickdatei ist unbekannt.', true);
+    return;
   }
   if (len && len.flat) {
     toast('Die drei Punkte liegen fast auf einer Linie – bitte weiter auseinander auf den Kreisrand setzen.', true);
     return;
   }
-  if (!len || len.pending) {
-    toast('Die Stickdatei ist noch nicht berechnet – bitte kurz warten und noch einmal „Skalieren“ drücken.', true);
+  if (!len || len.pending || len.cancelled) {
+    toast(len && len.emb ? 'Die Stickdatei ist noch nicht berechnet – bitte kurz warten und noch einmal „Skalieren“ drücken.'
+      : 'Das Bild wird noch vorbereitet – bitte kurz warten und noch einmal „Skalieren“ drücken.', true);
     return;
   }
   const circle = isScaleCircle(line);
@@ -4875,7 +4926,8 @@ async function applyScale() {
     return;
   }
   const want = (Number(s.widthMm) * target) / len.mm;
-  const width = Math.min(2000, Math.max(0.1, Math.round(want * 100) / 100));
+  // Grenzen wie im Feld „Breite (mm)“
+  const width = Math.min(2000, Math.max(1, Math.round(want * 100) / 100));
   setSetting('scaleLine', { ...line, mm: target });
   setSetting('widthMm', width);
   updateHeightField();
@@ -4885,6 +4937,248 @@ async function applyScale() {
   } else {
     toast(`Breite auf ${fmtMmDe(width)} mm gesetzt – ${what} ${circle ? `${fmtMmDe(target)} mm Durchmesser` : `${fmtMmDe(target)} mm lang`}${len.emb ? ' (gestickt)' : ''}.`);
   }
+}
+
+/* ---- Einrasten an Kanten (Maßstab und Maß prüfen) ---- */
+
+/**
+ * Graustufen eines Ausschnitts (sx, sy, sw, sh in Pixeln von drawable), verkleinert um k (≤ 1), auf Weiß
+ * gelegt (durchsichtig = weiß): { g: Float32Array 0..1, w, h }.
+ */
+function readGrayFrom(drawable, sx, sy, sw, sh, k) {
+  const w = Math.max(3, Math.ceil(sw * k)), h = Math.max(3, Math.ceil(sh * k));
+  const cv = new OffscreenCanvas(w, h);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(drawable, sx, sy, w / k, h / k, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]) / 255;
+  return { g, w, h };
+}
+
+/** Bilinear gelesener Wert von a (w × h) an (u, v) – Pixelmitten liegen bei ganzen Zahlen. */
+function bilinear(a, w, h, u, v) {
+  u = Math.max(0, Math.min(w - 1.001, u));
+  v = Math.max(0, Math.min(h - 1.001, v));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, o = j * w + i;
+  return (a[o] * (1 - fu) + a[o + 1] * fu) * (1 - fv) + (a[o + w] * (1 - fu) + a[o + w + 1] * fu) * fv;
+}
+
+/** Scheitel der Parabel durch (−1, a), (0, b), (1, c): Versatz in −0,5 … 0,5. */
+const parabolaPeak = (a, b, c) => {
+  const den = a - 2 * b + c;
+  return den < 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * den))) : 0;
+};
+
+/** Kreis durch Punkte nach kleinsten Quadraten (Kåsa): [[x, y], …] → { cx, cy, r } oder null. */
+function fitCircleLsq(pts) {
+  const n = pts.length;
+  if (n < 3) return null;
+  let mx = 0, my = 0;
+  for (const [x, y] of pts) { mx += x; my += y; }
+  mx /= n; my /= n;
+  let sxx = 0, sxy = 0, syy = 0, sx = 0, sy = 0, sz = 0, sxz = 0, syz = 0;
+  for (const [X, Y] of pts) {
+    const x = X - mx, y = Y - my, z = x * x + y * y;
+    sxx += x * x; sxy += x * y; syy += y * y; sx += x; sy += y; sz += z; sxz += x * z; syz += y * z;
+  }
+  // [sxx sxy sx; sxy syy sy; sx sy n] · [D E F] = −[sxz syz sz]
+  const m = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, n, -sz]];
+  for (let c = 0; c < 3; c++) {
+    let p = c;
+    for (let r = c + 1; r < 3; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    if (Math.abs(m[p][c]) < 1e-12) return null;
+    [m[c], m[p]] = [m[p], m[c]];
+    for (let r = 0; r < 3; r++) {
+      if (r === c) continue;
+      const q = m[r][c] / m[c][c];
+      for (let k = c; k < 4; k++) m[r][k] -= q * m[c][k];
+    }
+  }
+  const D = m[0][3] / m[0][0], E = m[1][3] / m[1][1], F = m[2][3] / m[2][2];
+  const r2 = (D * D + E * E) / 4 - F;
+  return r2 > 0 ? { cx: mx - D / 2, cy: my - E / 2, r: Math.sqrt(r2) } : null;
+}
+
+/**
+ * Einrasten auf einer Bildquelle src = { W, H, read(x0, y0, w, h, k) → { g, w, h } } (Pixel der Quelle,
+ * die den Anteilen 0..1 entsprechen). reach: Suchradius in Quell-Pixeln. Alle Ein- und Ausgaben in Anteilen.
+ */
+function makeSnapper(src, reach) {
+  const { W, H } = src;
+  // Fenster um (X, Y) mit halber Breite half (Quell-Pixel), höchstens maxPx Pixel breit
+  const windowAt = (X, Y, half, maxPx) => {
+    const x0 = Math.max(0, Math.floor(X - half)), y0 = Math.max(0, Math.floor(Y - half));
+    const x1 = Math.min(W, Math.ceil(X + half)), y1 = Math.min(H, Math.ceil(Y + half));
+    if (x1 - x0 < 3 || y1 - y0 < 3) return null;
+    const k = Math.min(1, maxPx / Math.max(x1 - x0, y1 - y0));
+    const win = src.read(x0, y0, x1 - x0, y1 - y0, k);
+    // Quell-Pixel ↔ Fenster-Koordinaten (Pixelmitten bei ganzen Zahlen)
+    return { ...win, k, toU: (x) => (x - x0) * k - 0.5, toV: (y) => (y - y0) * k - 0.5, toX: (u) => x0 + (u + 0.5) / k, toY: (v) => y0 + (v + 0.5) / k };
+  };
+  // Profil entlang einer Richtung: stärkste Kante (größte Ableitung) nahe t = 0 bzw. tMid
+  const edgeOnRay = (win, u0, v0, dx, dy, tFrom, tTo, tMid, sign = 0) => {
+    const step = 0.5;
+    const n = Math.floor((tTo - tFrom) / step) + 1;
+    if (n < 5) return null;
+    const g = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = tFrom + i * step; g[i] = bilinear(win.g, win.w, win.h, u0 + t * dx, v0 + t * dy); }
+    let best = -1, bestScore = 0, sum = 0;
+    const D = new Float32Array(n);
+    const span = Math.max(1, (tTo - tFrom) / 2);
+    for (let i = 1; i < n - 1; i++) {
+      D[i] = g[i + 1] - g[i - 1]; // Änderung je Fenster-Pixel (Abstand 2 × 0,5)
+      sum += Math.abs(D[i]);
+      if (sign && Math.sign(D[i]) !== sign) continue;
+      const t = tFrom + i * step;
+      const score = Math.abs(D[i]) * (1 - 0.3 * Math.abs(t - tMid) / span);
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 1) return null;
+    const mag = Math.abs(D[best]);
+    if (mag < 0.04 || mag < 3 * (sum / (n - 2))) return null; // keine deutliche Kante
+    const a = best > 1 ? Math.abs(D[best - 1]) : mag, c = best < n - 2 ? Math.abs(D[best + 1]) : mag;
+    return { t: tFrom + (best + parabolaPeak(a, mag, c)) * step, mag, sign: Math.sign(D[best]) };
+  };
+  return {
+    /** Punkt an die stärkste Kante im Umkreis setzen: [x, y] oder null. */
+    point([fx, fy]) {
+      const X = fx * W, Y = fy * H;
+      const win = windowAt(X, Y, reach + 3, 256);
+      if (!win) return null;
+      const { g, w, h } = win;
+      const mag = new Float32Array(w * h), gxA = new Float32Array(w * h), gyA = new Float32Array(w * h);
+      const u0 = win.toU(X), v0 = win.toV(Y), R = reach * win.k;
+      let best = -1, bestScore = 0, sum = 0, cnt = 0;
+      for (let j = 1; j < h - 1; j++) {
+        for (let i = 1; i < w - 1; i++) {
+          const o = j * w + i;
+          const gx = (g[o - w + 1] + 2 * g[o + 1] + g[o + w + 1] - g[o - w - 1] - 2 * g[o - 1] - g[o + w - 1]) / 8;
+          const gy = (g[o + w - 1] + 2 * g[o + w] + g[o + w + 1] - g[o - w - 1] - 2 * g[o - w] - g[o - w + 1]) / 8;
+          const m = Math.hypot(gx, gy);
+          mag[o] = m; gxA[o] = gx; gyA[o] = gy;
+          sum += m; cnt++;
+          const d = Math.hypot(i - u0, j - v0);
+          if (d > R) continue;
+          const score = m * (1 - 0.35 * d / Math.max(1, R));
+          if (score > bestScore) { bestScore = score; best = o; }
+        }
+      }
+      if (best < 0 || mag[best] < 0.04 || mag[best] < 2.5 * (sum / cnt)) return null;
+      const i = best % w, j = (best - i) / w, m = mag[best];
+      const dx = gxA[best] / m, dy = gyA[best] / m;
+      const off = parabolaPeak(bilinear(mag, w, h, i - dx, j - dy), m, bilinear(mag, w, h, i + dx, j + dy));
+      return [win.toX(i + off * dx) / W, win.toY(j + off * dy) / H];
+    },
+    /** Punkt nur entlang einer Richtung (Anteile) an die nächste Kante schieben: [x, y] oder null. */
+    along([fx, fy], [ddx, ddy]) {
+      let dx = ddx * W, dy = ddy * H;
+      const len = Math.hypot(dx, dy);
+      if (!len) return null;
+      dx /= len; dy /= len;
+      const X = fx * W, Y = fy * H;
+      const win = windowAt(X, Y, reach + 3, 256);
+      if (!win) return null;
+      const R = reach * win.k;
+      const e = edgeOnRay(win, win.toU(X), win.toV(Y), dx, dy, -R, R, 0);
+      return e ? [(X + (e.t / win.k) * dx) / W, (Y + (e.t / win.k) * dy) / H] : null;
+    },
+    /**
+     * Kreis durch drei Punkte (Anteile) an die Kante anpassen: tastet den Rand ringsum ab und legt einen
+     * Kreis durch die Kantenpunkte. Ergebnis: die drei Punkte auf dem angepassten Kreis (gleiche Winkel)
+     * und die Zahl der Kantenpunkte, oder null.
+     */
+    fit(points) {
+      const P = points.map(([x, y]) => [x * W, y * H]);
+      const c0 = circleThrough(P);
+      if (!c0) return null;
+      const margin = Math.max(0.25 * c0.r, reach, 4);
+      const win = windowAt(c0.cx, c0.cy, c0.r + margin + 2, 1200);
+      if (!win) return null;
+      const N = 96;
+      const sample = (c, m, sign) => {
+        const cu = win.toU(c.cx), cv = win.toV(c.cy), r = c.r * win.k, mw = m * win.k;
+        const out = [];
+        for (let a = 0; a < N; a++) {
+          const th = (a / N) * 2 * Math.PI, dx = Math.cos(th), dy = Math.sin(th);
+          const e = edgeOnRay(win, cu, cv, dx, dy, Math.max(0.5, r - mw), r + mw, r, sign);
+          if (e) out.push({ u: cu + e.t * dx, v: cv + e.t * dy, sign: e.sign });
+        }
+        return out;
+      };
+      const solve = (pts) => {
+        let use = pts.map((p) => [p.u, p.v]);
+        let c = fitCircleLsq(use);
+        for (let it = 0; c && it < 2; it++) { // Ausreißer (Kerben, Schrift am Rand) entfernen
+          const res = use.map(([u, v]) => Math.abs(Math.hypot(u - c.cx, v - c.cy) - c.r));
+          const med = [...res].sort((a, b) => a - b)[res.length >> 1];
+          const keep = use.filter((_, i) => res[i] <= Math.max(2.5 * med, 0.75));
+          if (keep.length === use.length || keep.length < 12) break;
+          use = keep;
+          c = fitCircleLsq(use);
+        }
+        return c && { cx: win.toX(c.cx), cy: win.toY(c.cy), r: c.r / win.k, n: use.length };
+      };
+      let pts = sample(c0, margin, 0);
+      // nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur
+      const sign = Math.sign(pts.reduce((s, p) => s + p.sign, 0)) || 1;
+      pts = pts.filter((p) => p.sign === sign);
+      if (pts.length < Math.max(12, N / 4)) return null;
+      let c = solve(pts);
+      if (!c) return null;
+      // zweiter Durchgang eng um den gefundenen Kreis
+      const pts2 = sample(c, Math.max(3, 0.06 * c.r), sign);
+      if (pts2.length >= Math.max(12, N / 4)) c = solve(pts2) || c;
+      if (Math.abs(c.r - c0.r) > 0.35 * c0.r || Math.hypot(c.cx - c0.cx, c.cy - c0.cy) > 0.35 * c0.r) return null;
+      const p = P.map(([x, y]) => {
+        const th = Math.atan2(y - c.cy, x - c.cx);
+        return [(c.cx + c.r * Math.cos(th)) / W, (c.cy + c.r * Math.sin(th)) / H];
+      });
+      return { p, n: c.n };
+    },
+  };
+}
+
+/** Bildquelle fürs Einrasten im Original: das Arbeitsbild (so wie es umgewandelt wird). */
+function originalSnapSource() {
+  const bmp = state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
+  if (!bmp || !bmp.width) return null;
+  return { W: bmp.width, H: bmp.height, read: (x0, y0, w, h, k) => readGrayFrom(bmp, x0, y0, w, h, k) };
+}
+
+/** Ergebnis in voller Größe gerendert (SVG scharf statt der kleinen Vorschau) – je Vorschau-Adresse einmal. */
+const resultSnap = { url: null, canvas: null, c: 1 };
+function resultSnapSource() {
+  const img = $('#img-result');
+  const fr = eraseFrame();
+  if (!fr || !img.src || !img.naturalWidth) return null;
+  if (resultSnap.url !== img.src) {
+    const url = img.src;
+    resultSnap.url = url;
+    resultSnap.canvas = null;
+    const im = new Image();
+    im.src = url;
+    im.decode().then(() => {
+      if (resultSnap.url !== url) return;
+      const c = Math.min(1, 4096 / Math.max(fr.tw, fr.th));
+      const cw = Math.max(1, Math.round(fr.tw * c)), ch = Math.max(1, Math.round(fr.th * c));
+      const cv = new OffscreenCanvas(cw, ch);
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(im, 0, 0, cw, ch);
+      resultSnap.canvas = cv;
+      resultSnap.c = cw / fr.tw;
+    }).catch(() => {});
+    return null;
+  }
+  if (!resultSnap.canvas) return null;
+  const cv = resultSnap.canvas, c = resultSnap.c;
+  // Anteile gelten ohne Rand der Umrisslinie: Quell-Pixel x ↔ Leinwand (pad + x) · c
+  return { W: fr.w, H: fr.h, read: (x0, y0, w, h, k) => readGrayFrom(cv, (fr.pad + x0) * c, (fr.pad + y0) * c, w * c, h * c, k / c) };
 }
 
 /**
@@ -4914,7 +5208,7 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
     const c = circleThrough(pts);
     if (c) {
       const { cx, cy, r } = c;
-      addPath(`M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`, handles.length < 3 ? 'preview' : '');
+      addPath(`M${f1(cx - r)} ${f1(cy)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`, handles.length < 3 ? 'preview' : line.fit ? 'fit' : '');
       addPath(`M${f1(cx - r)} ${f1(cy)}L${f1(cx + r)} ${f1(cy)}`, 'dia'); // Durchmesser
       addPath(`M${f1(cx - 6)} ${f1(cy)}h12M${f1(cx)} ${f1(cy - 6)}v12`); // Mittelpunkt
       labelAt = [cx, cy - Math.min(r * 0.5, 22) - 2];
@@ -4933,13 +5227,15 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
     labelAt = [(ax + bx) / 2 + nx * 16 * side, (ay + by) / 2 + ny * 16 * side];
   }
   layer.append(svg);
-  for (const [x, y] of handles) {
+  const keys = isScaleCircle(line) ? line.p.map((_, i) => i) : ['a', 'b'];
+  const snapped = new Set(line.fit ? keys : line.snapped || []);
+  handles.forEach(([x, y], i) => {
     const h = document.createElement('div');
-    h.className = 'scale-end';
+    h.className = `scale-end${snapped.has(keys[i]) ? ' snapped' : ''}`;
     h.style.left = `${x}px`;
     h.style.top = `${y}px`;
     layer.append(h);
-  }
+  });
   const len = scaleLineLength(line);
   if (labelAt && len) {
     const label = document.createElement('div');
@@ -4956,8 +5252,20 @@ function renderScaleLine(layer, geo, line = state.scaleLive || state.settings.sc
  * einem Vorschaubild. Gemeinsam für den Maßstab im Original und „Maß prüfen“ im Ergebnis; o:
  *  img, active(), kind() → 'line' | 'circle', frac(e) → { x, y, dw, dh } (Anteile, auf das Bild begrenzt;
  *  dw/dh: Bildschirmgröße des Bildes), inside(e), committed(), commit(line, { fresh }), live/setLive,
- *  hover/setHover, redraw(), loupe (optional, nur Original).
+ *  hover/setHover, redraw(), loupe (optional, nur Original), snapSource() → Bildquelle fürs Einrasten oder null.
+ * Einrasten (state.snapEdges, Alt hält es an): Kreispunkte an die nächste Kante, Strecken-Enden entlang der
+ * Strecke (Kante zu Kante wie ein Messschieber); ein fertiger Kreis wird an die Kante ringsum angepasst.
  */
+/**
+ * Esc gehört zuerst offenen Popups und Eingabefeldern (Farbwähler, Preset-Name …) – erst danach beendet es
+ * ein Messwerkzeug. Ausnahme: das Sollmaß-Feld des Maßstabs.
+ */
+function escOwnedElsewhere(e) {
+  if (ColorPop.input) return true;
+  const t = e.target;
+  return !!(t && t.closest && t.id !== 'scale-mm' && t.closest('input, textarea, select, [contenteditable="true"]'));
+}
+
 function bindMeasureTool(o) {
   const { img } = o;
   const r4 = (v) => Math.round(v * 10000) / 10000;
@@ -4977,7 +5285,27 @@ function bindMeasureTool(o) {
   };
   const getP = (line, k) => (typeof k === 'number' ? line.p[k] : line[k]);
   const setP = (line, k, p) => { if (typeof k === 'number') line.p[k] = p; else line[k] = p; };
-  const copy = (line) => (isScaleCircle(line) ? { ...line, p: line.p.map((p) => [...p]) } : { ...line, a: [...line.a], b: [...line.b] });
+  const copy = (line) => (isScaleCircle(line) ? { ...line, p: line.p.map((p) => [...p]) } : { ...line, a: [...line.a], b: [...line.b], snapped: [...(line.snapped || [])] });
+  // Einrasten: Snapper für diesen Zeiger (Suchradius 10 bzw. 16 Bildschirm-Pixel) oder null
+  const snapper = (e, f) => {
+    if (!state.snapEdges || e.altKey || !f) return null;
+    const src = o.snapSource && o.snapSource();
+    return src ? makeSnapper(src, ((e.pointerType === 'touch' ? 16 : 10) * src.W) / Math.max(1, f.dw)) : null;
+  };
+  const markSnap = (line, k, on) => {
+    if (isScaleCircle(line)) return;
+    const set = new Set(line.snapped || []);
+    if (on) set.add(k); else set.delete(k);
+    line.snapped = [...set];
+  };
+  const snapPoint = (sn, p) => (sn && sn.point(p)) || null;
+  const r4p = (p) => [r4(p[0]), r4(p[1])];
+  // Kreis an die Kante anpassen (sonst bleiben die drei Punkte, wie sie sind)
+  const fitCircle = (sn, line) => {
+    delete line.fit;
+    const res = sn && sn.fit(line.p);
+    if (res) { line.p = res.p.map(r4p); line.fit = res.n; }
+  };
   // Shift (nur Strecke): auf waagerecht, senkrecht oder 45° einrasten (Länge bleibt)
   const snap = (p, q, f) => {
     const vx = (p[0] - q[0]) * f.dw, vy = (p[1] - q[1]) * f.dh;
@@ -5011,17 +5339,19 @@ function bindMeasureTool(o) {
     e.preventDefault();
     try { img.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
     const prevMm = committed ? committed.mm : null;
+    const sn = snapper(e, f);
     if (key != null) { // vorhandenen Punkt verschieben
       drag = { id: e.pointerId, key };
       if (!b) o.setLive(copy(committed));
+      delete o.live().fit;
     } else if (o.kind() === 'circle') { // Kreispunkt setzen (mit dem dritten fertig)
       const live = b || { kind: 'circle', p: [], mm: prevMm };
-      live.p.push(pt(f));
+      live.p.push(r4p(snapPoint(sn, [f.x, f.y]) || pt(f)));
       o.setLive(live);
       drag = { id: e.pointerId, key: live.p.length - 1, adding: true };
-    } else { // neue Strecke
-      drag = { id: e.pointerId, key: 'b', fresh: true };
-      o.setLive({ a: pt(f), b: pt(f), mm: prevMm });
+    } else { // neue Strecke: Anfang wird beim Loslassen entlang der Strecke eingerastet
+      drag = { id: e.pointerId, key: 'b', fresh: true, rawA: pt(f) };
+      o.setLive({ a: pt(f), b: pt(f), mm: prevMm, snapped: [] });
     }
     o.redraw();
   });
@@ -5042,23 +5372,41 @@ function bindMeasureTool(o) {
     }
     if (!f || !live) return;
     let p = [f.x, f.y];
-    if (e.shiftKey && !isScaleCircle(live)) p = snap(p, getP(live, drag.key === 'a' ? 'b' : 'a'), f);
-    setP(live, drag.key, [r4(p[0]), r4(p[1])]);
+    const sn = snapper(e, f);
+    if (isScaleCircle(live)) {
+      p = snapPoint(sn, p) || p;
+    } else {
+      const other = drag.rawA || getP(live, drag.key === 'a' ? 'b' : 'a');
+      if (e.shiftKey) p = snap(p, other, f);
+      const q = sn && sn.along(p, [p[0] - other[0], p[1] - other[1]]);
+      markSnap(live, drag.key, !!q);
+      if (q) p = q;
+    }
+    setP(live, drag.key, r4p(p));
     o.redraw();
   });
   const end = (e) => {
     down.delete(e.pointerId);
     if (!drag || e.pointerId !== drag.id) return;
-    const { fresh, adding } = drag;
+    const { fresh, adding, rawA } = drag;
     drag = null;
     const live = o.live();
     if (!live || !o.active()) { o.setLive(null); o.redraw(); return; }
+    const f0 = o.frac(e);
+    const sn = snapper(e, f0);
     if (isScaleCircle(live)) {
       if (live.p.length < 3) { o.redraw(); return; } // weitere Punkte folgen
+      fitCircle(sn, live);
       o.setLive(null);
       o.setHover(null);
       o.commit(live, { fresh: !!adding });
       return;
+    }
+    // Anfang einer neuen Strecke jetzt, wo die Richtung feststeht, entlang der Strecke einrasten
+    if (rawA && sn) {
+      const q = sn.along(rawA, [live.b[0] - rawA[0], live.b[1] - rawA[1]]);
+      markSnap(live, 'a', !!q);
+      if (q) live.a = r4p(q);
     }
     o.setLive(null);
     const f = o.frac(e);
@@ -5092,13 +5440,14 @@ function bindScale() {
   for (const b of $$('#scale-kind button')) {
     b.addEventListener('click', () => {
       const kind = b.dataset.value;
-      if (state.settings.scaleKind === kind) return;
+      if (state.scaleKind === kind) return;
+      state.scaleKind = kind;
       state.scaleLive = null;
       state.scaleHover = null;
       const cur = state.settings.scaleLine;
       if (cur && (isScaleCircle(cur) !== (kind === 'circle'))) setSetting('scaleLine', null);
-      setSetting('scaleKind', kind);
       renderMarkers();
+      syncScaleUi();
     });
   }
   const input = $('#scale-mm');
@@ -5114,9 +5463,10 @@ function bindScale() {
   });
   // Esc: angefangenen Kreis verwerfen, sonst den Maßstab beenden (vor dem Abbrechen laufender Berechnungen)
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !state.scaleTool || document.querySelector('dialog[open]')) return;
+    if (e.key !== 'Escape' || !state.scaleTool || document.querySelector('dialog[open]') || escOwnedElsewhere(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (e.target && e.target.id === 'scale-mm') { e.target.blur(); return; } // Feld verlassen, Werkzeug bleibt
     if (state.scaleLive && isScaleCircle(state.scaleLive)) {
       state.scaleLive = null;
       state.scaleHover = null;
@@ -5129,7 +5479,7 @@ function bindScale() {
   bindMeasureTool({
     img,
     active: () => !!state.scaleTool,
-    kind: () => state.settings.scaleKind,
+    kind: () => state.scaleKind,
     frac: (e) => imageFractionClamped(img, e),
     inside: (e) => !!imageFractionFromEvent(img, e),
     committed: () => state.settings.scaleLine,
@@ -5142,6 +5492,7 @@ function bindScale() {
     hover: () => state.scaleHover,
     setHover: (h) => { state.scaleHover = h; },
     redraw: () => { renderMarkers(); syncScaleUi(); },
+    snapSource: originalSnapSource,
     loupe: (e) => {
       if (e.pointerType !== 'mouse' || document.body.classList.contains('panning')) { hideLoupe(); return; }
       showLoupe(img, e);
@@ -5188,6 +5539,7 @@ function syncCheckUi() {
   quick.setAttribute('aria-pressed', String(on));
   quick.textContent = on ? 'Fertig' : 'Maß prüfen';
   $('#check-box').hidden = !on;
+  if (on && state.snapEdges) resultSnapSource(); // scharfe Kopie des Ergebnisses fürs Einrasten vorbereiten
   const circle = state.checkKind === 'circle';
   for (const b of $$('#check-kind button')) {
     const act = b.dataset.value === (circle ? 'circle' : 'line');
@@ -5195,13 +5547,14 @@ function syncCheckUi() {
     b.setAttribute('aria-pressed', String(act));
   }
   const line = state.checkLive || state.checkLine;
-  const len = line ? scaleLineLength(line) : null;
+  const len = line ? scaleLineLength(line, { plan: on }) : null;
   const pts = isScaleCircle(line) ? line.p.length : 0;
   $('#check-now').textContent = !line ? (circle ? 'Drei Punkte auf den Kreisrand setzen' : 'Strecke ziehen')
     : isScaleCircle(line) && pts < 3 ? `${pts}/3 Punkte`
-      : len && len.flat ? 'Punkte liegen auf einer Linie'
+      : len && (len.flat || len.failed || len.cancelled) ? scaleLabelText(line, len)
         : !len || len.pending ? 'wird berechnet …'
           : `${isScaleCircle(line) ? 'Ø ' : ''}${fmtMmDe(len.mm)} mm${len.emb ? ' gestickt' : ''}`;
+  $('#check-now').title = line && line.fit ? `Kreis an ${line.fit} Kantenpunkte angepasst` : '';
   $('#btn-check-clear').disabled = !state.checkLine && !state.checkLive;
   // Umrisslinie liegt um den Abstand außerhalb des Motivs – ein Kreis darauf ist um 2 × Abstand größer
   const r = state.baseResult;
@@ -5242,6 +5595,14 @@ function renderCheckLayer() {
 
 function bindCheck() {
   state.checkKind = 'line';
+  // Einrasten an Kanten: ein Schalter für beide Werkzeuge
+  for (const id of ['#scale-snap', '#check-snap']) {
+    $(id).checked = state.snapEdges;
+    $(id).addEventListener('change', (e) => {
+      state.snapEdges = e.target.checked;
+      $('#scale-snap').checked = $('#check-snap').checked = state.snapEdges;
+    });
+  }
   $('#btn-check-quick').addEventListener('click', () => setCheckTool(!state.checkTool));
   $('#btn-check-clear').addEventListener('click', () => {
     state.checkLine = null;
@@ -5261,7 +5622,7 @@ function bindCheck() {
     });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !state.checkTool || document.querySelector('dialog[open]')) return;
+    if (e.key !== 'Escape' || !state.checkTool || document.querySelector('dialog[open]') || escOwnedElsewhere(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (state.checkLive && isScaleCircle(state.checkLive)) {
@@ -5298,6 +5659,7 @@ function bindCheck() {
     hover: () => state.checkHover,
     setHover: (h) => { state.checkHover = h; },
     redraw: () => { renderCheckLayer(); syncCheckUi(); },
+    snapSource: resultSnapSource,
   });
   syncCheckUi();
 }

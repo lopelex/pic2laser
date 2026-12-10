@@ -1565,6 +1565,10 @@ body.erase-paint #img-result { cursor: crosshair; touch-action: none; }
 body.scale-tool #img-original, body.check-tool #img-result { cursor: crosshair; touch-action: none; }
 #pane-result .pane-tool#btn-check-quick.active { background: #0891b2; border-color: #0891b2; }
 .check-now { font-weight: 600; opacity: 1; }
+.scale-snap { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+/* eingerastete Punkte und an die Kante angepasste Kreise grün */
+.scale-end.snapped { background: #22c55e; }
+.scale-line .main.fit { stroke: #22c55e; }
 .check-hint { flex-basis: 100%; font-size: 11px; opacity: .8; }
 .check-hint[hidden] { display: none; }
 #pane-original .pane-tool.active { background: #0891b2; border-color: #0891b2; }

@@ -949,6 +949,7 @@
             <span class="scale-now" id="scale-now">Strecke ziehen</span>
             <label class="scale-field"><span id="scale-field-label">Soll</span> <input type="number" id="scale-mm" min="0.01" max="2000" step="any" inputmode="decimal" aria-label="Echtes Maß in mm (Strecke bzw. Kreisdurchmesser)" /> mm</label>
             <button type="button" class="btn btn-small btn-primary" id="btn-scale-apply" title="Breite so setzen, dass die Strecke dieses Maß bekommt (Enter)">Skalieren</button>
+            <label class="scale-snap" title="Punkte an Kanten einrasten: Strecken-Enden rücken entlang der Strecke auf die Kante, ein Kreis wird an den Rand ringsum angepasst. Alt gedrückt halten: frei setzen."><input type="checkbox" id="scale-snap" checked /> Kanten</label>
           </div>
           <div class="pane-scroll"><img id="img-original" alt="" /><div class="marker-layer" id="marker-layer"></div></div>
         </div>
@@ -966,6 +967,7 @@
             </div>
             <span class="scale-now check-now" id="check-now">Strecke ziehen</span>
             <button type="button" class="btn btn-small" id="btn-check-clear" title="Messung entfernen">Löschen</button>
+            <label class="scale-snap" title="Punkte an Kanten einrasten: Strecken-Enden rücken entlang der Strecke auf die Kante, ein Kreis wird an den Rand ringsum angepasst. Alt gedrückt halten: frei setzen."><input type="checkbox" id="check-snap" checked /> Kanten</label>
             <span class="check-hint" id="check-hint" hidden></span>
           </div>
           <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
