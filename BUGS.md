@@ -425,6 +425,15 @@ Ersatzsymbol des Fenstermanagers. Unter Windows und macOS kommt das Symbol aus d
 nicht; das Fenster bekam aber kein `icon`, und `build/icon.png` liegt gar nicht im Paket. **Lösung:** Unter
 Linux setzt das Fenster `src/renderer/icons/icon-256.png` als Symbol.
 
+## Messwerkzeuge am Handy unter der Vorschau-Leiste – ✅ behoben
+**Ort:** `src/renderer/styles.css` (Handy-Ansicht bis 760 px), `src/renderer/app.js` (`setScaleTool`,
+`setCheckTool`). **So tritt es auf:** Pic2Laser am Handy (oder schmales Fenster), Bild laden. **Folgen:** Die
+Vorschau-Leiste (Geteilt/Original/Ergebnis, Zoom) schwebt am Handy oben über dem obersten Bild; die Knöpfe
+**Maßstab**, **Maß prüfen** und **Radieren** und die Messkästen lagen genau darunter und waren verdeckt bzw.
+nicht bedienbar. In „Geteilt“ verdeckte der Maßstab-Kasten zudem fast das ganze, dort sehr niedrige Original.
+**Lösung:** Im obersten Bild rücken Knöpfe und Kästen unter die Leiste (wie das Bild selbst). Am Handy
+schaltet **Maßstab** auf „Original“ und **Maß prüfen** auf „Ergebnis“ um.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
