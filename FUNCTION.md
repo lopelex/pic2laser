@@ -350,6 +350,56 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - Einstellungen: `eraseStrokes` (je Bild: `[{ r, p: [[x, y], …] }]`; nicht in Presets, wohl aber in der
   Historie; wird beim Entzerren und bei einem neuen Bild verworfen), `eraseBrushSize`.
 
+## Maßstab (Größe nach bekanntem Maß) und Maß prüfen
+
+- **Bedienung:** *Maßstab* (Abschnitt „Ausgabegröße“ oder Knopf oben rechts im Original) schaltet das
+  Original in einen Mess-Modus: Linke Maustaste bzw. ein Finger zieht eine Strecke (statt zu verschieben),
+  ein Griff an einem Ende verschiebt dieses Ende (Trefferradius 12 px, Touch 22 px), Shift rastet auf
+  Vielfache von 45° ein (Länge bleibt). Die Lupe der Pipette zeigt die Umgebung des Zeigers. Ein Kasten
+  oben rechts im Original zeigt die aktuelle Länge und nimmt das Sollmaß (*Skalieren* oder Enter).
+  **Kreis** (Umschalter im Kasten, `state.scaleKind` – Werkzeug, nicht in Einstellungen/Presets): drei Klicks auf den Kreisrand, der Umkreis
+  (`circleThrough`) liefert den Durchmesser; nach zwei Punkten Vorschau mit dem Zeiger als drittem Punkt,
+  Esc verwirft einen angefangenen Kreis. Fast kollineare Punkte (|d| < 2 % der längsten Seite²) gelten
+  als „auf einer Linie“ – kein Maß. Gemessen wird in Bildpixeln (Anteile × Bildgröße), damit der Kreis
+  auch bei nicht quadratischen Bildern rund bleibt.
+  *Fertig* oder Esc beendet; Klickpunkte fürs Freistellen, Pipette, Malen, Radieren und Ecken anpassen
+  schließen sich gegenseitig mit dem Maßstab aus. Beim Vereinigen aus (andere Maße).
+- **Rechnung:** neue Breite = Breite × Soll ÷ aktuelle Länge (auf 0,01 mm gerundet, 0,1–2000 mm).
+  Lasern: aktuelle Länge = Streckenlänge in Pixeln des (entzerrten) Arbeitsbildes × Breite ÷ Bildbreite –
+  braucht kein Ergebnis. Sticken (`embFormats`): „Breite“ gilt für das gestickte Motiv, der Stich-Worker
+  skaliert mit dem Faktor `f`; aktuelle Länge = Länge in Ergebnis-Pixeln × `emb.mmPerPx` × `embCache.f`.
+  Dafür muss das Ergebnis aktuell sein und die Stiche für die aktuelle Breite geplant (`planStitches`);
+  solange steht „Länge wird berechnet …“.
+- **Anzeige:** die Beschriftung an der Strecke zeigt immer die Länge in der Ausgabe (auch zum reinen
+  Nachmessen) und folgt Breitenänderungen und neuen Stichplänen.
+- **Einrasten an Kanten** (`makeSnapper`, Häkchen „Kanten“ = `state.snapEdges`, Alt hält es an): Graustufen
+  des Ausschnitts per `readGrayFrom` (auf Weiß gelegt). Kreispunkte: Sobel-Betrag im Umkreis (10 bzw.
+  16 Bildschirm-Pixel), stärkste Kante mit leichter Bevorzugung der Nähe, Mindeststärke 0,04 und 2,5 × Mittel,
+  Unterpixel per Parabel entlang des Gradienten. Strecken-Enden: Profil nur entlang der Strecke (der Anfang
+  wird beim Loslassen eingerastet, wenn die Richtung feststeht) – Kante-zu-Kante-Abstand wie mit einem
+  Messschieber. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
+  ± max(25 % r, Suchradius), nur Kanten der vorherrschenden Richtung (hell→dunkel bzw. umgekehrt),
+  Kreis nach kleinsten Quadraten (Kåsa) mit Ausreißer-Entfernung, zweiter Durchgang eng um den Kreis;
+  verworfen bei > 35 % Abweichung. Die drei Punkte werden mit ihren Winkeln auf den angepassten Kreis
+  gesetzt (Datenformat bleibt). Bildquelle im Original: das Arbeitsbild (`lastLitBase`/`lastViewBase`/Quelle),
+  im Ergebnis eine einmal je Vorschau-Adresse in voller Größe gerenderte Kopie (`resultSnapSource`, SVG
+  scharf, höchstens 4096 px).
+- **Stichplanung fürs Messen:** `scaleLineLength(line, { plan })` plant nur bei offenem Werkzeug, verzögert
+  (`requestScalePlan`, 300 ms), nicht nach einem Abbruch durch den Nutzer und nicht erneut nach einem
+  Fehlschlag für denselben Stand (`r.embScaleFail`); *Skalieren* plant ausdrücklich. Ohne Stickdatei
+  (leeres Ergebnis) wird wie beim Lasern gemessen. Solange die Entzerrung noch nicht angewendet ist
+  (`src.perspSig`), gilt das Maß als „wird berechnet“.
+- **Maß prüfen** (Knopf oben rechts im Ergebnis, `setCheckTool`): dieselbe Bedienung (`bindMeasureTool`,
+  gemeinsam mit dem Maßstab) im Ergebnis, nur zum Nachmessen. Koordinaten sind Anteile am Ergebnis ohne
+  Rand der Umrisslinie (wie beim Radieren) und damit dieselben Anteile wie im Arbeitsbild, daher rechnet
+  `scaleLineLength` auch hier (Lasern: Breite, Sticken: gestickte mm). Während des Messens zeigt die
+  Vorschau die Flächen statt der Stiche. Zustand nur in `state.checkLine/checkKind` (nicht gespeichert,
+  beim neuen Bild verworfen); beim Vereinigen aus; schließt sich mit Radieren aus.
+- Einstellungen: `scaleLine` (je Bild: Strecke `{ a: [x, y], b: [x, y], mm }` oder Kreis
+  `{ kind: 'circle', p: [[x, y] × 3], mm }`, Anteile am entzerrten Bild, dazu `snapped`/`fit` fürs Einrasten; nicht in
+  Presets, wohl aber in der Historie; ändert das Ergebnis nicht und löst keine Neuberechnung aus; wird beim
+  Entzerren und bei einem neuen Bild verworfen).
+
 ## Presets
 
 - **84 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App

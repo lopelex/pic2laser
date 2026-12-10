@@ -1544,6 +1544,49 @@ body.erase-paint #img-result { cursor: crosshair; touch-action: none; }
 .pane-tool:hover { background: rgba(0, 0, 0, .8); }
 .pane-tool.active { background: #ef4444; border-color: #ef4444; }
 .pane-tool[hidden] { display: none; }
+/* mehrere Knöpfe oben rechts im Ergebnis nebeneinander */
+.pane-tools { position: absolute; top: 6px; right: 44px; z-index: 3; display: flex; gap: 6px; }
+.pane-tools .pane-tool { position: static; }
+/* Maßstab: Strecke mit Endstrichen und Maß über dem Original, Eingabe oben im Original */
+.scale-line { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.scale-line path { fill: none; stroke-linecap: round; }
+.scale-line .halo { stroke: rgba(0, 0, 0, .6); stroke-width: 5; }
+.scale-line .main { stroke: #22d3ee; stroke-width: 2; }
+.scale-end {
+  position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  border: 2px solid #fff; background: rgba(34, 211, 238, .35); box-sizing: border-box;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); pointer-events: none;
+}
+@media (pointer: coarse) { .scale-end { width: 20px; height: 20px; margin: -10px 0 0 -10px; } }
+.scale-label {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  background: rgba(0, 0, 0, .75); color: #fff; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 9px;
+}
+body.scale-tool #img-original, body.check-tool #img-result { cursor: crosshair; touch-action: none; }
+#pane-result .pane-tool#btn-check-quick.active { background: #0891b2; border-color: #0891b2; }
+.check-now { font-weight: 600; opacity: 1; }
+.scale-snap { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+/* eingerastete Punkte und an die Kante angepasste Kreise grün */
+.scale-end.snapped { background: #22c55e; }
+.scale-line .main.fit { stroke: #22c55e; }
+.check-hint { flex-basis: 100%; font-size: 11px; opacity: .8; }
+.check-hint[hidden] { display: none; }
+#pane-original .pane-tool.active { background: #0891b2; border-color: #0891b2; }
+.scale-box {
+  position: absolute; top: 36px; right: 8px; z-index: 3; max-width: calc(100% - 16px);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  background: rgba(0, 0, 0, .75); color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 10px;
+}
+.scale-box[hidden] { display: none; }
+.scale-field { display: flex; align-items: center; gap: 4px; }
+.scale-field input { width: 72px; font: inherit; padding: 2px 5px; }
+.scale-now { opacity: .85; }
+.scale-kind { display: flex; border: 1px solid rgba(255, 255, 255, .3); border-radius: 8px; overflow: hidden; }
+.scale-kind button { background: transparent; color: #fff; border: 0; font: inherit; padding: 2px 9px; cursor: pointer; }
+.scale-kind button.active { background: #0891b2; }
+.scale-line .main.preview { stroke-dasharray: 6 4; opacity: .8; }
+.scale-line .main.dia { stroke-dasharray: 4 4; stroke-width: 1.5; }
+.scale-line .halo.dia { stroke-width: 3.5; opacity: .6; }
 .persp-outline { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .persp-outline .edge { fill: rgba(56, 189, 248, .12); stroke: #38bdf8; stroke-width: 2; stroke-linejoin: round; }
 .persp-outline .grid { fill: none; stroke: rgba(56, 189, 248, .75); stroke-width: 1; stroke-dasharray: 5 4; }
@@ -1578,3 +1621,6 @@ body.erase-paint #img-result { cursor: crosshair; touch-action: none; }
   box-shadow: inset 3px 0 0 var(--tint, transparent);
 }
 .stage-bar:hover { background: color-mix(in srgb, var(--panel-2) 72%, var(--tint, #2c313b)); }
+body.scale-tool #pane-original .pane-label::after { content: " · Maßstab: Strecke ziehen, Enden verschieben, Shift = gerade"; }
+body.scale-tool.scale-circle #pane-original .pane-label::after { content: " · Maßstab: drei Punkte auf den Kreisrand setzen, Punkte verschiebbar"; }
+body.check-tool #pane-result .pane-label::after { content: " · Maß prüfen (ändert nichts)"; }

@@ -860,6 +860,12 @@
             </label>
           </div>
           <label class="check"><input type="checkbox" data-key="transparent" /> Weiß als transparent (PNG/SVG)</label>
+          <div class="row light-buttons">
+            <button type="button" class="btn btn-small" id="btn-scale-tool" aria-pressed="false" title="Im Original eine Strecke ziehen, deren echtes Maß du kennst, und das Ergebnis darauf skalieren. Esc oder „Fertig“ beendet den Maßstab.">Maßstab</button>
+            <button type="button" class="btn btn-small" id="btn-scale-clear" title="Maßstab-Strecke entfernen (die Breite bleibt)">Strecke löschen</button>
+          </div>
+          <p class="hint info">Größe nach Maßstab: <b>Maßstab</b> drücken (oder den Knopf oben rechts im Original), im Original eine Strecke ziehen, deren echtes Maß du kennst, z.&nbsp;B. einen Lochabstand oder eine Kante, Maß eintragen und <b>Skalieren</b>. Die Enden lassen sich verschieben, Shift rastet waagerecht, senkrecht oder auf 45° ein. Mit <b>Kreis</b> setzt du stattdessen drei Punkte auf den Rand eines Kreises (z.&nbsp;B. Bohrung, Münze) und gibst den Durchmesser ein. Die Zahl am Maß zeigt immer, wie groß es in der Ausgabe wird.</p>
+          <p class="hint status" id="scale-info"></p>
         </section>
 
         <section class="group">
@@ -934,13 +940,37 @@
         <div class="pane" id="pane-original">
           <div class="pane-label">Original</div>
           <div class="pane-info" id="original-info" hidden></div>
+          <button type="button" class="pane-tool" id="btn-scale-quick" hidden aria-pressed="false" title="Strecke mit bekanntem Maß ziehen und das Ergebnis darauf skalieren. Esc oder „Fertig“ beendet den Maßstab.">Maßstab</button>
+          <div class="scale-box" id="scale-box" hidden>
+            <div class="scale-kind" id="scale-kind" role="group" aria-label="Art des Maßes">
+              <button type="button" data-value="line" class="active" title="Strecke mit bekannter Länge ziehen">Strecke</button>
+              <button type="button" data-value="circle" title="Drei Punkte auf den Rand eines Kreises setzen – das Maß gilt für den Durchmesser">Kreis</button>
+            </div>
+            <span class="scale-now" id="scale-now">Strecke ziehen</span>
+            <label class="scale-field"><span id="scale-field-label">Soll</span> <input type="number" id="scale-mm" min="0.01" max="2000" step="any" inputmode="decimal" aria-label="Echtes Maß in mm (Strecke bzw. Kreisdurchmesser)" /> mm</label>
+            <button type="button" class="btn btn-small btn-primary" id="btn-scale-apply" title="Breite so setzen, dass die Strecke dieses Maß bekommt (Enter)">Skalieren</button>
+            <label class="scale-snap" title="Punkte an Kanten einrasten: Strecken-Enden rücken entlang der Strecke auf die Kante, ein Kreis wird an den Rand ringsum angepasst. Alt gedrückt halten: frei setzen."><input type="checkbox" id="scale-snap" checked /> Kanten</label>
+          </div>
           <div class="pane-scroll"><img id="img-original" alt="" /><div class="marker-layer" id="marker-layer"></div></div>
         </div>
         <div class="pane checker" id="pane-result">
           <div class="pane-label">Ergebnis</div>
           <div class="pane-info" id="result-info" hidden></div>
-          <button type="button" class="pane-tool" id="btn-erase-quick" hidden aria-pressed="false" title="Störende Reste im Ergebnis wegradieren (z. B. schwarze Kanten). Esc oder „Fertig“ beendet das Radieren.">Radieren</button>
-          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div></div>
+          <div class="pane-tools">
+            <button type="button" class="pane-tool" id="btn-check-quick" hidden aria-pressed="false" title="Im Ergebnis nachmessen: Strecke ziehen oder drei Punkte auf einen Kreisrand setzen – zeigt das Maß in der Ausgabe, ändert nichts. Esc oder „Fertig“ beendet.">Maß prüfen</button>
+            <button type="button" class="pane-tool" id="btn-erase-quick" hidden aria-pressed="false" title="Störende Reste im Ergebnis wegradieren (z. B. schwarze Kanten). Esc oder „Fertig“ beendet das Radieren.">Radieren</button>
+          </div>
+          <div class="scale-box" id="check-box" hidden>
+            <div class="scale-kind" id="check-kind" role="group" aria-label="Art der Messung">
+              <button type="button" data-value="line" class="active" title="Strecke ziehen">Strecke</button>
+              <button type="button" data-value="circle" title="Drei Punkte auf den Rand eines Kreises setzen – zeigt den Durchmesser">Kreis</button>
+            </div>
+            <span class="scale-now check-now" id="check-now">Strecke ziehen</span>
+            <button type="button" class="btn btn-small" id="btn-check-clear" title="Messung entfernen">Löschen</button>
+            <label class="scale-snap" title="Punkte an Kanten einrasten: Strecken-Enden rücken entlang der Strecke auf die Kante, ein Kreis wird an den Rand ringsum angepasst. Alt gedrückt halten: frei setzen."><input type="checkbox" id="check-snap" checked /> Kanten</label>
+            <span class="check-hint" id="check-hint" hidden></span>
+          </div>
+          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
           <div class="busy" id="busy"><div class="spinner"></div></div>
         </div>
 
