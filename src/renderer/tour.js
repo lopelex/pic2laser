@@ -645,8 +645,9 @@ const Tour = (() => {
       target: () => groupByTitle('Verbesserung'),
       html: `<p>Schräg fotografierte Schilder, Blätter oder Etiketten – auch gewölbte auf Flaschen und Bechern –
         zieht <b>Verzerrung korrigieren</b> im Abschnitt <b>Verbesserung</b> gerade, bevor alles andere läuft.</p>
-        <p>Die Ecken werden automatisch gesucht. Mit <b>Ecken anpassen</b> ziehst du die Punkte im Original
-        auf die Ecken der Fläche; bei „Gewölbt“ zusätzlich die Mitten oben und unten auf die gebogene Kante.</p>`,
+        <p>Die Ecken werden automatisch gesucht und an die Kanten angepasst. Mit <b>Entzerren</b> oben rechts im
+        Original (oder <b>Ecken anpassen</b>) ziehst du die Punkte auf die Ecken der Fläche – eine Lupe zeigt
+        die Ecke vergrößert; bei „Gewölbt“ zusätzlich die Mitten oben und unten auf die gebogene Kante.</p>`,
     },
     {
       title: 'Freistellen',

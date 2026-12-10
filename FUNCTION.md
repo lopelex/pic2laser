@@ -222,9 +222,25 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     der Fläche decken, sonst „nichts erkannt“). Danach je Kante eine Ausgleichsgerade durch die
     Randpunkte (ohne die Eckbereiche) – die Ecken sind die Schnittpunkte, abgerundete Ecken liegen
     also dort, wo sich die Kanten treffen.
+  - **Kanten verfeinern** (`refinePerspPoints`, Häkchen „Kanten“ = `state.snapEdges` wie beim Maßstab): Die
+    Erkennung läuft auf 800 px; danach werden die Ecken auf dem unveränderten Foto in voller Auflösung
+    angepasst (`rawSnapSource`, `makeSnapper().across`): je Seite 20 Proben (t 0,12–0,88), jede sucht
+    senkrecht zur Seite die stärkste Kante (Suchweite 0,6 % der Diagonale, mind. 6 px), nur Kanten der
+    vorherrschenden Richtung, Ausgleichsgerade mit Ausreißer-Entfernung (2,5 × Median); Ecke = Schnittpunkt
+    der beiden Seiten, höchstens 2,5 × Suchweite vom alten Punkt. Zylinder: Seiten links/rechts als Gerade,
+    jede Ecke rückt auf ihrer Seite entlang der Seite an die gebogene Kante; die Mitten rücken senkrecht auf
+    die Kante (Mittel dreier Proben). Testbild 3600 × 2700: Ecken vorher ~3 px daneben, danach 0,06–0,19 px,
+    ~25 ms. Beim Loslassen einer Ecke wird nur diese angepasst (Suchweite 12 bzw. Touch 20 Bildschirmpunkte),
+    Alt hält es an. Hinweis im Kasten: `state.perspSnapNote`.
   - **Ecken anpassen:** Das Original zeigt das unveränderte Bild mit Ziehpunkten, Umriss und
     Hilfslinien (über `Perspective.mapper` gezeichnet). Loslassen setzt `perspPoints`; Klickpunkte
-    fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören.
+    fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören. Knopf **Entzerren**
+    oben rechts im Original (`togglePerspQuick`): schaltet `perspective` ein und startet das Anpassen; der
+    Kasten `#persp-quick-box` nutzt dieselben `data-key`-Regler wie die Seitenleiste (Wölbung, Zuschneiden)
+    plus Flach/Gewölbt, Neu erkennen, Aus und Kanten. Lupe (`perspLoupe`) aus dem unveränderten Foto mit
+    32 Bildschirmpunkten Ausschnitt (Touch 40): Maus beim Überfahren, Finger beim Ziehen über dem Finger.
+    Am Handy schaltet Entzerren auf „Original“; offene Kästen schieben das Bild nach unten
+    (`fitPanesUnderBoxes`), damit sie keine Ecken verdecken.
   - Einstellungen: `perspective`, `perspShape` ('flat'/'cylinder'), `perspArc`, `perspCrop`, `perspPoints`
     (je Bild: sechs Punkte als Anteil der Bildgröße – vier Ecken, Mitte oben, Mitte unten; wird nicht
     in Presets gespeichert, wohl aber in der Historie).
@@ -331,7 +347,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 ## Ergebnis radieren
 
 - **Radierer im Ergebnis:** *Radieren* (Abschnitt „Ergebnis radieren“ unter Schrift & Konturen oder der
-  Knopf oben rechts in der Ergebnis-Vorschau) schaltet das Ergebnis in einen Radier-Modus: Linke Maustaste
+  Knopf oben rechts in der Ergebnis-Vorschau, dazu ein Kasten `#erase-box` im Ergebnis mit Größe, Rückgängig,
+  Alle löschen und Strichzahl; am Handy auf „Ergebnis“) schaltet das Ergebnis in einen Radier-Modus: Linke Maustaste
   bzw. ein Finger radiert statt zu verschieben, Mausrad zoomt weiter, die mittlere Maustaste verschiebt.
   Radierte Stellen sind rot markiert, ein roter Kreis zeigt die **Radiergröße** (0,25–15 % der längeren
   Bildseite, gilt für neue Striche, keine Neuberechnung). *Fertig* oder Esc beendet, Strg/Cmd+Z bzw.

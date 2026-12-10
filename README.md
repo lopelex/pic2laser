@@ -67,7 +67,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   (RestoreFormer++ oder CodeFormer mit Regler „Treue zum Original“; ausgerichtet über 5 Gesichtspunkte,
   Tonwerte vom Original)
 - **Verzerrung korrigieren**: schräg fotografierte Flächen (Schild, Blatt) und gewölbte (Etikett auf Flasche
-  oder Becher) gerade ziehen – Ecken automatisch erkannt, im Original per Ziehpunkt anpassbar
+  oder Becher) gerade ziehen – Ecken automatisch erkannt und an die Kanten angepasst, im Original per
+  Knopf **Entzerren** mit Lupe und Ziehpunkten anpassbar
 - **KI-Vergrößerung 4×** für kleine oder unscharfe Bilder
 - **Gesichtszüge hervorheben**: erkennt Gesichter und betont Augen, Brauen, Nase und Mund
   (Linien: Gesicht zusätzlich hochaufgelöst nachgezeichnet; Fläche/Foto/Wellen: lokaler Kontrast; Farben: auf der Helligkeit).

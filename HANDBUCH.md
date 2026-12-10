@@ -253,14 +253,21 @@ Häkchen **Altes Foto restaurieren**, dann:
     Umgebung bleibt erhalten (meist schräg gedehnt), Bereiche außerhalb des Fotos sind durchsichtig.
     Beim Zylinder reicht das Bild höchstens bis zu den sichtbaren Rändern des Zylinders. Die Breite
     in mm gilt dann für das ganze Bild, nicht nur für die Fläche.
+  - **Schneller im Bild:** Der Knopf **Entzerren** oben rechts im Original schaltet „Verzerrung
+    korrigieren“ ein und startet gleich **Ecken anpassen**. Ein Kasten darüber bietet **Flach**/**Gewölbt**,
+    **Wölbung**, **Zuschneiden**, **Neu erkennen**, **Aus** und **Kanten**; **Fertig** oder Esc beendet.
   - **Ecken:** Beim Einschalten sucht die App die größte viereckige Fläche, die sich vom Hintergrund
     abhebt. Findet sie keine, liegen die Punkte auf den Bildecken und **Ecken anpassen** ist gleich aktiv.
-    **Neu erkennen** sucht noch einmal.
+    **Neu erkennen** sucht noch einmal. Mit **Kanten** (Standard an, gemeinsam mit Maßstab und Maß prüfen)
+    werden die gefundenen Ecken danach in voller Auflösung an die Kanten der Fläche angepasst
+    („an die Kanten angepasst ✓“) – auf Bruchteile eines Pixels genau.
   - **Ecken anpassen:** Das Original zeigt das unveränderte Foto mit Ziehpunkten. Die runden Punkte auf
     die Ecken der Fläche ziehen; das Ergebnis rechnet nach jedem Loslassen neu. Bei abgerundeten Ecken
     die Punkte dorthin legen, wo sich die geraden Kanten treffen würden. Die gestrichelten Hilfslinien
-    zeigen, wo Viertel der Breite und die halbe Höhe nach dem Entzerren liegen. **Fertig** (oder Esc)
-    zeigt wieder das entzerrte Bild.
+    zeigen, wo Viertel der Breite und die halbe Höhe nach dem Entzerren liegen. Eine **Lupe** zeigt die
+    Ecke vergrößert (mit der Maus neben dem Zeiger, am Handy beim Ziehen über dem Finger). Mit **Kanten**
+    rastet eine losgelassene Ecke dort ein, wo sich die beiden Kanten der Fläche treffen; **Alt** beim
+    Loslassen setzt sie frei. **Fertig** (oder Esc) zeigt wieder das entzerrte Bild.
   - **Gewölbt:** Zusätzlich gibt es gelbe Punkte in der Mitte der oberen und unteren Kante – auf die
     gebogene Kante ziehen. **Wölbung (Bogen)** sagt, wie weit sich die Fläche um den Zylinder legt
     (0° = flach, 180° = die ganze sichtbare Vorderseite). Sind Schrift oder Muster am Rand noch
@@ -400,7 +407,9 @@ Für Reste, die im Ergebnis nicht hingehören – etwa schwarze Kanten eines Geh
 Flecken vom Hintergrund.
 
 1. **Radieren** drücken – im Abschnitt „Ergebnis radieren“ oder mit dem Knopf oben rechts in der
-   Ergebnis-Vorschau. Der Mauszeiger zeigt einen roten Kreis in **Radiergröße**.
+   Ergebnis-Vorschau. Der Mauszeiger zeigt einen roten Kreis in **Radiergröße**. Oben im Ergebnis
+   erscheint ein Kasten mit **Größe**, **Rückgängig** und **Alle löschen** – du musst dafür nicht in die
+   Seitenleiste.
 2. Im Ergebnis mit gedrückter Maustaste (am Handy mit einem Finger) über die Stellen fahren. Was wegfällt,
    ist rot markiert; danach rechnet Pic2Laser das Ergebnis neu.
 3. **Fertig** oder Esc beendet das Radieren. **Rückgängig** bzw. Strg/Cmd+Z nimmt den letzten Strich zurück,

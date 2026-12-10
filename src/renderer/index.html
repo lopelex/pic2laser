@@ -940,7 +940,22 @@
         <div class="pane" id="pane-original">
           <div class="pane-label">Original</div>
           <div class="pane-info" id="original-info" hidden></div>
-          <button type="button" class="pane-tool" id="btn-scale-quick" hidden aria-pressed="false" title="Strecke mit bekanntem Maß ziehen und das Ergebnis darauf skalieren. Esc oder „Fertig“ beendet den Maßstab.">Maßstab</button>
+          <div class="pane-tools">
+            <button type="button" class="pane-tool" id="btn-persp-quick" hidden aria-pressed="false" title="Verzerrung korrigieren: schräg fotografierte oder gewölbte Fläche gerade ziehen – Punkte auf die Ecken der Fläche ziehen. Esc oder „Fertig“ beendet.">Entzerren</button>
+            <button type="button" class="pane-tool" id="btn-scale-quick" hidden aria-pressed="false" title="Strecke mit bekanntem Maß ziehen und das Ergebnis darauf skalieren. Esc oder „Fertig“ beendet den Maßstab.">Maßstab</button>
+          </div>
+          <div class="scale-box" id="persp-quick-box" hidden>
+            <div class="scale-kind" id="persp-shape-quick" role="group" aria-label="Form der Fläche">
+              <button type="button" data-value="flat" title="Ebene Fläche, schräg fotografiert (Schild, Blatt)">Flach</button>
+              <button type="button" data-value="cylinder" title="Gewölbte Fläche (Etikett auf Flasche oder Becher): die Punkte oben und unten in der Mitte auf die gebogene Kante legen">Gewölbt</button>
+            </div>
+            <label class="pane-slider" data-if="perspShape:cylinder" title="Wie weit sich die Fläche um den Zylinder legt: 0° = flach, 180° = die ganze sichtbare Vorderseite"><span>Wölbung <output data-for="perspArc"></output></span><input type="range" data-key="perspArc" min="0" max="180" step="5" /></label>
+            <label class="scale-snap" title="An: nur die Fläche ausgeben. Aus: das ganze Foto wird mit entzerrt."><input type="checkbox" data-key="perspCrop" /> Zuschneiden</label>
+            <button type="button" class="btn btn-small" id="btn-persp-detect-quick" title="Ecken der größten viereckigen Fläche automatisch neu suchen">Neu erkennen</button>
+            <button type="button" class="btn btn-small" id="btn-persp-off-quick" title="Verzerrung nicht mehr korrigieren">Aus</button>
+            <label class="scale-snap" title="Ecken an die Kanten der Fläche anpassen: nach dem automatischen Erkennen und beim Loslassen einer Ecke. Alt gedrückt halten: frei setzen."><input type="checkbox" id="persp-snap" checked /> Kanten</label>
+            <span class="check-hint" id="persp-quick-hint">Punkte auf die Ecken der Fläche ziehen.</span>
+          </div>
           <div class="scale-box" id="scale-box" hidden>
             <div class="scale-kind" id="scale-kind" role="group" aria-label="Art des Maßes">
               <button type="button" data-value="line" class="active" title="Strecke mit bekannter Länge ziehen">Strecke</button>
@@ -969,6 +984,12 @@
             <button type="button" class="btn btn-small" id="btn-check-clear" title="Messung entfernen">Löschen</button>
             <label class="scale-snap" title="Punkte an Kanten einrasten: Strecken-Enden rücken entlang der Strecke auf die Kante, ein Kreis wird an den Rand ringsum angepasst. Alt gedrückt halten: frei setzen."><input type="checkbox" id="check-snap" checked /> Kanten</label>
             <span class="check-hint" id="check-hint" hidden></span>
+          </div>
+          <div class="scale-box" id="erase-box" hidden>
+            <label class="pane-slider" title="Radius neuer Radierstriche in % der längeren Bildseite"><span>Größe <output data-for="eraseBrushSize"></output></span><input type="range" data-key="eraseBrushSize" min="0.25" max="15" step="0.25" /></label>
+            <button type="button" class="btn btn-small" id="btn-erase-undo-quick" title="Letzten Radierstrich zurücknehmen (auch Strg/Cmd+Z)">Rückgängig</button>
+            <button type="button" class="btn btn-small" id="btn-erase-clear-quick" title="Alle Radierstriche entfernen">Alle löschen</button>
+            <span class="scale-now" id="erase-now"></span>
           </div>
           <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
           <div class="busy" id="busy"><div class="spinner"></div></div>
