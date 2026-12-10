@@ -229,18 +229,26 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     vorherrschenden Richtung, Ausgleichsgerade mit Ausreißer-Entfernung (2,5 × Median); Ecke = Schnittpunkt
     der beiden Seiten, höchstens 2,5 × Suchweite vom alten Punkt. Zylinder: Seiten links/rechts als Gerade,
     jede Ecke rückt auf ihrer Seite entlang der Seite an die gebogene Kante; die Mitten rücken senkrecht auf
-    die Kante (Mittel dreier Proben). Testbild 3600 × 2700: Ecken vorher ~3 px daneben, danach 0,06–0,19 px,
-    ~25 ms. Beim Loslassen einer Ecke wird nur diese angepasst (Suchweite 12 bzw. Touch 20 Bildschirmpunkte),
-    Alt hält es an. Hinweis im Kasten: `state.perspSnapNote`.
+    die Kante (Mittel dreier Proben); nicht selbst angepasste Mitten wandern halb mit den Ecken ihrer Kante
+    (wie beim Ziehen), damit sich die Biegung nicht ändert. Testbilder: 3600 × 2700 Ecken vorher ~3 px
+    daneben, danach 0,06–0,19 px, ~25 ms; 8000 × 6000 (48 MP) vorher ~7 px, danach 0,2–0,45 px, ~27 ms – es
+    liest nur ~80 kleine Fenster, deshalb bewusst im UI-Thread. Beim Loslassen einer Ecke wird nur diese
+    angepasst (Suchweite 12 bzw. Touch 20 Bildschirmpunkte), Alt hält es an, eine abgebrochene Geste
+    (`pointercancel`) rastet nicht ein. Hinweis im Kasten: `state.perspSnapNote` (gilt nur für diese Punkte;
+    Form, Wölbung, Aus/Ein oder „Kanten“ aus löschen ihn).
   - **Ecken anpassen:** Das Original zeigt das unveränderte Bild mit Ziehpunkten, Umriss und
     Hilfslinien (über `Perspective.mapper` gezeichnet). Loslassen setzt `perspPoints`; Klickpunkte
     fürs Freistellen werden dabei verworfen, weil sie zum alten Arbeitsbild gehören. Knopf **Entzerren**
     oben rechts im Original (`togglePerspQuick`): schaltet `perspective` ein und startet das Anpassen; der
     Kasten `#persp-quick-box` nutzt dieselben `data-key`-Regler wie die Seitenleiste (Wölbung, Zuschneiden)
     plus Flach/Gewölbt, Neu erkennen, Aus und Kanten. Lupe (`perspLoupe`) aus dem unveränderten Foto mit
-    32 Bildschirmpunkten Ausschnitt (Touch 40): Maus beim Überfahren, Finger beim Ziehen über dem Finger.
-    Am Handy schaltet Entzerren auf „Original“; offene Kästen schieben das Bild nach unten
-    (`fitPanesUnderBoxes`), damit sie keine Ecken verdecken.
+    32 Bildschirmpunkten Ausschnitt (Touch 40): Maus beim Überfahren, Finger beim Ziehen über dem Finger;
+    auch knapp außerhalb des Fotos (Ecken dürfen bis 5 % hinaus, außerhalb durchsichtig).
+    Ansicht der Werkzeuge (`toolView`): am Handy schalten Entzerren und Maßstab auf „Original“, Maß prüfen und
+    Radieren auf „Ergebnis“; beim Beenden kommt die vorige Ansicht zurück (außer man hat selbst umgeschaltet).
+    Am Desktop wird nur aus der Ansicht ohne das nötige Bild auf „Geteilt“ gewechselt. Offene Kästen schieben
+    das Bild am Handy nach unten (`fitPanesUnderBoxes`, auch nach Ansichtswechsel und Drehen), damit sie keine
+    Ecken verdecken. Maß prüfen beendet Ecken anpassen (wie Maßstab und Radieren).
   - Einstellungen: `perspective`, `perspShape` ('flat'/'cylinder'), `perspArc`, `perspCrop`, `perspPoints`
     (je Bild: sechs Punkte als Anteil der Bildgröße – vier Ecken, Mitte oben, Mitte unten; wird nicht
     in Presets gespeichert, wohl aber in der Historie).

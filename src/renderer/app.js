@@ -217,6 +217,7 @@ const state = {
   checkKind: 'line', // 'line' = Strecke, 'circle' = Kreis durch drei Punkte
   snapEdges: true, // Punkte an Kanten einrasten (Maßstab, Maß prüfen, Ecken anpassen; Alt hält es an)
   perspSnapNote: '', // Hinweis im Entzerren-Kasten: Ecken an die Kanten angepasst
+  toolPrevView: null, // Handy: Ansicht vor dem Werkzeug (toolView)
   checkLine: null, // gemessenes Maß (Anteile am Ergebnis ohne Rand der Umrisslinie)
   checkLive: null,
   checkHover: null,
@@ -4062,6 +4063,8 @@ function resetImageState() {
  */
 function perspChanged(key) {
   const s = state.settings;
+  // Hinweis „an die Kanten angepasst“ gilt nur für die Punkte, für die er gesetzt wurde
+  if (key !== 'perspPoints') state.perspSnapNote = '';
   if (key === 'perspective' && !s.perspective) setPerspEdit(false);
   const src = state.source;
   if (!src || perspSig(s) === src.perspSig) return;
@@ -4181,8 +4184,7 @@ function setPerspEdit(on) {
       setErasePaint(false);
       setCheckTool(false);
       // am Handy nur das Original (in „Geteilt“ zu niedrig für Ecken und Kasten)
-      if (MOBILE.matches) { if (state.viewMode !== 'original') setViewMode('original'); }
-      else if (state.viewMode === 'result') setViewMode('split');
+      toolView(true, 'original');
     } else if (state.source) {
       hideLoupe();
       state.originalViewKey = null;
@@ -4190,6 +4192,7 @@ function setPerspEdit(on) {
       if (v) updateOriginalView(v.s, v.mask, v.base).catch((err) => console.error(err));
       else img.src = state.source.url;
     }
+    if (!on) toolView(false);
     updatePickUi();
     renderMarkers();
   }
@@ -4315,9 +4318,10 @@ function renderPerspHandles(layer, geo) {
       };
       const up = (ev) => {
         if (ev.pointerType !== 'mouse') hideLoupe(); // Maus: Lupe folgt weiter dem Zeiger
-        // an die Kanten anpassen (wie beim Maßstab; Alt: frei). Suchweite ~ 12 bzw. 20 Bildschirmpunkte
+        // an die Kanten anpassen (wie beim Maßstab; Alt: frei). Suchweite ~ 12 bzw. 20 Bildschirmpunkte.
+        // Abgebrochene Geste (pointercancel: Systemgeste, zweiter Finger): nicht einrasten
         state.perspSnapNote = '';
-        if (state.snapEdges && !ev.altKey && state.source) {
+        if (ev.type === 'pointerup' && state.snapEdges && !ev.altKey && state.source) {
           const r0 = img.getBoundingClientRect();
           const scr = Math.min(r0.width / img.naturalWidth, r0.height / img.naturalHeight) || 1;
           const rf = refinePerspPoints(pts, i, (ev.pointerType === 'mouse' ? 12 : 20) / scr);
@@ -4331,6 +4335,8 @@ function renderPerspHandles(layer, geo) {
         h.removeEventListener('pointercancel', up);
         h.classList.remove('drag');
         setSetting('perspPoints', pts.map((p) => ({ x: round4(p.x), y: round4(p.y) })));
+        // Maus: Lupe zeigt wieder die Stelle unter dem Zeiger (nicht mehr den gezogenen Punkt)
+        if (ev.pointerType === 'mouse') perspLoupe(img, ev, 'Ecken anpassen');
       };
       h.addEventListener('pointermove', move);
       h.addEventListener('pointerup', up);
@@ -4427,6 +4433,14 @@ function syncLightUi() {
 }
 
 /** Lage des Mauszeigers im Bild als Anteil – auch knapp außerhalb (auf den Rand begrenzt). */
+/** Lage des Zeigers als Anteil am angezeigten Bild, ohne Begrenzung (auch außerhalb): { x, y } oder null. */
+function imageFractionRaw(img, e) {
+  const f = imageFractionClamped(img, e);
+  if (!f) return null;
+  const rect = img.getBoundingClientRect();
+  return { x: (e.clientX - (rect.left + (rect.width - f.dw) / 2)) / f.dw, y: (e.clientY - (rect.top + (rect.height - f.dh) / 2)) / f.dh };
+}
+
 function imageFractionClamped(img, e) {
   const rect = img.getBoundingClientRect();
   const nw = img.naturalWidth, nh = img.naturalHeight;
@@ -4601,9 +4615,8 @@ function setErasePaint(on) {
       setScaleTool(false);
       setCheckTool(false);
       // am Handy nur das Ergebnis (in „Geteilt“ verdeckt der Kasten zu viel)
-      if (MOBILE.matches) { if (state.viewMode !== 'result') setViewMode('result'); }
-      else if (state.viewMode === 'original') setViewMode('split');
-    }
+      toolView(true, 'result');
+    } else toolView(false);
     if (state.result) showPreview(state.result); // Stichvorschau ↔ Flächen
     renderEraseLayer();
   }
@@ -4823,9 +4836,8 @@ function setScaleTool(on) {
       setErasePaint(false);
       armEyedrop(null, true);
       // am Handy ist das Original in „Geteilt“ zu niedrig für Strecke und Eingabe: nur das Original zeigen
-      if (MOBILE.matches) { if (state.viewMode !== 'original') setViewMode('original'); }
-      else if (state.viewMode === 'result') setViewMode('split');
-    }
+      toolView(true, 'original');
+    } else toolView(false);
     hideLoupe();
     updatePickUi();
     renderMarkers();
@@ -5312,6 +5324,9 @@ function rawSnapSource() {
  * Seite an die gebogene Kante; die Mitten oben/unten rücken senkrecht auf die gebogene Kante.
  * pts: sechs Punkte (Anteile). only: Index des gezogenen Punkts (nur der wird angepasst) oder null (alle).
  * reach: Suchweite in Foto-Pixeln. Ergebnis: { pts, n (angepasste Punkte) } oder null.
+ * Läuft bewusst im UI-Thread (Ausnahme zu „Rechenintensives nie im UI-Thread“): es liest nur ~80 kleine
+ * Fenster (je höchstens 256 × 256 px) statt des ganzen Fotos – gemessen ~25 ms bei 10 MP, unabhängig
+ * von der Fotogröße, und nur nach der Erkennung bzw. beim Loslassen einer Ecke.
  */
 function refinePerspPoints(pts, only = null, reach = 0) {
   const src = rawSnapSource();
@@ -5354,10 +5369,12 @@ function refinePerspPoints(pts, only = null, reach = 0) {
     return L;
   };
   const out = P.map((p) => ({ ...p }));
+  const moved = new Set();
   let n = 0;
   const accept = (i, q) => {
     if (!q || Math.hypot(q.x - P[i].x, q.y - P[i].y) > 2.5 * reach) return;
     out[i] = q;
+    moved.add(i);
     n++;
   };
   const want = (i) => only == null || only === i;
@@ -5390,6 +5407,15 @@ function refinePerspPoints(pts, only = null, reach = 0) {
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const off = hits.reduce((acc, h) => acc + h.t, 0) / hits.length;
       accept(i, { x: P[i].x - ((b.y - a.y) / len) * off, y: P[i].y + ((b.x - a.x) / len) * off });
+    }
+    // nicht selbst angepasste Mitten wandern halb mit den Ecken ihrer Kante (wie beim Ziehen),
+    // sonst änderte das Einrasten die Biegung der Kante
+    for (const [m, a, b] of [[Perspective.MT, 0, 1], [Perspective.MB, 3, 2]]) {
+      if (moved.has(m)) continue;
+      out[m] = {
+        x: P[m].x + ((out[a].x - P[a].x) + (out[b].x - P[b].x)) / 2,
+        y: P[m].y + ((out[a].y - P[a].y) + (out[b].y - P[b].y)) / 2,
+      };
     }
   }
   if (!n) return null;
@@ -5773,10 +5799,10 @@ function setCheckTool(on) {
     document.body.classList.toggle('check-tool', on);
     if (on) {
       setErasePaint(false);
+      setPerspEdit(false); // sonst bliebe es im (am Handy verborgenen) Original aktiv und Esc träfe es zuerst
       // am Handy nur das Ergebnis zeigen (in „Geteilt“ verdeckt der Kasten zu viel)
-      if (MOBILE.matches) { if (state.viewMode !== 'result') setViewMode('result'); }
-      else if (state.viewMode === 'original') setViewMode('split');
-    }
+      toolView(true, 'result');
+    } else toolView(false);
     hideLoupe();
     // scharfe Kopie (bis 4096 × 4096 px) und SVG der Lupe nur solange gemessen wird im Speicher halten
     if (!on) { resultSnap.url = null; resultSnap.canvas = null; freeResultVec(); }
@@ -5858,6 +5884,7 @@ function bindCheck() {
     $(id).addEventListener('change', (e) => {
       state.snapEdges = e.target.checked;
       $('#scale-snap').checked = $('#check-snap').checked = $('#persp-snap').checked = state.snapEdges;
+      if (!state.snapEdges && state.perspSnapNote) { state.perspSnapNote = ''; syncPerspUi(); }
     });
   }
   $('#btn-check-quick').addEventListener('click', () => setCheckTool(!state.checkTool));
@@ -6054,6 +6081,28 @@ function setViewMode(mode) {
   state.viewMode = mode;
   for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === mode);
   $('#panes').dataset.view = mode;
+  fitPanesUnderBoxes(); // Lage der Werkzeug-Kästen hängt von der Ansicht ab
+}
+
+/**
+ * Ansicht für ein Werkzeug (Entzerren, Maßstab: Original; Maß prüfen, Radieren: Ergebnis). Am Handy zeigt
+ * es nur dieses Bild und stellt beim Beenden die vorige Ansicht wieder her (außer der Nutzer hat inzwischen
+ * selbst umgeschaltet); am Desktop wird nur aus der Ansicht ohne dieses Bild auf „Geteilt“ gewechselt.
+ */
+function toolView(on, mode) {
+  if (on) {
+    if (MOBILE.matches) {
+      if (state.viewMode !== mode) {
+        if (state.toolPrevView == null) state.toolPrevView = state.viewMode;
+        setViewMode(mode);
+      }
+    } else if (state.viewMode === (mode === 'original' ? 'result' : 'original')) setViewMode('split');
+    return;
+  }
+  if (state.perspEdit || state.scaleTool || state.checkTool || state.erasePaint) return; // nächstes Werkzeug aktiv
+  const prev = state.toolPrevView;
+  state.toolPrevView = null;
+  if (prev && MOBILE.matches && prev !== state.viewMode) setViewMode(prev);
 }
 
 // Handy: Ansicht je Seite – beim Bearbeiten Original und Ergebnis zum Vergleichen, in der großen Vorschau
@@ -7814,11 +7863,13 @@ function eyedropSample(img, e, from = null, span = 0) {
   // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
   // (from: andere Quelle, z. B. das unveränderte Foto beim Ecken anpassen)
   const bmp = from || state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
-  const f = imageFractionFromEvent(img, e);
   const fc = imageFractionClamped(img, e);
+  // Ecken anpassen (from): Punkte dürfen etwas außerhalb des Fotos liegen – dann zeigt die Lupe den Rand
+  // (außerhalb durchsichtig); Pipette und Farbklick nur im Bild
+  const f = from && fc ? imageFractionRaw(img, e) : imageFractionFromEvent(img, e);
   if (!bmp || !f || !fc) return null;
-  const px = Math.min(bmp.width - 1, Math.floor(f.x * bmp.width));
-  const py = Math.min(bmp.height - 1, Math.floor(f.y * bmp.height));
+  const px = Math.floor(from ? f.x * bmp.width : Math.min(bmp.width - 1, f.x * bmp.width));
+  const py = Math.floor(from ? f.y * bmp.height : Math.min(bmp.height - 1, f.y * bmp.height));
   const size = loupeSize(e, bmp.width / fc.dw, span), r = size >> 1;
   if (eyedropCanvas.width !== size) eyedropCanvas.width = eyedropCanvas.height = size;
   const ctx = eyedropCanvas.getContext('2d', { willReadFrequently: true });
@@ -8395,6 +8446,7 @@ function bindMerge() {
 function bindView() {
   for (const btn of $$('#view-mode button')) {
     btn.addEventListener('click', () => {
+      state.toolPrevView = null; // selbst umgeschaltet: beim Beenden eines Werkzeugs so lassen
       setViewMode(btn.dataset.value);
       // Handy: jede Seite der Leiste unten merkt sich ihre Ansicht
       if (MOBILE.matches && mobileViewModes[document.body.dataset.mtab]) mobileViewModes[document.body.dataset.mtab] = btn.dataset.value;
@@ -8595,10 +8647,6 @@ function setZoomValue(value, anchor = null) {
 }
 
 /**
- * Klickpunkte (Plus/Minus) als eigene Ebene über dem Original – unabhängig von
- * Bildgröße und Zoom immer gleich groß und sofort sichtbar.
- */
-/**
  * Handy: Bild unter einen offenen Werkzeug-Kasten (Maßstab, Entzerren, Maß prüfen, Radieren) rücken,
  * sonst verdeckt er obere Ecken und Punkte. Das Bild passt sich per CSS (object-fit) an.
  */
@@ -8613,6 +8661,10 @@ function fitPanesUnderBoxes() {
   if (changed) { renderMarkers(); renderEraseLayer(); }
 }
 
+/**
+ * Klickpunkte (Plus/Minus) als eigene Ebene über dem Original – unabhängig von
+ * Bildgröße und Zoom immer gleich groß und sofort sichtbar.
+ */
 function renderMarkers() {
   renderEraseLayer();
   renderCheckLayer();
@@ -9036,7 +9088,7 @@ bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
 $('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); });
-window.addEventListener('resize', renderMarkers);
+window.addEventListener('resize', () => { fitPanesUnderBoxes(); renderMarkers(); });
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();
 bindView();

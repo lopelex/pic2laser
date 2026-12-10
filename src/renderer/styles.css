@@ -1481,6 +1481,8 @@ input[type=color].cpop-open, input[type=color].picking { outline: 2px solid var(
   .panes[data-view=original] #pane-original .scale-box,
   .panes[data-view=result] #pane-result .scale-box { top: 76px; }
   .pane > .pane-tool, .pane > .pane-tools { right: 8px; }
+  /* Entzerren-Kasten am Handy ohne Hinweistext (spart eine Zeile, das Bild bleibt größer) */
+  #persp-quick-hint { display: none; }
   .busy { top: auto; bottom: 8px; }
   .dropzone { padding-top: 48px; }
   /* Statuszeile liegt am Handy direkt in der Vorschau (bindMobileTabs) */

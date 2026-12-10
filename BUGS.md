@@ -443,6 +443,14 @@ schmale Linien (bis 12 px der scharfen Kopie) auf ihre Mitte ein – jetzt 35,96
 die Umrisslinie selbst (aus der Maske 799 statt 800 Bildpunkte breit). Größere Unterschiede zwischen Original
 und Ergebnis kommen vom **Abstand** der Umrisslinie oder von der Freistellmaske, die neben der Kante liegt.
 
+## Maß prüfen ließ „Ecken anpassen“ verdeckt weiterlaufen; Handy-Ansicht blieb nach dem Werkzeug – ✅ behoben
+**Ort:** `src/renderer/app.js` (`setCheckTool`, `toolView`). **So tritt es auf:** „Ecken anpassen“ an, dann
+**Maß prüfen**; bzw. am Handy in „Geteilt“ **Maßstab** oder **Maß prüfen** öffnen und mit **Fertig** beenden.
+**Folgen:** Ecken anpassen blieb aktiv (am Handy im ausgeblendeten Original), das erste Esc beendete es statt
+der Messung, das Original zeigte weiter das unveränderte Foto. Nach Fertig blieb das Handy auf „Original“ bzw.
+„Ergebnis“, das andere Bild war erst nach Umschalten von Hand wieder zu sehen. **Lösung:** Maß prüfen beendet
+Ecken anpassen; am Handy kommt nach dem Werkzeug die vorige Ansicht zurück (außer man hat selbst umgeschaltet).
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
