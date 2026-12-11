@@ -467,6 +467,15 @@ dieses Bild als neues Original, die Arbeit am alten Bild (Ecken, Klickpunkte) wa
 direkt nach dem Loslassen der mittleren Taste wird ignoriert; Strg+V lädt weiter ein Bild aus der
 Zwischenablage.
 
+## Kreis rastet bei Scheiben mit dunklem Rand zu groß ein – ✅ behoben
+**Ort:** `src/renderer/app.js` (`makeSnapper` → `fit`, `rimCircle`). **So tritt es auf:** Maßstab → Kreis auf einer
+schräg fotografierten Holzscheibe mit Brandkante (Einkaufswagen-Chip). **Folgen:** Um die Oberseite liegt ein dunkler
+Rand aus Seitenkante, Brandkante und Schatten, unten bis 20 px breit, oben kaum sichtbar. Das Einrasten nahm die
+häufigere Kantenrichtung, hier Rand → Hintergrund; dieser Umriss ist nicht rund, der Kreis lag unten und rechts
+außerhalb der Scheibe, der Durchmesser war 1,5 % zu groß. **Lösung:** Je Strahl wird geprüft, ob vor der Außenkante ein
+deutlich dunkleres Band liegt; dann gilt seine Innenkante (Oberseite → Rand). Helle Maserung oder Schrift bestehen
+die Prüfung nicht.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

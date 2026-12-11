@@ -5289,18 +5289,71 @@ function makeSnapper(src, reach) {
         }
         return c && { cx: win.toX(c.cx), cy: win.toY(c.cy), r: c.r / win.k, n: use.length };
       };
-      let pts = sample(c0, margin, 0);
-      // nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur
-      const sign = Math.sign(pts.reduce((s, p) => s + p.sign, 0)) || 1;
-      const onLine = pts.filter((p) => !p.sign).length;
-      pts = pts.filter((p) => (onLine * 2 > pts.length ? !p.sign : p.sign === sign));
-      if (pts.length < Math.max(12, N / 4)) return null;
-      let c = solve(pts);
+      const minPts = Math.max(12, N / 4);
+      // je Richtung: Kreis durch die Kanten, dann zweiter Durchgang eng um den gefundenen Kreis
+      const fitSign = (sign) => {
+        let pts = sample(c0, margin, sign);
+        if (!sign) pts = pts.filter((p) => !p.sign);
+        if (pts.length < minPts) return null;
+        let c = solve(pts);
+        if (!c) return null;
+        let pts2 = sample(c, Math.max(3, 0.06 * c.r), sign);
+        if (!sign) pts2 = pts2.filter((p) => !p.sign);
+        if (pts2.length >= minPts) c = solve(pts2) || c;
+        return c;
+      };
+      // Dunkler (s = −1) bzw. heller (s = +1) Rand vor der Außenkante: je Strahl vom Mittelpunkt von c die Außenkante
+      // (Richtung −s) und davor die stärkste Kante in Richtung s. Ist das Band dazwischen deutlich dunkler bzw. heller
+      // als die Fläche innen, ist es ein Rand (Seitenkante, Brandkante, Schatten) und seine Innenkante gilt, sonst die
+      // Außenkante. Helle Streifen in Maserung oder Schrift bestehen die Prüfung nicht: dort ist das Band wie die Fläche.
+      const rimCircle = (c, s) => {
+        const cu = win.toU(c.cx), cv = win.toV(c.cy), r = c.r * win.k;
+        const at = (q, dx, dy) => bilinear(win.g, win.w, win.h, cu + q * dx, cv + q * dy);
+        const sorted = (q0, q1, dx, dy) => {
+          const out = [];
+          for (let q = q0; q <= q1; q += 0.5) out.push(at(q, dx, dy));
+          return out.sort((x, y) => x - y);
+        };
+        const pts = [];
+        let rims = 0;
+        for (let a = 0; a < N; a++) {
+          const th = (a / N) * 2 * Math.PI, dx = Math.cos(th), dy = Math.sin(th);
+          const eo = edgeOnRay(win, cu, cv, dx, dy, r - Math.max(3, 0.03 * r), r + Math.max(3, 0.03 * r), r, -s);
+          if (!eo) continue;
+          let t = eo.t;
+          const ei = edgeOnRay(win, cu, cv, dx, dy, Math.max(0.5, eo.t - 0.085 * r), eo.t - 1, eo.t, s);
+          if (ei && eo.t - ei.t >= 1.5) {
+            const face = sorted(Math.max(0, ei.t - 0.15 * r), ei.t - 2, dx, dy), band = sorted(ei.t + 0.5, eo.t - 0.5, dx, dy);
+            if (face.length && band.length && s * (band[Math.floor(band.length * (s < 0 ? 0.75 : 0.25))] - face[face.length >> 1]) >= 0.04) {
+              t = ei.t;
+              rims++;
+            }
+          }
+          pts.push({ u: cu + t * dx, v: cv + t * dy });
+        }
+        if (rims < 4 || pts.length < minPts) return null;
+        return solve(pts);
+      };
+      const all = sample(c0, margin, 0);
+      const onLine = all.filter((p) => !p.sign).length;
+      let c;
+      if (onLine * 2 > all.length) c = fitSign(0); // schmale Linie: ihre Mitte
+      else {
+        // Nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur:
+        // die häufigere Richtung.
+        const major = Math.sign(all.reduce((s, p) => s + p.sign, 0)) || 1;
+        c = fitSign(major);
+        if (!c) c = fitSign(-major);
+        else {
+          // Bei Fotos liegt um die Oberseite oft ein schmaler dunkler Rand (Seitenkante, Brandkante, Schatten),
+          // je nach Blickwinkel unterschiedlich breit. Die häufigere Richtung ist dann oft Rand → Hintergrund,
+          // und dieser äußere Umriss ist nicht rund. Wo knapp innerhalb (bis 8,5 %) ein solcher Rand liegt, gilt
+          // seine Innenkante (Oberseite → Rand), sonst die Außenkante; durch diese Punkte geht der neue Kreis.
+          const rc = rimCircle(c, -major);
+          if (rc && rc.r < c.r && Math.hypot(c.cx - rc.cx, c.cy - rc.cy) < 0.05 * c.r && c.r - rc.r < 0.085 * c.r) c = rc;
+        }
+      }
       if (!c) return null;
-      // zweiter Durchgang eng um den gefundenen Kreis
-      let pts2 = sample(c, Math.max(3, 0.06 * c.r), onLine * 2 > pts.length ? 0 : sign);
-      if (onLine * 2 > pts.length) pts2 = pts2.filter((p) => !p.sign);
-      if (pts2.length >= Math.max(12, N / 4)) c = solve(pts2) || c;
       if (Math.abs(c.r - c0.r) > 0.35 * c0.r || Math.hypot(c.cx - c0.cx, c.cy - c0.cy) > 0.35 * c0.r) return null;
       const p = P.map(([x, y]) => {
         const th = Math.atan2(y - c.cy, x - c.cx);

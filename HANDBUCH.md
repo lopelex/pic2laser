@@ -442,7 +442,8 @@ Flecken vom Hintergrund.
        werden grün. Strecken-Enden rücken dabei nur entlang der Strecke auf die Kante – so misst du den
        Abstand zweier Kanten wie mit einem Messschieber, auch wenn du nicht genau triffst. Ein Kreis wird
        nach dem dritten Punkt ringsum an den Rand angepasst (grüner Kreis, „Kante ✓“) – bei Bohrungen und
-       Münzen deutlich genauer als drei Klicks, Schrift oder Kerben am Rand stören kaum. **Alt** gedrückt
+       Münzen deutlich genauer als drei Klicks, Schrift oder Kerben am Rand stören kaum. Hat die Scheibe einen dunklen Rand
+       (Seitenkante, Brandkante, Schatten), gilt die Kante der Oberseite. **Alt** gedrückt
        halten setzt einen Punkt frei, ohne Einrasten.
   3. Oben im Original unter **Soll** bzw. **Soll Ø** das echte Maß in mm eintragen und **Skalieren** (oder
      Enter) drücken. Pic2Laser setzt die Breite so, dass Strecke bzw. Durchmesser genau dieses Maß bekommt.
