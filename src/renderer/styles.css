@@ -274,6 +274,11 @@ details.advanced > summary:hover { color: var(--text); }
   width: calc(100% * var(--zoom));
   height: calc(100% * var(--zoom));
   object-fit: contain;
+  /* unter 100 % Zoom mittig in der Ansicht (top/left in % beziehen sich auf den Scrollbereich);
+     auf ganze Pixel gerundet, weil die Punkte-Ebenen mit offsetLeft/offsetTop rechnen */
+  position: relative;
+  left: round(calc(50% * max(0, 1 - var(--zoom))), 1px);
+  top: round(calc(50% * max(0, 1 - var(--zoom))), 1px);
 }
 .pane-scroll img:not([src]), .pane-scroll img[src=""] { visibility: hidden; }
 .pane-scroll img.pixelated { image-rendering: pixelated; }

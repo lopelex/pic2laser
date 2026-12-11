@@ -19,7 +19,7 @@ Alle KI-Funktionen laufen lokal und offline.
   Bei mehreren Kameras lässt sich die Kamera wählen, die Auswahl bleibt gespeichert.
 - **Vorschau:** Original und Ergebnis nebeneinander oder einzeln, aktualisiert sich bei jeder
   Änderung automatisch.
-- **Zoom:** Mausrad zoomt stufenlos (100–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
+- **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
   zwei Finger verschieben. Knöpfe + / − / Einpassen.
 - **Verschieben:** In Original und Ergebnis mit gedrückter linker (oder mittlerer) Maustaste.
   Beide Ansichten laufen synchron.

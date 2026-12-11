@@ -181,7 +181,8 @@ function saveUi() {
 }
 // Die App startet immer im Bereich „Lasern“; „Sticken“ gilt nur bis zum Beenden
 ui.presetTab = 'laser';
-const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16];
+const ZOOM_MIN = 0.5; // kleiner als Einpassen: Rand um das Bild, z. B. für Punkte am Bildrand
 const ZOOM_MAX = 16;
 
 const MODE_HINTS = {
@@ -8456,7 +8457,7 @@ function bindView() {
 
   // Knöpfe: zur nächsten Zoomstufe, Mittelpunkt der Ansicht bleibt stehen
   $('#zoom-in').addEventListener('click', () => setZoomValue(ZOOM_STEPS.find((z) => z > state.zoom + 0.01) ?? ZOOM_MAX));
-  $('#zoom-out').addEventListener('click', () => setZoomValue([...ZOOM_STEPS].reverse().find((z) => z < state.zoom - 0.01) ?? 1));
+  $('#zoom-out').addEventListener('click', () => setZoomValue([...ZOOM_STEPS].reverse().find((z) => z < state.zoom - 0.01) ?? ZOOM_MIN));
   $('#zoom-fit').addEventListener('click', () => setZoomValue(1));
 
   // Mausrad zoomt auf die Mausposition (Trackpad: Pinch zoomt, zwei Finger verschieben)
@@ -8615,16 +8616,12 @@ function bindView() {
   });
 }
 
-function setZoom(i) {
-  setZoomValue(ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, i))]);
-}
-
 /**
  * Stufenloser Zoom. anchor = { scroller, x, y }: Der Bildpunkt unter (x, y) bleibt stehen.
  * Ohne anchor bleibt die Mitte der Ansicht stehen.
  */
 function setZoomValue(value, anchor = null) {
-  const z = Math.max(1, Math.min(ZOOM_MAX, value));
+  const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value));
   const scroller = anchor?.scroller || $$('.pane-scroll').find((el) => el.offsetParent) || $('.pane-scroll');
   const img = scroller.querySelector('img');
   const rect = scroller.getBoundingClientRect();
@@ -8647,18 +8644,46 @@ function setZoomValue(value, anchor = null) {
 }
 
 /**
- * Handy: Bild unter einen offenen Werkzeug-Kasten (Maßstab, Entzerren, Maß prüfen, Radieren) rücken,
- * sonst verdeckt er obere Ecken und Punkte. Das Bild passt sich per CSS (object-fit) an.
+ * Bild unter einen offenen Werkzeug-Kasten (Maßstab, Entzerren, Maß prüfen, Radieren) rücken,
+ * sonst verdeckt er obere Ecken und Punkte. Der Abstand oben verkleinert den Bildbereich; das Bild
+ * passt sich per CSS (object-fit) an. Bei Zoom über 100 % ändert sich damit auch die Bildgröße,
+ * deshalb bleibt der Bildpunkt in der Mitte der Ansicht stehen.
+ * Am PC bekommen alle sichtbaren Bilder denselben Abstand, damit Original und Ergebnis in „Geteilt“
+ * gleich groß bleiben (der Kasten liegt nur in einem davon). Am Handy liegen sie übereinander,
+ * dort rückt nur das Bild mit dem Kasten.
  */
 function fitPanesUnderBoxes() {
-  let changed = false;
-  for (const pane of $$('#pane-original, #pane-result')) {
-    const scroll = pane.querySelector('.pane-scroll');
+  const panes = $$('#pane-original, #pane-result');
+  const pads = panes.map((pane) => {
     const box = [...pane.querySelectorAll(':scope > .scale-box')].find((b) => !b.hidden);
-    const pad = MOBILE.matches && box && pane.offsetParent ? `${Math.round(box.offsetTop + box.offsetHeight + 6)}px` : '';
-    if (scroll.style.paddingTop !== pad) { scroll.style.paddingTop = pad; changed = true; }
+    return box && pane.offsetParent ? Math.round(box.offsetTop + box.offsetHeight + 6) : 0;
+  });
+  const common = Math.max(0, ...pads);
+  const changes = [];
+  panes.forEach((pane, i) => {
+    const scroll = pane.querySelector('.pane-scroll');
+    const px = MOBILE.matches ? pads[i] : (pane.offsetParent ? common : 0);
+    const pad = px ? `${px}px` : '';
+    if (scroll.style.paddingTop === pad) return;
+    // Bildpunkt in der Mitte der Ansicht vor der Änderung merken
+    const img = scroll.querySelector('img');
+    const view = scroll.getBoundingClientRect();
+    const before = img.getBoundingClientRect();
+    const cx = view.left + view.width / 2, cy = view.top + view.height / 2;
+    changes.push({
+      scroll, img, cx, cy,
+      fx: before.width ? (cx - before.left) / before.width : 0.5,
+      fy: before.height ? (cy - before.top) / before.height : 0.5,
+    });
+    scroll.style.paddingTop = pad;
+  });
+  if (!changes.length) return;
+  for (const { scroll, img, cx, cy, fx, fy } of changes) {
+    const after = img.getBoundingClientRect();
+    scroll.scrollLeft += after.left + fx * after.width - cx;
+    scroll.scrollTop += after.top + fy * after.height - cy;
   }
-  if (changed) { renderMarkers(); renderEraseLayer(); }
+  renderMarkers();
 }
 
 /**
@@ -9089,11 +9114,16 @@ bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
 $('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); });
 window.addEventListener('resize', () => { fitPanesUnderBoxes(); renderMarkers(); });
+// Kästen ändern ihre Höhe auch durch Text (z. B. Messwert, der umbricht): Abstand darunter nachziehen
+if (typeof ResizeObserver !== 'undefined') {
+  const boxObserver = new ResizeObserver(() => fitPanesUnderBoxes());
+  for (const box of $$('.pane > .scale-box')) boxObserver.observe(box);
+}
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();
 bindView();
 syncControls();
-setZoom(0);
+setZoomValue(1);
 refreshHistory();
 refreshSystem().then(renderModels);
 refreshModels();

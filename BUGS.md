@@ -451,6 +451,14 @@ der Messung, das Original zeigte weiter das unveränderte Foto. Nach Fertig blie
 „Ergebnis“, das andere Bild war erst nach Umschalten von Hand wieder zu sehen. **Lösung:** Maß prüfen beendet
 Ecken anpassen; am Handy kommt nach dem Werkzeug die vorige Ansicht zurück (außer man hat selbst umgeschaltet).
 
+## Entzerren-Punkte am oberen Bildrand unter dem Werkzeug-Kasten – ✅ behoben
+**Ort:** `src/renderer/app.js` (`fitPanesUnderBoxes`, `setZoomValue`). **So tritt es auf:** Am PC Foto mit
+Fläche bis an den oberen Rand laden, **Entzerren** öffnen (oder Maßstab, Maß prüfen, Radieren). **Folgen:**
+Der Kasten liegt über dem oberen Teil des Bildes; Ecken und die gelben Mittelpunkte darunter waren nicht
+greifbar. Kleiner als „Einpassen“ (100 %) ließ sich nicht zoomen. **Lösung:** Das Bild rückt jetzt auch am PC
+unter einen offenen Kasten (vorher nur am Handy). Zoom geht bis 50 % herunter, das Bild bleibt dann mittig in
+Original und Ergebnis, so liegen Punkte am Bildrand frei.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

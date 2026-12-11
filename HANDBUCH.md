@@ -142,7 +142,7 @@ geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden d
 ### Vorschau (Mitte)
 
 - **Geteilt | Original | Ergebnis:** beide Bilder nebeneinander oder eines groß.
-- **Zoom:** Mausrad zoomt stufenlos (100–1600 %) auf die Mausposition; Trackpad: Pinch zoomt, zwei Finger
+- **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt, zwei Finger
   verschieben. Knöpfe **−**, **+** und **Einpassen**.
 - **Verschieben:** in Original und Ergebnis mit gedrückter linker (oder mittlerer) Maustaste.
   Beide Ansichten laufen synchron.
@@ -885,7 +885,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 
 | Eingabe | Funktion | Hinweis |
 |---|---|---|
-| **Mausrad** | Zoom | stufenlos 100–1600 %, auf die Mausposition; Original und Ergebnis zoomen gemeinsam |
+| **Mausrad** | Zoom | stufenlos 50–1600 %, auf die Mausposition; Original und Ergebnis zoomen gemeinsam |
 | **Strg + Mausrad** | Zoom | auch für Mäuse mit fein rastendem Rad |
 | **Pinch** (zwei Finger spreizen) | Zoom | Trackpad |
 | **Zwei Finger wischen** | Verschieben | Trackpad |
