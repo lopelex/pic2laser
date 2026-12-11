@@ -5,6 +5,21 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.4 – 11.12.2026
+
+### Neu
+- **Zoom bis 50 %:** Die Vorschau lässt sich kleiner als „Einpassen“ zoomen (Knöpfe, Mausrad, Pinch). Das Bild
+  steht dann mittig in Original und Ergebnis, Punkte am Bildrand liegen frei.
+
+### Behoben
+- **Werkzeug-Kästen am PC:** Ist Entzerren, Maßstab, Maß prüfen oder Radieren offen, rückt das Bild unter den
+  Kasten – Ecken und Punkte am oberen Rand sind wieder greifbar. Original und Ergebnis bleiben gleich groß, die
+  Bildmitte bleibt beim Öffnen stehen.
+- **Mittlere Maustaste (Linux):** Verschieben mit der mittleren Taste ersetzt nicht mehr das Original durch
+  ein Bild aus der Zwischenablage.
+- **Kreis einrasten:** Bei Scheiben mit dunklem Rand (Seitenkante, Brandkante, Schatten) rastet der Kreis auf
+  der Kante der Oberseite ein; vorher war der Durchmesser bei schräg fotografierten Scheiben etwa 1,5 % zu groß.
+
 ## 1.32.3 – 10.12.2026
 
 ### Neu
