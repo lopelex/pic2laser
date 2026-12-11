@@ -451,6 +451,31 @@ der Messung, das Original zeigte weiter das unveränderte Foto. Nach Fertig blie
 „Ergebnis“, das andere Bild war erst nach Umschalten von Hand wieder zu sehen. **Lösung:** Maß prüfen beendet
 Ecken anpassen; am Handy kommt nach dem Werkzeug die vorige Ansicht zurück (außer man hat selbst umgeschaltet).
 
+## Entzerren-Punkte am oberen Bildrand unter dem Werkzeug-Kasten – ✅ behoben
+**Ort:** `src/renderer/app.js` (`fitPanesUnderBoxes`, `setZoomValue`). **So tritt es auf:** Am PC Foto mit
+Fläche bis an den oberen Rand laden, **Entzerren** öffnen (oder Maßstab, Maß prüfen, Radieren). **Folgen:**
+Der Kasten liegt über dem oberen Teil des Bildes; Ecken und die gelben Mittelpunkte darunter waren nicht
+greifbar. Kleiner als „Einpassen“ (100 %) ließ sich nicht zoomen. **Lösung:** Das Bild rückt jetzt auch am PC
+unter einen offenen Kasten (vorher nur am Handy). Zoom geht bis 50 % herunter, das Bild bleibt dann mittig in
+Original und Ergebnis, so liegen Punkte am Bildrand frei.
+
+## Verschieben mit der mittleren Maustaste ersetzt das Original (Linux) – ✅ behoben
+**Ort:** `src/renderer/app.js` (`bindDragDrop`, Einfügen aus der Zwischenablage). **So tritt es auf:** Unter
+Linux ein Bild in der Zwischenablage (z. B. ein Screenshot), dann in der Vorschau mit der mittleren Maustaste
+verschieben. **Folgen:** Beim Loslassen fügt Linux die Zwischenablage ein (Middle-Click-Paste); die App lud
+dieses Bild als neues Original, die Arbeit am alten Bild (Ecken, Klickpunkte) war weg. **Lösung:** Einfügen
+direkt nach dem Loslassen der mittleren Taste wird ignoriert; Strg+V lädt weiter ein Bild aus der
+Zwischenablage.
+
+## Kreis rastet bei Scheiben mit dunklem Rand zu groß ein – ✅ behoben
+**Ort:** `src/renderer/app.js` (`makeSnapper` → `fit`, `rimCircle`). **So tritt es auf:** Maßstab → Kreis auf einer
+schräg fotografierten Holzscheibe mit Brandkante (Einkaufswagen-Chip). **Folgen:** Um die Oberseite liegt ein dunkler
+Rand aus Seitenkante, Brandkante und Schatten, unten bis 20 px breit, oben kaum sichtbar. Das Einrasten nahm die
+häufigere Kantenrichtung, hier Rand → Hintergrund; dieser Umriss ist nicht rund, der Kreis lag unten und rechts
+außerhalb der Scheibe, der Durchmesser war 1,5 % zu groß. **Lösung:** Je Strahl wird geprüft, ob vor der Außenkante ein
+deutlich dunkleres Band liegt; dann gilt seine Innenkante (Oberseite → Rand). Helle Maserung oder Schrift bestehen
+die Prüfung nicht.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

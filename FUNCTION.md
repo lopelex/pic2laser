@@ -19,7 +19,7 @@ Alle KI-Funktionen laufen lokal und offline.
   Bei mehreren Kameras lässt sich die Kamera wählen, die Auswahl bleibt gespeichert.
 - **Vorschau:** Original und Ergebnis nebeneinander oder einzeln, aktualisiert sich bei jeder
   Änderung automatisch.
-- **Zoom:** Mausrad zoomt stufenlos (100–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
+- **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
   zwei Finger verschieben. Knöpfe + / − / Einpassen.
 - **Verschieben:** In Original und Ergebnis mit gedrückter linker (oder mittlerer) Maustaste.
   Beide Ansichten laufen synchron.
@@ -413,6 +413,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   oft Schatten an der Kante. Beim Kreis zählen dann die Linienmitten statt einer Kantenrichtung. Fertiger Kreis (`fit`): 96 Strahlen vom Mittelpunkt, je Strahl stärkste Kante im Band
   ± max(25 % r, Suchradius), nur Kanten der vorherrschenden Richtung (hell→dunkel bzw. umgekehrt),
   Kreis nach kleinsten Quadraten (Kåsa) mit Ausreißer-Entfernung, zweiter Durchgang eng um den Kreis;
+  danach Rand-Prüfung (`rimCircle`): je Strahl vor der Außenkante die stärkste Kante der Gegenrichtung (bis 8,5 % r
+  innen); ist das Band dazwischen deutlich dunkler als die Fläche (Seitenkante, Brandkante, Schatten – bei schräg
+  fotografierten Scheiben unten breiter als oben), gilt dessen Innenkante, sonst die Außenkante. Holzscheibe mit
+  Brandkante: Ø vorher 1,5 % zu groß. Helle Maserung oder Schrift bestehen die Prüfung nicht (Band wie die Fläche);
   verworfen bei > 35 % Abweichung. Die drei Punkte werden mit ihren Winkeln auf den angepassten Kreis
   gesetzt (Datenformat bleibt). Bildquelle im Original: das Arbeitsbild (`lastLitBase`/`lastViewBase`/Quelle),
   im Ergebnis eine einmal je Vorschau-Adresse in voller Größe gerenderte Kopie (`resultSnapSource`, SVG

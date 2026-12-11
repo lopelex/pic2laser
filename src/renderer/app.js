@@ -181,7 +181,8 @@ function saveUi() {
 }
 // Die App startet immer im Bereich „Lasern“; „Sticken“ gilt nur bis zum Beenden
 ui.presetTab = 'laser';
-const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16];
+const ZOOM_MIN = 0.5; // kleiner als Einpassen: Rand um das Bild, z. B. für Punkte am Bildrand
 const ZOOM_MAX = 16;
 
 const MODE_HINTS = {
@@ -1728,7 +1729,15 @@ function bindDragDrop() {
     else toast('Keine Bilddatei erkannt.', true);
   });
 
+  // Linux: Loslassen der mittleren Maustaste fügt die Zwischenablage ein (Middle-Click-Paste).
+  // Beim Verschieben mit der mittleren Taste darf das kein neues Bild laden – nur Strg+V bzw. Menü.
+  let middleUpAt = -Infinity;
+  // pointerup statt mouseup: preventDefault beim Drücken (Verschieben) unterdrückt die Maus-Ereignisse
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 1) middleUpAt = performance.now();
+  }, true);
   window.addEventListener('paste', (e) => {
+    if (performance.now() - middleUpAt < 500) { e.preventDefault(); return; }
     const file = Array.from(e.clipboardData?.files || []).find((f) => f.type.startsWith('image/'));
     if (file) readFile(file);
   });
@@ -5280,18 +5289,71 @@ function makeSnapper(src, reach) {
         }
         return c && { cx: win.toX(c.cx), cy: win.toY(c.cy), r: c.r / win.k, n: use.length };
       };
-      let pts = sample(c0, margin, 0);
-      // nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur
-      const sign = Math.sign(pts.reduce((s, p) => s + p.sign, 0)) || 1;
-      const onLine = pts.filter((p) => !p.sign).length;
-      pts = pts.filter((p) => (onLine * 2 > pts.length ? !p.sign : p.sign === sign));
-      if (pts.length < Math.max(12, N / 4)) return null;
-      let c = solve(pts);
+      const minPts = Math.max(12, N / 4);
+      // je Richtung: Kreis durch die Kanten, dann zweiter Durchgang eng um den gefundenen Kreis
+      const fitSign = (sign) => {
+        let pts = sample(c0, margin, sign);
+        if (!sign) pts = pts.filter((p) => !p.sign);
+        if (pts.length < minPts) return null;
+        let c = solve(pts);
+        if (!c) return null;
+        let pts2 = sample(c, Math.max(3, 0.06 * c.r), sign);
+        if (!sign) pts2 = pts2.filter((p) => !p.sign);
+        if (pts2.length >= minPts) c = solve(pts2) || c;
+        return c;
+      };
+      // Dunkler (s = −1) bzw. heller (s = +1) Rand vor der Außenkante: je Strahl vom Mittelpunkt von c die Außenkante
+      // (Richtung −s) und davor die stärkste Kante in Richtung s. Ist das Band dazwischen deutlich dunkler bzw. heller
+      // als die Fläche innen, ist es ein Rand (Seitenkante, Brandkante, Schatten) und seine Innenkante gilt, sonst die
+      // Außenkante. Helle Streifen in Maserung oder Schrift bestehen die Prüfung nicht: dort ist das Band wie die Fläche.
+      const rimCircle = (c, s) => {
+        const cu = win.toU(c.cx), cv = win.toV(c.cy), r = c.r * win.k;
+        const at = (q, dx, dy) => bilinear(win.g, win.w, win.h, cu + q * dx, cv + q * dy);
+        const sorted = (q0, q1, dx, dy) => {
+          const out = [];
+          for (let q = q0; q <= q1; q += 0.5) out.push(at(q, dx, dy));
+          return out.sort((x, y) => x - y);
+        };
+        const pts = [];
+        let rims = 0;
+        for (let a = 0; a < N; a++) {
+          const th = (a / N) * 2 * Math.PI, dx = Math.cos(th), dy = Math.sin(th);
+          const eo = edgeOnRay(win, cu, cv, dx, dy, r - Math.max(3, 0.03 * r), r + Math.max(3, 0.03 * r), r, -s);
+          if (!eo) continue;
+          let t = eo.t;
+          const ei = edgeOnRay(win, cu, cv, dx, dy, Math.max(0.5, eo.t - 0.085 * r), eo.t - 1, eo.t, s);
+          if (ei && eo.t - ei.t >= 1.5) {
+            const face = sorted(Math.max(0, ei.t - 0.15 * r), ei.t - 2, dx, dy), band = sorted(ei.t + 0.5, eo.t - 0.5, dx, dy);
+            if (face.length && band.length && s * (band[Math.floor(band.length * (s < 0 ? 0.75 : 0.25))] - face[face.length >> 1]) >= 0.04) {
+              t = ei.t;
+              rims++;
+            }
+          }
+          pts.push({ u: cu + t * dx, v: cv + t * dy });
+        }
+        if (rims < 4 || pts.length < minPts) return null;
+        return solve(pts);
+      };
+      const all = sample(c0, margin, 0);
+      const onLine = all.filter((p) => !p.sign).length;
+      let c;
+      if (onLine * 2 > all.length) c = fitSign(0); // schmale Linie: ihre Mitte
+      else {
+        // Nur Kanten derselben Richtung (hell → dunkel bzw. umgekehrt) – andere sind Schrift oder Struktur:
+        // die häufigere Richtung.
+        const major = Math.sign(all.reduce((s, p) => s + p.sign, 0)) || 1;
+        c = fitSign(major);
+        if (!c) c = fitSign(-major);
+        else {
+          // Bei Fotos liegt um die Oberseite oft ein schmaler dunkler Rand (Seitenkante, Brandkante, Schatten),
+          // je nach Blickwinkel unterschiedlich breit. Die häufigere Richtung ist dann oft Rand → Hintergrund,
+          // und dieser äußere Umriss ist nicht rund. Wo knapp innerhalb (bis 8,5 %) ein solcher Rand liegt, gilt
+          // seine Innenkante (Oberseite → Rand), sonst die Außenkante; durch diese Punkte geht der neue Kreis.
+          const rc = rimCircle(c, -major);
+          if (rc && rc.r < c.r && Math.hypot(c.cx - rc.cx, c.cy - rc.cy) < 0.05 * c.r && c.r - rc.r < 0.085 * c.r) c = rc;
+        }
+      }
       if (!c) return null;
-      // zweiter Durchgang eng um den gefundenen Kreis
-      let pts2 = sample(c, Math.max(3, 0.06 * c.r), onLine * 2 > pts.length ? 0 : sign);
-      if (onLine * 2 > pts.length) pts2 = pts2.filter((p) => !p.sign);
-      if (pts2.length >= Math.max(12, N / 4)) c = solve(pts2) || c;
       if (Math.abs(c.r - c0.r) > 0.35 * c0.r || Math.hypot(c.cx - c0.cx, c.cy - c0.cy) > 0.35 * c0.r) return null;
       const p = P.map(([x, y]) => {
         const th = Math.atan2(y - c.cy, x - c.cx);
@@ -8456,7 +8518,7 @@ function bindView() {
 
   // Knöpfe: zur nächsten Zoomstufe, Mittelpunkt der Ansicht bleibt stehen
   $('#zoom-in').addEventListener('click', () => setZoomValue(ZOOM_STEPS.find((z) => z > state.zoom + 0.01) ?? ZOOM_MAX));
-  $('#zoom-out').addEventListener('click', () => setZoomValue([...ZOOM_STEPS].reverse().find((z) => z < state.zoom - 0.01) ?? 1));
+  $('#zoom-out').addEventListener('click', () => setZoomValue([...ZOOM_STEPS].reverse().find((z) => z < state.zoom - 0.01) ?? ZOOM_MIN));
   $('#zoom-fit').addEventListener('click', () => setZoomValue(1));
 
   // Mausrad zoomt auf die Mausposition (Trackpad: Pinch zoomt, zwei Finger verschieben)
@@ -8615,16 +8677,12 @@ function bindView() {
   });
 }
 
-function setZoom(i) {
-  setZoomValue(ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, i))]);
-}
-
 /**
  * Stufenloser Zoom. anchor = { scroller, x, y }: Der Bildpunkt unter (x, y) bleibt stehen.
  * Ohne anchor bleibt die Mitte der Ansicht stehen.
  */
 function setZoomValue(value, anchor = null) {
-  const z = Math.max(1, Math.min(ZOOM_MAX, value));
+  const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value));
   const scroller = anchor?.scroller || $$('.pane-scroll').find((el) => el.offsetParent) || $('.pane-scroll');
   const img = scroller.querySelector('img');
   const rect = scroller.getBoundingClientRect();
@@ -8647,18 +8705,46 @@ function setZoomValue(value, anchor = null) {
 }
 
 /**
- * Handy: Bild unter einen offenen Werkzeug-Kasten (Maßstab, Entzerren, Maß prüfen, Radieren) rücken,
- * sonst verdeckt er obere Ecken und Punkte. Das Bild passt sich per CSS (object-fit) an.
+ * Bild unter einen offenen Werkzeug-Kasten (Maßstab, Entzerren, Maß prüfen, Radieren) rücken,
+ * sonst verdeckt er obere Ecken und Punkte. Der Abstand oben verkleinert den Bildbereich; das Bild
+ * passt sich per CSS (object-fit) an. Bei Zoom über 100 % ändert sich damit auch die Bildgröße,
+ * deshalb bleibt der Bildpunkt in der Mitte der Ansicht stehen.
+ * Am PC bekommen alle sichtbaren Bilder denselben Abstand, damit Original und Ergebnis in „Geteilt“
+ * gleich groß bleiben (der Kasten liegt nur in einem davon). Am Handy liegen sie übereinander,
+ * dort rückt nur das Bild mit dem Kasten.
  */
 function fitPanesUnderBoxes() {
-  let changed = false;
-  for (const pane of $$('#pane-original, #pane-result')) {
-    const scroll = pane.querySelector('.pane-scroll');
+  const panes = $$('#pane-original, #pane-result');
+  const pads = panes.map((pane) => {
     const box = [...pane.querySelectorAll(':scope > .scale-box')].find((b) => !b.hidden);
-    const pad = MOBILE.matches && box && pane.offsetParent ? `${Math.round(box.offsetTop + box.offsetHeight + 6)}px` : '';
-    if (scroll.style.paddingTop !== pad) { scroll.style.paddingTop = pad; changed = true; }
+    return box && pane.offsetParent ? Math.round(box.offsetTop + box.offsetHeight + 6) : 0;
+  });
+  const common = Math.max(0, ...pads);
+  const changes = [];
+  panes.forEach((pane, i) => {
+    const scroll = pane.querySelector('.pane-scroll');
+    const px = MOBILE.matches ? pads[i] : (pane.offsetParent ? common : 0);
+    const pad = px ? `${px}px` : '';
+    if (scroll.style.paddingTop === pad) return;
+    // Bildpunkt in der Mitte der Ansicht vor der Änderung merken
+    const img = scroll.querySelector('img');
+    const view = scroll.getBoundingClientRect();
+    const before = img.getBoundingClientRect();
+    const cx = view.left + view.width / 2, cy = view.top + view.height / 2;
+    changes.push({
+      scroll, img, cx, cy,
+      fx: before.width ? (cx - before.left) / before.width : 0.5,
+      fy: before.height ? (cy - before.top) / before.height : 0.5,
+    });
+    scroll.style.paddingTop = pad;
+  });
+  if (!changes.length) return;
+  for (const { scroll, img, cx, cy, fx, fy } of changes) {
+    const after = img.getBoundingClientRect();
+    scroll.scrollLeft += after.left + fx * after.width - cx;
+    scroll.scrollTop += after.top + fy * after.height - cy;
   }
-  if (changed) { renderMarkers(); renderEraseLayer(); }
+  renderMarkers();
 }
 
 /**
@@ -9089,11 +9175,16 @@ bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
 $('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); });
 window.addEventListener('resize', () => { fitPanesUnderBoxes(); renderMarkers(); });
+// Kästen ändern ihre Höhe auch durch Text (z. B. Messwert, der umbricht): Abstand darunter nachziehen
+if (typeof ResizeObserver !== 'undefined') {
+  const boxObserver = new ResizeObserver(() => fitPanesUnderBoxes());
+  for (const box of $$('.pane > .scale-box')) boxObserver.observe(box);
+}
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();
 bindView();
 syncControls();
-setZoom(0);
+setZoomValue(1);
 refreshHistory();
 refreshSystem().then(renderModels);
 refreshModels();
