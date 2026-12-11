@@ -1729,7 +1729,15 @@ function bindDragDrop() {
     else toast('Keine Bilddatei erkannt.', true);
   });
 
+  // Linux: Loslassen der mittleren Maustaste fügt die Zwischenablage ein (Middle-Click-Paste).
+  // Beim Verschieben mit der mittleren Taste darf das kein neues Bild laden – nur Strg+V bzw. Menü.
+  let middleUpAt = -Infinity;
+  // pointerup statt mouseup: preventDefault beim Drücken (Verschieben) unterdrückt die Maus-Ereignisse
+  window.addEventListener('pointerup', (e) => {
+    if (e.button === 1) middleUpAt = performance.now();
+  }, true);
   window.addEventListener('paste', (e) => {
+    if (performance.now() - middleUpAt < 500) { e.preventDefault(); return; }
     const file = Array.from(e.clipboardData?.files || []).find((f) => f.type.startsWith('image/'));
     if (file) readFile(file);
   });

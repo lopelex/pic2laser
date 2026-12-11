@@ -459,6 +459,14 @@ greifbar. Kleiner als „Einpassen“ (100 %) ließ sich nicht zoomen. **Lösung
 unter einen offenen Kasten (vorher nur am Handy). Zoom geht bis 50 % herunter, das Bild bleibt dann mittig in
 Original und Ergebnis, so liegen Punkte am Bildrand frei.
 
+## Verschieben mit der mittleren Maustaste ersetzt das Original (Linux) – ✅ behoben
+**Ort:** `src/renderer/app.js` (`bindDragDrop`, Einfügen aus der Zwischenablage). **So tritt es auf:** Unter
+Linux ein Bild in der Zwischenablage (z. B. ein Screenshot), dann in der Vorschau mit der mittleren Maustaste
+verschieben. **Folgen:** Beim Loslassen fügt Linux die Zwischenablage ein (Middle-Click-Paste); die App lud
+dieses Bild als neues Original, die Arbeit am alten Bild (Ecken, Klickpunkte) war weg. **Lösung:** Einfügen
+direkt nach dem Loslassen der mittleren Taste wird ignoriert; Strg+V lädt weiter ein Bild aus der
+Zwischenablage.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
