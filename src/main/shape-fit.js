@@ -53,6 +53,11 @@ function pieceAt(p, t) {
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+// Math.hypot ist langsam. Wo nur gegen eine Grenze verglichen wird, genügt Math.sqrt; liegt der
+// Wert näher als UNSURE an der Grenze, entscheidet weiterhin Math.hypot. Beide weichen bei
+// Bildkoordinaten um weniger als 1e-9 voneinander ab, das Ergebnis bleibt also exakt dasselbe.
+const UNSURE = 1e-6;
+
 /** Abtastung mit etwa `step` px Abstand. Je Punkt: Lage, Teilstück, Parameter t, Ecke. */
 function sample(pieces, step) {
   const xs = [], ys = [], pi = [], ts = [], corner = [];
@@ -144,14 +149,14 @@ function fitCircle(X, Y, a, b, tol, maxR, minR = 0.8, Mo = null) {
   let mx, my, suu, svv, suv, suuu, svvv, suvv, svuu, offX = 0, offY = 0;
   if (Mo) {
     offX = Mo.ox; offY = Mo.oy;
-    const g = (k) => Mo[k][b + 1] - Mo[k][a];
-    const Sx = g('x'), Sy = g('y'), Sxx = g('xx'), Syy = g('yy'), Sxy = g('xy');
+    const g = (sum) => sum[b + 1] - sum[a];
+    const Sx = g(Mo.x), Sy = g(Mo.y), Sxx = g(Mo.xx), Syy = g(Mo.yy), Sxy = g(Mo.xy);
     mx = Sx / n; my = Sy / n;
     suu = Sxx - n * mx * mx; svv = Syy - n * my * my; suv = Sxy - n * mx * my;
-    suuu = g('xxx') - 3 * mx * Sxx + 3 * mx * mx * Sx - n * mx * mx * mx;
-    svvv = g('yyy') - 3 * my * Syy + 3 * my * my * Sy - n * my * my * my;
-    suvv = g('xyy') - 2 * my * Sxy + my * my * Sx - mx * Syy + 2 * mx * my * Sy - n * mx * my * my;
-    svuu = g('xxy') - 2 * mx * Sxy + mx * mx * Sy - my * Sxx + 2 * mx * my * Sx - n * my * mx * mx;
+    suuu = g(Mo.xxx) - 3 * mx * Sxx + 3 * mx * mx * Sx - n * mx * mx * mx;
+    svvv = g(Mo.yyy) - 3 * my * Syy + 3 * my * my * Sy - n * my * my * my;
+    suvv = g(Mo.xyy) - 2 * my * Sxy + my * my * Sx - mx * Syy + 2 * mx * my * Sy - n * mx * my * my;
+    svuu = g(Mo.xxy) - 2 * mx * Sxy + mx * mx * Sy - my * Sxx + 2 * mx * my * Sx - n * my * mx * mx;
   } else {
     mx = 0; my = 0;
     for (let i = a; i <= b; i++) { mx += X[i]; my += Y[i]; }
@@ -174,11 +179,24 @@ function fitCircle(X, Y, a, b, tol, maxR, minR = 0.8, Mo = null) {
   // schnelle Vorprüfung an wenigen Punkten: schon die algebraische Lösung weit daneben → kein Kreis
   const stepQ = Math.max(1, Math.floor(n / 16));
   for (let i = a; i <= b; i += stepQ) {
-    const e = Math.hypot(X[i] - cx, Y[i] - cy) - r;
-    if (e > 2 * tol || e < -2 * tol) return null;
+    const ddx = X[i] - cx, ddy = Y[i] - cy;
+    let e = Math.abs(Math.sqrt(ddx * ddx + ddy * ddy) - r);
+    if (Math.abs(e - 2 * tol) <= UNSURE) e = Math.abs(Math.hypot(ddx, ddy) - r);
+    if (e > 2 * tol) return null;
   }
   // Abweichung prüfen (max ≤ tol, Mittel ≤ tol/3)
   const check = () => {
+    let sum = 0;
+    for (let i = a; i <= b; i++) {
+      const ddx = X[i] - cx, ddy = Y[i] - cy;
+      let e = Math.abs(Math.sqrt(ddx * ddx + ddy * ddy) - r);
+      if (Math.abs(e - tol) <= UNSURE) e = Math.abs(Math.hypot(ddx, ddy) - r);
+      if (e > tol) return false;
+      sum += e * e;
+    }
+    const rest = sum / n - (tol * tol) / 9;
+    if (Math.abs(rest) > UNSURE * (1 + tol)) return rest < 0;
+    // mittlere Abweichung genau an der Grenze: noch einmal mit Math.hypot
     let sq = 0;
     for (let i = a; i <= b; i++) {
       const e = Math.hypot(X[i] - cx, Y[i] - cy) - r;
@@ -255,17 +273,23 @@ function fitEllipse(X, Y, n, tol) {
   let mx = 0, my = 0;
   for (let i = 0; i < n; i++) { mx += X[i]; my += Y[i]; }
   mx /= n; my /= n;
-  const A = Array.from({ length: 5 }, () => new Array(5).fill(0));
-  const B = new Array(5).fill(0);
+  // Normalgleichungen zu den Zeilen [u², uv, v², u, v] (symmetrisch)
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0;
+  let a00 = 0, a01 = 0, a02 = 0, a03 = 0, a04 = 0, a11 = 0, a12 = 0, a13 = 0, a14 = 0;
+  let a22 = 0, a23 = 0, a24 = 0, a33 = 0, a34 = 0, a44 = 0;
   for (let i = 0; i < n; i++) {
     const u = X[i] - mx, v = Y[i] - my;
-    const row = [u * u, u * v, v * v, u, v];
-    for (let r = 0; r < 5; r++) {
-      B[r] += row[r];
-      for (let k = 0; k < 5; k++) A[r][k] += row[r] * row[k];
-    }
+    const uu = u * u, uv = u * v, vv = v * v;
+    b0 += uu; b1 += uv; b2 += vv; b3 += u; b4 += v;
+    a00 += uu * uu; a01 += uu * uv; a02 += uu * vv; a03 += uu * u; a04 += uu * v;
+    a11 += uv * uv; a12 += uv * vv; a13 += uv * u; a14 += uv * v;
+    a22 += vv * vv; a23 += vv * u; a24 += vv * v;
+    a33 += uu; a34 += uv; a44 += vv;
   }
-  const s = solveN(A, B);
+  const s = solveN([
+    [a00, a01, a02, a03, a04], [a01, a11, a12, a13, a14], [a02, a12, a22, a23, a24],
+    [a03, a13, a23, a33, a34], [a04, a14, a24, a34, a44],
+  ], [b0, b1, b2, b3, b4]);
   if (!s) return null;
   const [a, b, c, d, e] = s;
   if (b * b - 4 * a * c >= 0) return null; // keine Ellipse
@@ -282,8 +306,11 @@ function fitEllipse(X, Y, n, tol) {
   return { kind: 'ellipse', cx, cy, rx, ry, phi };
 }
 
-/** Größte und mittlere Abweichung der Punkte von einer Ellipse (Näherung entlang des Strahls). */
-function ellipseError(X, Y, n, el) {
+/**
+ * Größte und mittlere Abweichung der Punkte von einer Ellipse (Näherung entlang des Strahls).
+ * null, sobald ein Punkt weiter als tol entfernt ist.
+ */
+function ellipseError(X, Y, n, el, tol) {
   const cp = Math.cos(el.phi), sp = Math.sin(el.phi);
   let max = 0, sq = 0;
   for (let i = 0; i < n; i++) {
@@ -291,6 +318,7 @@ function ellipseError(X, Y, n, el) {
     const u = dx * cp + dy * sp, v = -dx * sp + dy * cp;
     const rho = Math.hypot(u / el.rx, v / el.ry) || 1e-9;
     const e = Math.hypot(u, v) * Math.abs(1 - 1 / rho);
+    if (e > tol) return null;
     if (e > max) max = e;
     sq += e * e;
   }
@@ -507,17 +535,20 @@ function onContour(p, st, en, X, Y, N, maxDev) {
   const a0 = p.kind === 'arc' ? Math.atan2(st.y - p.cy, st.x - p.cx) : 0;
   const ang = p.kind === 'arc' ? arcAngle(p, st, en) : 0;
   const md2 = maxDev * maxDev;
+  let hit = a;
   for (let k = 0; k <= m; k++) {
     const t = k / m;
-    const q = p.kind === 'line'
-      ? { x: st.x + (en.x - st.x) * t, y: st.y + (en.y - st.y) * t }
-      : { x: p.cx + p.r * Math.cos(a0 + ang * t), y: p.cy + p.r * Math.sin(a0 + ang * t) };
-    let ok = false;
-    for (let i = a; i <= b; i++) {
-      const dx = X[i] - q.x, dy = Y[i] - q.y;
-      if (dx * dx + dy * dy <= md2) { ok = true; break; }
+    const line = p.kind === 'line';
+    const qx = line ? st.x + (en.x - st.x) * t : p.cx + p.r * Math.cos(a0 + ang * t);
+    const qy = line ? st.y + (en.y - st.y) * t : p.cy + p.r * Math.sin(a0 + ang * t);
+    // irgendein Abtastpunkt nahe genug? Suche ab dem letzten Treffer, der nächste liegt meist dahinter
+    let left = b - a + 1;
+    for (; left > 0; left--) {
+      const dx = X[hit] - qx, dy = Y[hit] - qy;
+      if (dx * dx + dy * dy <= md2) break;
+      if (++hit > b) hit = a;
     }
-    if (!ok) return false;
+    if (left <= 0) return false;
   }
   // umgekehrt: jeder Abtastpunkt nahe an der ausgegebenen Strecke bzw. dem Bogen
   for (let i = p.a; i <= p.b; i++) {
@@ -596,8 +627,8 @@ function fitCurve(curve, opts) {
     if (N >= 12) {
       const el = fitEllipse(smp.xs, smp.ys, N, tol);
       if (el) {
-        const err = ellipseError(smp.xs, smp.ys, N, el);
-        if (err.max <= tol && err.rms <= tol / 2) {
+        const err = ellipseError(smp.xs, smp.ys, N, el, tol);
+        if (err && err.max <= tol && err.rms <= tol / 2) {
           if (opts.snap) {
             const th = snapAngle(el.phi, snapRad);
             if (th != null) el.phi = th;
@@ -644,6 +675,9 @@ function fitCurve(curve, opts) {
   }
   if (extra.length) cand = [...new Set([...cand, ...extra])].sort((a, b) => a - b);
   const M = cand.length;
+  // letzte Potrace-Ecke vor jedem Punkt
+  const lastCorner = new Int32Array(N + 1).fill(-1);
+  for (let i = 1; i <= N; i++) lastCorner[i] = C[i - 1] ? i - 1 : lastCorner[i - 1];
 
   // 4. Kleinste Zahl von Grundformen (dynamische Programmierung)
   // Koordinaten für die Momentsummen um den Konturmittelpunkt verschoben (Genauigkeit)
@@ -662,14 +696,12 @@ function fitCurve(curve, opts) {
     for (let j = k - 1; j >= 0 && j >= k - MAXSPAN; j--) {
       if (best[j] === Infinity) continue;
       const a = cand[j], b = cand[k];
-      let ln = fitLine(X, Y, S, a, b, tol);
-      let arc = null;
-      // Bogen: über einen Potrace-Eckpunkt hinweg nie
-      let hasCorner = false;
-      for (let i = a + 1; i < b; i++) if (C[i]) { hasCorner = true; break; }
-      // kleine Rundungen (Radius < 4 × Toleranz) bleiben die Potrace-Kurve – sonst verformen sich feine Details
-      if (!hasCorner) arc = fitCircle(X, Y, a, b, tol, maxR, 4 * tol, Mo);
-      else ln = null;
+      // Grundformen gehen nie über einen Potrace-Eckpunkt hinweg
+      const hasCorner = lastCorner[b] > a;
+      const ln = hasCorner ? null : fitLine(X, Y, S, a, b, tol);
+      // Bogen nur, wo keine Gerade passt (sie hat Vorrang). Kleine Rundungen (Radius < 4 × Toleranz)
+      // bleiben die Potrace-Kurve – sonst verformen sich feine Details
+      const arc = hasCorner || ln ? null : fitCircle(X, Y, a, b, tol, maxR, 4 * tol, Mo);
       // über eine Ecke hinweg und bei fehlender Anpassung passen größere Spannen erst recht nicht
       if (hasCorner || (!ln && !arc)) {
         if (j === k - 1) {

@@ -80,8 +80,12 @@ const Processing = (() => {
   }
 
   function toGray(bitmap, w, h, s) {
-    const data = drawSource(bitmap, w, h, s);
-    const gray = new Float32Array(w * h);
+    return grayOf(drawSource(bitmap, w, h, s));
+  }
+
+  /** Helligkeit 0..255 der RGBA-Pixel als Float32Array. */
+  function grayOf(data) {
+    const gray = new Float32Array(data.length >> 2);
     for (let i = 0, p = 0; p < gray.length; i += 4, p++) {
       gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     }
@@ -92,14 +96,17 @@ const Processing = (() => {
     if (amount <= 0) return gray;
     const out = new Float32Array(gray.length);
     for (let y = 0; y < h; y++) {
-      const y0 = y > 0 ? y - 1 : y;
-      const y1 = y < h - 1 ? y + 1 : y;
+      const row = y * w;
+      const up = y > 0 ? row - w : row;
+      const down = y < h - 1 ? row + w : row;
+      // Werte links/Mitte/rechts wandern mit – je Pixel nur drei neue Zugriffe
+      let l = gray[row], c = l;
       for (let x = 0; x < w; x++) {
-        const x0 = x > 0 ? x - 1 : x;
-        const x1 = x < w - 1 ? x + 1 : x;
-        const c = gray[y * w + x];
-        const lap = 4 * c - gray[y0 * w + x] - gray[y1 * w + x] - gray[y * w + x0] - gray[y * w + x1];
-        out[y * w + x] = c + amount * lap;
+        const r = x < w - 1 ? gray[row + x + 1] : c;
+        const lap = 4 * c - gray[up + x] - gray[down + x] - l - r;
+        out[row + x] = c + amount * lap;
+        l = c;
+        c = r;
       }
     }
     return out;
@@ -123,15 +130,25 @@ const Processing = (() => {
     return lut;
   }
 
-  function adjust(gray, s) {
+  /** Anpassungen auf ein Graustufenbild; into: Zielpuffer (darf gray selbst sein, spart Speicher). */
+  function adjust(gray, s, into = null) {
     const lut = adjustLut(s);
-    const out = new Float32Array(gray.length);
+    const out = into || new Float32Array(gray.length);
+    if (lut.every((v, i) => v === i)) {
+      // Kennlinie ohne Wirkung (Grundeinstellung): die Interpolation liefert genau den Eingangswert
+      for (let i = 0; i < gray.length; i++) {
+        const v = gray[i];
+        out[i] = v <= 0 ? 0 : v >= 255 ? 255 : v;
+      }
+      return out;
+    }
+    const slope = new Float64Array(256); // Unterschied zum nächsten Wert der Kennlinie
+    for (let v = 0; v < 255; v++) slope[v] = lut[v + 1] - lut[v];
     for (let i = 0; i < gray.length; i++) {
       const v = gray[i];
       const vi = v <= 0 ? 0 : v >= 255 ? 255 : v;
       const lo = vi | 0;
-      const hi = lo < 255 ? lo + 1 : 255;
-      out[i] = lut[lo] + (lut[hi] - lut[lo]) * (vi - lo);
+      out[i] = lut[lo] + slope[lo] * (vi - lo);
     }
     return out;
   }
@@ -181,6 +198,7 @@ const Processing = (() => {
 
   /** Fehlerdiffusion mit Serpentinen-Durchlauf (weniger Artefakte). */
   function errorDiffusion(gray, w, h, algo) {
+    if (algo === 'floyd') return floydSteinberg(gray, w, h);
     const { div, k } = KERNELS[algo];
     // Kernel als flache Typed Arrays (schneller als verschachtelte JS-Arrays)
     const n = k.length;
@@ -194,7 +212,7 @@ const Processing = (() => {
       offR[j] = kdy[j] * w - kdx[j];
       reach = Math.max(reach, Math.abs(kdx[j]), kdy[j]);
     }
-    const buf = Float32Array.from(gray);
+    const buf = new Float32Array(gray);
     const out = new Uint8Array(gray.length);
     for (let y = 0; y < h; y++) {
       const ltr = (y & 1) === 0;
@@ -220,6 +238,40 @@ const Processing = (() => {
           if (nx < 0 || nx >= w || ny >= h) continue;
           buf[ny * w + nx] += (err * kw[j]) / div;
         }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Floyd-Steinberg (7/3/5/1 Sechzehntel, Serpentinen): gleiche Rechnung wie die allgemeine
+   * Fehlerdiffusion, aber nur mit zwei Zeilen Zwischenspeicher. Jede Summe wird wie dort auf
+   * Float32 gerundet – das Ergebnis ist bitgleich. Die Zeilen haben links und rechts ein Randfeld,
+   * das den Fehler außerhalb des Bildes aufnimmt.
+   */
+  function floydSteinberg(gray, w, h) {
+    const fround = Math.fround;
+    const out = new Uint8Array(w * h);
+    let next = new Float32Array(w + 2); // Zeile darunter: Bildwert + bisher verteilter Fehler
+    for (let x = 0; x < w && h > 0; x++) next[x + 1] = gray[x];
+    let cur = new Float32Array(w + 2);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      const t = cur; cur = next; next = t;
+      if (y < h - 1) for (let x = 0, p = row + w; x < w; x++, p++) next[x + 1] = gray[p];
+      else next.fill(0);
+      const ltr = (y & 1) === 0;
+      const sx = ltr ? 1 : -1;
+      let x = ltr ? 1 : w; // Feld im Zeilenpuffer (mit Randfeld)
+      let old = cur[x];
+      for (let i = 0; i < w; i++, x += sx) {
+        const black = old < 128;
+        out[row + x - 1] = black ? 1 : 0;
+        const err = old - (black ? 0 : 255);
+        next[x - sx] += err * 0.1875;
+        next[x] += err * 0.3125;
+        next[x + sx] += err * 0.0625;
+        old = fround(cur[x + sx] + err * 0.4375);
       }
     }
     return out;
@@ -267,8 +319,15 @@ const Processing = (() => {
 
   /** Transparente Pixel der Quelle auf Weiß ziehen (nach adjust, also auch nach dem Invertieren). */
   function whitenTransparent(gray, bitmap, w, h) {
-    const a = maskAlpha(bitmap, w, h);
-    for (let i = 0; i < gray.length; i++) if (a[i] < 1) gray[i] = gray[i] * a[i] + 255 * (1 - a[i]);
+    whiten(gray, maskAlpha(bitmap, w, h));
+  }
+
+  /** Graustufen dort auf Weiß ziehen, wo die Deckung alpha (0..1) unter 1 liegt. */
+  function whiten(gray, alpha) {
+    for (let i = 0; i < gray.length; i++) {
+      const a = alpha[i];
+      if (a < 1) gray[i] = gray[i] * a + 255 * (1 - a);
+    }
   }
 
   /** Liest den Alphakanal einer Maske in Zielgröße (0..1). */
@@ -297,10 +356,11 @@ const Processing = (() => {
     const INF = Infinity;
     const g = new Float32Array(w * h); // erst senkrechter Abstand, am Ende quadrierter Abstand
     // senkrechter Abstand: von oben nach unten, dann von unten nach oben
-    for (let x = 0; x < w; x++) g[x] = (set[x] ? 1 : 0) === want ? 0 : INF;
+    const on = want === 1;
+    for (let x = 0; x < w; x++) g[x] = (set[x] !== 0) === on ? 0 : INF;
     for (let y = 1; y < h; y++) {
       const row = y * w, prev = row - w;
-      for (let x = 0; x < w; x++) g[row + x] = (set[row + x] ? 1 : 0) === want ? 0 : g[prev + x] + 1;
+      for (let x = 0; x < w; x++) g[row + x] = (set[row + x] !== 0) === on ? 0 : g[prev + x] + 1;
     }
     for (let y = h - 2; y >= 0; y--) {
       const row = y * w, next = row + w;
@@ -315,77 +375,231 @@ const Processing = (() => {
     const z = new Float64Array(w + 1);
     for (let y = 0; y < h; y++) {
       const row = y * w;
-      // nur Parabeln mit endlichem Scheitel in die Hülle aufnehmen
-      let k = -1;
-      for (let q = 0; q < w; q++) {
-        const gq = g[row + q];
-        if (!(gq <= maxDist) || gq === INF) continue; // Infinity (unerreichbar) und NaN auslassen – sonst Endlosschleife
-        const fq = gq * gq;
-        f[q] = fq;
-        if (k < 0) {
-          k = 0; v[0] = q; z[0] = -INF; z[1] = INF;
-          continue;
-        }
-        let s0;
-        for (;;) { // endet spätestens bei k = 0, weil z[0] = -Infinity
-          const r = v[k];
-          s0 = (fq + q * q - (f[r] + r * r)) / (2 * q - 2 * r);
-          if (s0 > z[k]) break;
-          k--;
-        }
-        k++;
-        v[k] = q; z[k] = s0; z[k + 1] = INF;
-      }
-      if (k < 0) {
-        for (let q = 0; q < w; q++) g[row + q] = INF;
-        continue;
-      }
-      k = 0;
-      for (let q = 0; q < w; q++) {
-        while (z[k + 1] < q) k++;
-        const r = v[k];
-        g[row + q] = (q - r) * (q - r) + f[r];
+      // Zeile in Abschnitte zwischen gesetzten Pixeln (Abstand 0) teilen: Über ein gesetztes Pixel
+      // hinweg ist nie etwas näher, jeder Abschnitt (samt seinen Endpixeln) steht also für sich
+      for (let from = 0; from < w;) {
+        if (g[row + from] === 0 && (from + 1 === w || g[row + from + 1] === 0)) { from++; continue; }
+        let to = from + 1;
+        while (to < w && g[row + to] !== 0) to++;
+        hull(g, row, from, Math.min(w - 1, to), maxDist, f, v, z);
+        from = to;
       }
     }
     return g;
   }
 
+  /** Untere Parabel-Hülle für die Pixel from..to einer Zeile (siehe distanceTransformSq). */
+  function hull(g, row, from, to, maxDist, f, v, z) {
+    const INF = Infinity;
+    // nur Parabeln mit endlichem Scheitel in die Hülle aufnehmen
+    let k = -1;
+    for (let q = from; q <= to; q++) {
+      const gq = g[row + q];
+      if (!(gq <= maxDist) || gq === INF) continue; // Infinity (unerreichbar) und NaN auslassen – sonst Endlosschleife
+      const fq = gq * gq;
+      f[q] = fq;
+      if (k < 0) {
+        k = 0; v[0] = q; z[0] = -INF; z[1] = INF;
+        continue;
+      }
+      let s0;
+      for (;;) { // endet spätestens bei k = 0, weil z[0] = -Infinity
+        const r = v[k];
+        s0 = (fq + q * q - (f[r] + r * r)) / (2 * q - 2 * r);
+        if (s0 > z[k]) break;
+        k--;
+      }
+      k++;
+      v[k] = q; z[k] = s0; z[k + 1] = INF;
+    }
+    if (k < 0) {
+      for (let q = from; q <= to; q++) g[row + q] = INF;
+      return;
+    }
+    k = 0;
+    for (let q = from; q <= to; q++) {
+      while (z[k + 1] < q) k++;
+      const r = v[k];
+      g[row + q] = (q - r) * (q - r) + f[r];
+    }
+  }
+
+  /**
+   * Welche Pixel liegen höchstens r Pixel (euklidisch, r > 0) von einem Pixel mit set[i] === want
+   * entfernt (1 = ja)? Gleiches Ergebnis wie der Vergleich distanceTransformSq(…) <= r², aber ohne
+   * Parabel-Hülle: Ein Pixel im senkrechten Abstand d deckt in einer Zeile die halbe Breite der
+   * Kreisscheibe in dieser Höhe ab. Bei ruhigen Bildern werden ganze waagrechte Abschnitte
+   * verbreitert (coverByRuns), bei sehr vielen Abschnitten (Rauschen) zählt jedes Pixel (coverByPixels).
+   */
+  function withinRadius(set, w, h, r, want) {
+    const n = w * h;
+    const out = new Uint8Array(n);
+    const r2 = r * r;
+    if (!(r <= 4000)) { // riesiger Radius: Tabelle und 16-Bit-Abstände reichen nicht
+      const d2 = distanceTransformSq(set, w, h, want, r);
+      for (let i = 0; i < n; i++) out[i] = d2[i] <= r2 ? 1 : 0;
+      return out;
+    }
+    const cap = Math.floor(r) + 1; // senkrechter Abstand „zu weit weg“
+    const half = new Int32Array(cap + 1); // halbe Breite der Scheibe je senkrechtem Abstand
+    half[cap] = -0x20000000;
+    for (let d = 0, k = cap; d < cap; d++) {
+      while (k * k + d * d > r2) k--;
+      half[d] = k;
+    }
+    if (!coverByRuns(set, w, h, want === 1, half, out)) coverByPixels(set, w, h, want === 1, half, out);
+    return out;
+  }
+
+  /**
+   * withinRadius über waagrechte Abschnitte: Jede Zeile bekommt die Abschnitte der Zeilen bis zum
+   * Radius darüber und darunter, je um die halbe Scheibenbreite verlängert. Liefert false (ohne out zu
+   * verändern), wenn das wegen vieler Abschnitte langsamer wäre als coverByPixels.
+   */
+  function coverByRuns(set, w, h, on, half, out) {
+    const reach = half.length - 2; // Zeilen nach oben und unten
+    const limit = Math.floor((0.4 * w * h) / (2 * reach + 1)); // gemessen: ab hier sind beide etwa gleich schnell
+    let from = new Int32Array(1024), to = new Int32Array(1024), n = 0; // Abschnitt: Spalten from … to - 1
+    const rowStart = new Int32Array(h + 1);
+    for (let y = 0; y < h; y++) {
+      rowStart[y] = n;
+      const row = y * w, rowEnd = row + w;
+      for (let i = row; ;) {
+        if (on) while (i < rowEnd && set[i] === 0) i++;
+        else while (i < rowEnd && set[i] !== 0) i++;
+        if (i === rowEnd) break;
+        if (n === from.length) {
+          if (n > limit) return false;
+          from = grown(from); to = grown(to);
+        }
+        from[n] = i - row;
+        if (on) while (i < rowEnd && set[i] !== 0) i++;
+        else while (i < rowEnd && set[i] === 0) i++;
+        to[n++] = i - row;
+      }
+    }
+    rowStart[h] = n;
+    if (n > limit) return false;
+    const edge = new Int32Array(w + 1); // +1 am Anfang, -1 hinter dem Ende jedes verlängerten Abschnitts
+    const used = new Int32Array((w >> 5) + 1); // Bit je Spalte: edge ist dort belegt
+    for (let y = 0; y < h; y++) {
+      const y1 = Math.min(h - 1, y + reach);
+      for (let v = Math.max(0, y - reach); v <= y1; v++) {
+        const e = half[v < y ? y - v : v - y];
+        for (let k = rowStart[v], end = rowStart[v + 1]; k < end; k++) {
+          const a = Math.max(0, from[k] - e), b = Math.min(w, to[k] + e);
+          edge[a]++; used[a >> 5] |= 1 << a;
+          edge[b]--; used[b >> 5] |= 1 << b;
+        }
+      }
+      // nur die belegten Spalten besuchen und dazwischen ganze Stücke füllen
+      let open = 0, start = 0;
+      for (let u = 0; u < used.length; u++) {
+        for (let bits = used[u]; bits; bits &= bits - 1) {
+          const x = (u << 5) + 31 - Math.clz32(bits & -bits);
+          const before = open;
+          open += edge[x];
+          edge[x] = 0;
+          if (!before) start = x;
+          else if (!open) out.fill(1, y * w + start, y * w + x);
+        }
+        used[u] = 0;
+      }
+    }
+    return true;
+  }
+
+  /** Int32Array in doppelter Länge mit gleichem Anfang. */
+  function grown(arr) {
+    const g = new Int32Array(arr.length * 2);
+    g.set(arr);
+    return g;
+  }
+
+  /**
+   * withinRadius Pixel für Pixel: erst der senkrechte Abstand, dann zeigt je Zeile die weiteste
+   * Deckung von links und von rechts, ob ein Pixel gedeckt ist.
+   */
+  function coverByPixels(set, w, h, on, half, out) {
+    const n = w * h, cap = half.length - 1;
+    const g = new Uint16Array(n); // senkrechter Abstand, erst nur nach oben
+    for (let x = 0; x < w; x++) g[x] = (set[x] !== 0) === on ? 0 : cap;
+    for (let i = w; i < n; i++) {
+      const d = g[i - w];
+      g[i] = (set[i] !== 0) === on ? 0 : d < cap ? d + 1 : cap;
+    }
+    for (let y = h - 1; y >= 0; y--) {
+      const row = y * w;
+      let sum = 0;
+      if (y < h - 1) {
+        for (let i = row, e = row + w; i < e; i++) {
+          const below = g[i + w] + 1;
+          let d = g[i];
+          if (below < d) { d = below; g[i] = d; }
+          sum += d;
+        }
+      } else {
+        for (let i = row, e = row + w; i < e; i++) sum += g[i];
+      }
+      if (sum === cap * w) continue; // nichts in Reichweite
+      if (sum === 0) { out.fill(1, row, row + w); continue; }
+      let far = -1; // bis hierhin reicht die Deckung von links
+      for (let x = 0; x < w; x++) {
+        const e = x + half[g[row + x]];
+        if (e > far) far = e;
+        if (far >= x) out[row + x] = 1;
+      }
+      far = w;
+      for (let x = w - 1; x >= 0; x--) {
+        const e = x - half[g[row + x]];
+        if (e < far) far = e;
+        if (far <= x) out[row + x] = 1;
+      }
+    }
+  }
+
   function dilate(bits, w, h, r) {
     if (r <= 0) return bits;
-    const d2 = distanceTransformSq(bits, w, h, 1, r);
-    const r2 = r * r;
-    const out = new Uint8Array(bits.length);
-    for (let i = 0; i < out.length; i++) out[i] = d2[i] <= r2 ? 1 : 0;
-    return out;
+    return withinRadius(bits, w, h, r, 1);
   }
 
   function erode(bits, w, h, r) {
     if (r <= 0) return bits;
-    const d2 = distanceTransformSq(bits, w, h, 0, r); // Abstand zum nächsten Hintergrundpixel
-    const r2 = r * r;
-    const out = new Uint8Array(bits.length);
-    for (let i = 0; i < out.length; i++) out[i] = bits[i] && d2[i] > r2 ? 1 : 0;
+    const out = withinRadius(bits, w, h, r, 0); // Pixel nahe am Hintergrund (oder darin) fallen weg
+    for (let i = 0; i < out.length; i++) out[i] ^= 1;
     return out;
   }
 
   /** Füllt alle Löcher (Bereiche, die nicht mit dem Bildrand verbunden sind). */
   function fillHoles(bits, w, h) {
-    const outside = new Uint8Array(bits.length);
-    const stack = new Int32Array(bits.length);
-    let sp = 0;
-    const push = (i) => { if (!bits[i] && !outside[i]) { outside[i] = 1; stack[sp++] = i; } };
-    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
-    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
-    while (sp) {
-      const i = stack[--sp];
-      const x = i % w;
-      if (x > 0) push(i - 1);
-      if (x < w - 1) push(i + 1);
-      if (i >= w) push(i - w);
-      if (i < (h - 1) * w) push(i + w);
-    }
-    const out = new Uint8Array(bits.length);
-    for (let i = 0; i < out.length; i++) out[i] = outside[i] ? 0 : 1;
+    const out = new Uint8Array(bits.length).fill(1); // 0 = außen
+    const stack = [];
+    // Außenbereich vom Rand her füllen, immer gleich ganze waagrechte Abschnitte
+    const fill = (start) => {
+      stack.push(start);
+      while (stack.length) {
+        const i = stack.pop();
+        if (!out[i]) continue;
+        const row = i - (i % w), end = row + w;
+        let l = i, r = i + 1;
+        while (l > row && !bits[l - 1] && out[l - 1]) l--;
+        while (r < end && !bits[r] && out[r]) r++;
+        for (let k = l; k < r; k++) out[k] = 0;
+        for (let side = 0; side < 2; side++) {
+          if (side ? end >= bits.length : row === 0) continue;
+          const d = side ? w : -w;
+          let open = false; // je freiem Abschnitt der Nachbarzeile genügt ein Startpixel
+          for (let k = l + d; k < r + d; k++) {
+            const free = !bits[k] && out[k] === 1;
+            if (free && !open) stack.push(k);
+            open = free;
+          }
+        }
+      }
+    };
+    const seed = (i) => { if (!bits[i] && out[i]) fill(i); };
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
     return out;
   }
 
@@ -393,61 +607,60 @@ const Processing = (() => {
 
   /** Canny-Kantenerkennung. sensitivity 1..100 (höher = mehr Kanten). */
   function canny(gray, w, h, sensitivity) {
-    const mag = new Float32Array(w * h);
-    const dir = new Uint8Array(w * h);
+    const n = w * h;
+    const high = 20 + (100 - sensitivity) * 6;
+    const low = high * 0.4;
+    const out = new Uint8Array(n);
+    if (high <= 0) return out.fill(1); // jede Stärke (auch 0) reicht
+    // Kantenstärke. Werte unter der unteren Schwelle bleiben 0: Sie werden nie zur Kante, und als
+    // Nachbar sind sie in jedem Fall schwächer als ein Pixel über der Schwelle
+    const cut = low * low * (1 - 1e-6); // knapp darunter, damit die Rundung der Wurzel nichts verschluckt
+    const mag = new Float32Array(n);
     for (let y = 1; y < h - 1; y++) {
+      const row = y * w, up = row - w, down = row + w;
+      let tl = gray[up], t = gray[up + 1];
+      let l = gray[row], c = gray[row + 1];
+      let bl = gray[down], b = gray[down + 1];
       for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
+        const tr = gray[up + x + 1], r = gray[row + x + 1], br = gray[down + x + 1];
+        const gx = -tl - 2 * l - bl + tr + 2 * r + br;
+        const gy = -tl - 2 * t - tr + bl + 2 * b + br;
+        const m2 = gx * gx + gy * gy;
+        if (!(m2 < cut)) mag[row + x] = Math.sqrt(m2);
+        tl = t; t = tr; l = c; c = r; bl = b; b = br;
+      }
+    }
+    // Non-Maximum-Suppression: 1 = mögliche, 2 = sichere Kante
+    const edge = new Uint8Array(n);
+    for (let y = 1; y < h - 1; y++) {
+      for (let i = y * w + 1, e = y * w + w - 1; i < e; i++) {
+        const m = mag[i];
+        if (!(m >= low)) continue;
         const tl = gray[i - w - 1], t = gray[i - w], tr = gray[i - w + 1];
         const l = gray[i - 1], r = gray[i + 1];
         const bl = gray[i + w - 1], b = gray[i + w], br = gray[i + w + 1];
         const gx = -tl - 2 * l - bl + tr + 2 * r + br;
         const gy = -tl - 2 * t - tr + bl + 2 * b + br;
-        mag[i] = Math.sqrt(gx * gx + gy * gy);
         // Richtung in 4 Sektoren (0°, 45°, 90°, 135°) ohne atan2: Vergleich über tan(22,5°)/tan(67,5°)
         const ax = gx < 0 ? -gx : gx, ay = gy < 0 ? -gy : gy;
-        dir[i] = ay < TAN22 * ax ? 0 : ay >= TAN67 * ax ? 2 : (gx > 0) === (gy > 0) ? 1 : 3;
+        const o = ay < TAN22 * ax ? 1 : ay >= TAN67 * ax ? w : (gx > 0) === (gy > 0) ? w + 1 : w - 1;
+        if (m >= mag[i - o] && m >= mag[i + o]) edge[i] = m >= high ? 2 : 1;
       }
     }
-    // Non-Maximum-Suppression
-    const nms = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        const m = mag[i];
-        if (!m) continue;
-        let a, b;
-        switch (dir[i]) {
-          case 0: a = mag[i - 1]; b = mag[i + 1]; break;
-          case 1: a = mag[i - w - 1]; b = mag[i + w + 1]; break;
-          case 2: a = mag[i - w]; b = mag[i + w]; break;
-          default: a = mag[i - w + 1]; b = mag[i + w - 1];
-        }
-        if (m >= a && m >= b) nms[i] = m;
-      }
-    }
-    // Hysterese
-    const high = 20 + (100 - sensitivity) * 6;
-    const low = high * 0.4;
-    const out = new Uint8Array(w * h);
-    const stack = new Int32Array(w * h); // jedes Pixel kommt höchstens einmal auf den Stapel
-    const n = nms.length;
+    // Hysterese: von sicheren Kanten aus über mögliche weiterlaufen (Randpixel sind nie Kante,
+    // deshalb liegen alle acht Nachbarn im Bild)
+    const stack = new Int32Array(n); // jedes Pixel kommt höchstens einmal auf den Stapel
     for (let i = 0; i < n; i++) {
-      if (nms[i] >= high && !out[i]) {
-        out[i] = 1;
-        let sp = 0;
-        stack[sp++] = i;
-        while (sp) {
-          const j = stack[--sp];
-          const jx = j % w;
-          const xa = jx > 0 ? -1 : 0, xb = jx < w - 1 ? 1 : 0;
-          for (let dy = -w; dy <= w; dy += w) {
-            for (let dx = xa; dx <= xb; dx++) {
-              const k = j + dy + dx;
-              if (k < 0 || k >= n || out[k]) continue;
-              if (nms[k] >= low) { out[k] = 1; stack[sp++] = k; }
-            }
-          }
+      if (edge[i] !== 2) continue;
+      let sp = 0;
+      edge[i] = 0; out[i] = 1;
+      stack[sp++] = i;
+      while (sp) {
+        const j = stack[--sp];
+        for (let k = j - w; k <= j + w; k += w) {
+          if (edge[k - 1]) { edge[k - 1] = 0; out[k - 1] = 1; stack[sp++] = k - 1; }
+          if (edge[k]) { edge[k] = 0; out[k] = 1; stack[sp++] = k; }
+          if (edge[k + 1]) { edge[k + 1] = 0; out[k + 1] = 1; stack[sp++] = k + 1; }
         }
       }
     }
@@ -462,15 +675,22 @@ const Processing = (() => {
    */
   function process(bitmap, s, maskCanvas = null, textSource = null) {
     const { w, h } = targetSize(bitmap.width, bitmap.height, s);
-    let gray = toGray(bitmap, w, h, s);
+    const hasText = !!(s.textClean && s.textBlocks && s.textBlocks.length);
+    // Ohne Weichzeichner und eigene Textvorlage rechnet „Schrift & Logos“ mit denselben Pixeln wie das Bild
+    const sameForText = hasText && !textSource && !(s.blur > 0);
+    let rgba = drawSource(bitmap, w, h, s);
+    let gray = grayOf(rgba);
+    if (!sameForText) rgba = null;
     gray = sharpen(gray, w, h, s.sharpen);
-    gray = adjust(gray, s);
+    adjust(gray, s, gray);
     // Transparente Bereiche der Quelle (z. B. PNG-Logo) bleiben weiß – auch mit „Invertieren“,
     // das sonst den weiß hinterlegten Hintergrund schwarz (= graviert) machen würde
     if (s.invert) whitenTransparent(gray, bitmap, w, h);
 
     // Gesichtszüge hervorheben: lokaler Kontrast im Gesichtsbereich
+    let textGray = sameForText ? gray : null; // Graustufen für die Schrift (ohne Gesichtszüge)
     if (s.faceBoost && s.faces && s.faces.length && s.mode !== 'relief' && !(s.mode === 'edges' && s.edgeMethod === 'ai')) {
+      if (textGray) textGray = gray.slice();
       enhanceFaces(gray, w, h, s.faces, s.faceStrength, faceFeatureLevels(s));
     }
 
@@ -478,22 +698,22 @@ const Processing = (() => {
     let alpha = null;
     if (maskCanvas) {
       alpha = maskAlpha(maskCanvas, w, h);
-      for (let i = 0; i < gray.length; i++) gray[i] = gray[i] * alpha[i] + 255 * (1 - alpha[i]);
+      whiten(gray, alpha);
+      if (textGray && textGray !== gray) whiten(textGray, alpha);
     }
 
     // Wellen: Graustufen werden im Worker zu Sinuswellen (Sine, WebAssembly)
-    if (s.mode === 'sine') return { w, h, bits: null, gray8: Uint8ClampedArray.from(gray), alpha8: null, alpha };
+    if (s.mode === 'sine') return { w, h, bits: null, gray8: new Uint8ClampedArray(gray), alpha8: null, alpha };
 
     // Relief: Graustufen bleiben erhalten (Laserleistung = Tiefe)
     if (s.mode === 'relief') {
-      const gray8 = Uint8ClampedArray.from(gray);
+      const gray8 = new Uint8ClampedArray(gray);
       const alpha8 = s.reliefTransparent ? reliefAlpha(gray8, w, h, alpha) : null;
       return { w, h, bits: null, gray8, alpha8, alpha };
     }
 
-    let bits;
+    let bits, smoothed = null;
     const mmPerPx = s.widthMm / w;
-    const hasText = !!(s.textClean && s.textBlocks && s.textBlocks.length);
     // „Formen verbessern“ vor oder nach „Schrift & Logos“: davor = erkannte Schrift bleibt, wie die
     // Schrifterkennung sie zeichnet; danach = die Verbesserung gilt auch für die Schrift
     const improveAfterText = hasText && s.shapeOrder !== 'before';
@@ -511,7 +731,8 @@ const Processing = (() => {
     } else if (s.mode === 'vector' && s.smoothContours) {
       // Glatte Konturen: Treppenstufen des hochskalierten Bildes vor dem Schwellwert verwischen
       // (Stärke wächst mit der Vergrößerung beim Zeichnen auf die Arbeitsgröße)
-      bits = threshold(gaussBlur(gray, w, h, Math.max(0.8, 0.45 * (w / bitmap.width))), s.threshold);
+      smoothed = gaussBlur(gray, w, h, Math.max(0.8, 0.45 * (w / bitmap.width)));
+      bits = threshold(smoothed, s.threshold);
     } else if (s.mode === 'vector' || s.ditherAlgo === 'threshold') {
       bits = threshold(gray, s.threshold);
     } else if (s.ditherAlgo === 'ordered') {
@@ -521,16 +742,21 @@ const Processing = (() => {
     }
     // Schrift & Logos: in erkannten Textbereichen sauber gefüllt statt gerastert/nachgezeichnet
     if (hasText) {
-      let tg = toGray(textSource || bitmap, w, h, { ...s, blur: 0 });
-      tg = sharpen(tg, w, h, s.sharpen);
-      tg = adjust(tg, s);
-      // wie beim Hauptbild: Transparenz und freigestellter Hintergrund bleiben weiß
-      // (sonst entstünden mit „Invertieren“ schwarze Kästen um die Schrift)
-      if (s.invert) whitenTransparent(tg, textSource || bitmap, w, h);
-      if (alpha) for (let i = 0; i < tg.length; i++) tg[i] = tg[i] * alpha[i] + 255 * (1 - alpha[i]);
+      let tg = textGray;
+      if (!tg) {
+        rgba = rgbaOf(textSource || bitmap, w, h);
+        tg = sharpen(grayOf(rgba), w, h, s.sharpen);
+        adjust(tg, s, tg);
+        // wie beim Hauptbild: Transparenz und freigestellter Hintergrund bleiben weiß
+        // (sonst entstünden mit „Invertieren“ schwarze Kästen um die Schrift)
+        if (s.invert) whitenTransparent(tg, textSource || bitmap, w, h);
+        if (alpha) whiten(tg, alpha);
+      }
       // Glatte Konturen auch in den Schriftbereichen (gleiche Glättung wie im übrigen Bild)
-      if (s.mode === 'vector' && s.smoothContours && improveAfterText) tg = gaussBlur(tg, w, h, Math.max(0.8, 0.45 * (w / (textSource || bitmap).width)));
-      cleanText(bits, tg, rgbaOf(textSource || bitmap, w, h), w, h, s.textBlocks, s.textPad ?? 1, s.textBold ?? 0);
+      if (s.mode === 'vector' && s.smoothContours && improveAfterText) {
+        tg = tg === gray ? smoothed : gaussBlur(tg, w, h, Math.max(0.8, 0.45 * (w / (textSource || bitmap).width)));
+      }
+      cleanText(bits, tg, rgba, w, h, s.textBlocks, s.textPad ?? 1, s.textBold ?? 0);
       // Ruhige Linien nach der Schrifterkennung: auch die Schrift wird entlang ihrer Mitte geglättet
       // (Strichbreite bleibt, da sie aus den Strichen selbst gemessen wird)
       if (s.mode === 'edges' && s.lineClean && improveAfterText) bits = cleanAll(bits);
@@ -549,11 +775,22 @@ const Processing = (() => {
     const { w, h } = targetSize(bitmap.width, bitmap.height, s);
     const n = w * h;
     const rgba = drawSource(bitmap, w, h, s);
-    for (let ch = 0; ch < 3; ch++) {
-      let c = new Float32Array(n);
-      for (let p = 0; p < n; p++) c[p] = rgba[p * 4 + ch];
-      c = adjust(sharpen(c, w, h, s.sharpen), s);
-      for (let p = 0; p < n; p++) rgba[p * 4 + ch] = c[p];
+    if (!(s.sharpen <= 0)) {
+      const c = new Float32Array(n);
+      for (let ch = 0; ch < 3; ch++) {
+        for (let p = 0, i = ch; p < n; p++, i += 4) c[p] = rgba[i];
+        const sharp = sharpen(c, w, h, s.sharpen);
+        adjust(sharp, s, sharp);
+        for (let p = 0, i = ch; p < n; p++, i += 4) rgba[i] = sharp[p];
+      }
+    } else {
+      // ohne Schärfen hängt jeder Kanal nur vom eigenen Wert ab: Kennlinie direkt anwenden
+      const lut = new Uint8ClampedArray(adjustLut(s));
+      if (!lut.every((v, i) => v === i)) {
+        for (let i = 0; i < rgba.length; i += 4) {
+          rgba[i] = lut[rgba[i]]; rgba[i + 1] = lut[rgba[i + 1]]; rgba[i + 2] = lut[rgba[i + 2]];
+        }
+      }
     }
     // Gesichtszüge hervorheben: auf der Helligkeit rechnen und die Änderung auf alle drei Kanäle
     // übertragen – Farbton bleibt, Lippen, Augen und Nase heben sich deutlicher ab
@@ -587,9 +824,7 @@ const Processing = (() => {
     const pad = Math.ceil(offsetPx + closePx) + 2;
     const pw = w + 2 * pad, ph = h + 2 * pad;
     let m = new Uint8Array(pw * ph);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) m[(y + pad) * pw + x + pad] = src[y * w + x];
-    }
+    for (let y = 0; y < h; y++) m.set(src.subarray(y * w, y * w + w), (y + pad) * pw + pad);
     if (closePx > 0) m = erode(dilate(m, pw, ph, offsetPx + closePx), pw, ph, closePx);
     else m = dilate(m, pw, ph, offsetPx);
     m = fillHoles(m, pw, ph);
@@ -601,16 +836,9 @@ const Processing = (() => {
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(w, h);
-    const d = img.data;
-    for (let i = 0, p = 0; p < bits.length; i += 4, p++) {
-      if (bits[p]) {
-        d[i] = d[i + 1] = d[i + 2] = 0;
-        d[i + 3] = 255;
-      } else {
-        d[i] = d[i + 1] = d[i + 2] = 255;
-        d[i + 3] = transparent ? 0 : 255;
-      }
-    }
+    const px = new Uint32Array(img.data.buffer); // ein Zugriff je Pixel: 0xAABBGGRR
+    const off = transparent ? 0x00ffffff : 0xffffffff;
+    for (let p = 0; p < bits.length; p++) px[p] = bits[p] ? 0xff000000 : off;
     ctx.putImageData(img, 0, 0);
     return canvas;
   }
@@ -805,46 +1033,87 @@ const Processing = (() => {
   }
 
   /**
-   * Flächen (8er-Nachbarschaft) im Rechteck x0..x1 × y0..y1, deren Pixel `ink(index)` erfüllen, die
-   * den Rand des Rechtecks nicht berühren und mindestens minArea Pixel groß sind (kleinere sind
-   * Bildrauschen, z. B. dunkle Laubpunkte zwischen den Zeilen). Rückgabe: Maske und Anzahl der Pixel.
+   * Zusammenhängende Flächen einer Maske (ungleich 0). diag: auch schräg benachbarte Pixel gehören
+   * zusammen. Arbeitet mit waagrechten Abschnitten statt einzelner Pixel. Die Flächen sind nach
+   * ihrem ersten Pixel (zeilenweise gelesen) nummeriert. Rückgabe: { count (Anzahl), sizes, x0, y0,
+   * x1, y1 (Rahmen je Fläche), paint(keep, out, value): setzt out für alle Pixel der Flächen mit keep[Nummer] }.
    */
-  function innerParts(w, x0, y0, x1, y1, ink, minArea = 0) {
-    const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
-    const label = new Int32Array(rw * rh); // Flächennummer + 1
-    const stack = new Int32Array(rw * rh);
-    const keep = [];
-    for (let s0 = 0; s0 < rw * rh; s0++) {
-      if (label[s0] || !ink((y0 + ((s0 / rw) | 0)) * w + x0 + (s0 % rw))) continue;
-      const id = keep.length + 1;
-      let edge = false, sp = 0, size = 0;
-      label[s0] = id; stack[sp++] = s0;
-      while (sp) {
-        const i = stack[--sp];
-        const x = i % rw, y = (i / rw) | 0;
-        size++;
-        if (x === 0 || y === 0 || x === rw - 1 || y === rh - 1) edge = true;
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = x + dx, ny = y + dy;
-            if (nx < 0 || ny < 0 || nx >= rw || ny >= rh) continue;
-            const k = ny * rw + nx;
-            if (!label[k] && ink((y0 + ny) * w + x0 + nx)) { label[k] = id; stack[sp++] = k; }
-          }
+  function labelParts(mask, w, h, diag) {
+    let n = 0;
+    let from = new Int32Array(1024), to = new Int32Array(1024), parent = new Int32Array(1024); // Abschnitt from..to (Index im Bild)
+    const rowStart = new Int32Array(h + 1); // erster Abschnitt je Zeile
+    const reach = diag ? 1 : 0;
+    const root = (i) => {
+      while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+      return i;
+    };
+    for (let y = 0; y < h; y++) {
+      rowStart[y] = n;
+      let up = y > 0 ? rowStart[y - 1] : 0;
+      const upEnd = n, end = y * w + w;
+      for (let i = y * w; i < end; i++) {
+        if (!mask[i]) continue;
+        const a = i;
+        while (i + 1 < end && mask[i + 1]) i++;
+        if (n === from.length) { from = grown(from); to = grown(to); parent = grown(parent); }
+        from[n] = a; to[n] = i;
+        // mit den berührten Abschnitten der Zeile darüber verbinden (kleinste Nummer gewinnt)
+        const lo = a - w - reach, hi = i - w + reach;
+        while (up < upEnd && to[up] < lo) up++;
+        let r = n;
+        parent[n] = n;
+        for (let u = up; u < upEnd && from[u] <= hi; u++) {
+          const q = root(u);
+          if (q === r) continue;
+          if (q < r) { parent[r] = q; r = q; } else parent[q] = r;
         }
+        n++;
       }
-      keep.push(!edge && size >= minArea);
     }
+    rowStart[h] = n;
+    const id = new Int32Array(n); // Flächennummer je Abschnitt
+    const sizes = [], x0 = [], y0 = [], x1 = [], y1 = [];
+    for (let y = 0; y < h; y++) {
+      for (let k = rowStart[y]; k < rowStart[y + 1]; k++) {
+        const r = root(k), a = from[k] - y * w, b = to[k] - y * w;
+        if (r === k) {
+          id[k] = sizes.length;
+          sizes.push(b - a + 1); x0.push(a); x1.push(b); y0.push(y); y1.push(y);
+          continue;
+        }
+        const c = id[k] = id[r];
+        sizes[c] += b - a + 1;
+        if (a < x0[c]) x0[c] = a;
+        if (b > x1[c]) x1[c] = b;
+        y1[c] = y;
+      }
+    }
+    const paint = (keep, out, value) => {
+      for (let k = 0; k < n; k++) if (keep[id[k]]) for (let i = from[k]; i <= to[k]; i++) out[i] = value;
+    };
+    return { count: sizes.length, sizes, x0, y0, x1, y1, paint };
+  }
+
+  /**
+   * Flächen (8er-Nachbarschaft) der Maske ink (rw × rh, Ausschnitt des Bildes), die den Rand des
+   * Ausschnitts nicht berühren und mindestens minArea Pixel groß sind (kleinere sind Bildrauschen,
+   * z. B. dunkle Laubpunkte zwischen den Zeilen). Rückgabe: Maske und Anzahl der Pixel.
+   */
+  function innerParts(ink, rw, rh, minArea = 0) {
+    const parts = labelParts(ink, rw, rh, true);
     const mask = new Uint8Array(rw * rh);
     let count = 0;
-    for (let k = 0; k < mask.length; k++) {
-      if (label[k] && keep[label[k] - 1]) { mask[k] = 1; count++; }
-    }
+    const keep = parts.sizes.map((size, k) => {
+      const ok = parts.x0[k] > 0 && parts.y0[k] > 0 && parts.x1[k] < rw - 1 && parts.y1[k] < rh - 1 && size >= minArea;
+      if (ok) count += size;
+      return ok;
+    });
+    parts.paint(keep, mask, 1);
     return { mask, count };
   }
 
   /**
-   * Farbgruppen im Rechteck (k-Means, k = 3, RGB): je Gruppe ein Test „gehört Pixel i dazu?“.
+   * Farbgruppen im Rechteck (k-Means, k = 3, RGB): je Gruppe eine Maske des Rechtecks (1 = gehört dazu).
    * bold > 0 rechnet Pixel, die fast so nah an einer anderen Gruppe liegen, mit dazu (fetter).
    */
   function colorGroups(rgba, w, x0, y0, x1, y1, bold) {
@@ -855,26 +1124,39 @@ const Processing = (() => {
       for (let x = x0; x <= x1; x += step) { const j = (y * w + x) * 4; px.push([rgba[j], rgba[j + 1], rgba[j + 2]]); }
     }
     if (px.length < 9) return [];
-    const lum = (c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
-    const sorted = px.slice().sort((a, b) => lum(a) - lum(b));
+    const lum = Float64Array.from(px, (c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114);
+    const sorted = Array.from(px.keys()).sort((a, b) => lum[a] - lum[b]).map((i) => px[i]);
     // Start bei 10 %, 50 % und 90 % der Helligkeit (reproduzierbar, kein Zufall)
     let centers = [0.1, 0.5, 0.9].map((q) => sorted[Math.floor(q * (sorted.length - 1))].slice());
     const d2 = (r, g, b, c) => (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2;
     for (let it = 0; it < 10; it++) {
       const sum = centers.map(() => [0, 0, 0, 0]);
+      const [ca, cb, cc] = centers;
       for (const c of px) {
-        let best = 0;
-        for (let k = 1; k < centers.length; k++) if (d2(c[0], c[1], c[2], centers[k]) < d2(c[0], c[1], c[2], centers[best])) best = k;
-        const t = sum[best]; t[0] += c[0]; t[1] += c[1]; t[2] += c[2]; t[3]++;
+        const da = d2(c[0], c[1], c[2], ca), db = d2(c[0], c[1], c[2], cb), dc = d2(c[0], c[1], c[2], cc);
+        const t = sum[db < da ? (dc < db ? 2 : 1) : dc < da ? 2 : 0];
+        t[0] += c[0]; t[1] += c[1]; t[2] += c[2]; t[3]++;
       }
+      const before = centers;
       centers = centers.map((c, k) => (sum[k][3] ? [sum[k][0] / sum[k][3], sum[k][1] / sum[k][3], sum[k][2] / sum[k][3]] : c));
+      if (centers.every((c, k) => c.every((v, i) => v === before[k][i]))) break; // eingeschwungen
     }
-    return centers.map((c, k) => (i) => {
-      const j = i * 4, r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
-      let other = Infinity;
-      for (let o = 0; o < centers.length; o++) if (o !== k) other = Math.min(other, Math.sqrt(d2(r, g, b, centers[o])));
-      return Math.sqrt(d2(r, g, b, c)) - other < bold;
-    });
+    const [ca, cb, cc] = centers;
+    const ma = new Uint8Array(n), mb = new Uint8Array(n), mc = new Uint8Array(n);
+    let last = -1, bits = 0; // gleiche Farbe wie beim vorigen Pixel → gleiches Ergebnis
+    for (let y = y0, p = 0; y <= y1; y++) {
+      for (let j = (y * w + x0) * 4, e = (y * w + x1) * 4; j <= e; j += 4, p++) {
+        const r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
+        const rgb = r << 16 | g << 8 | b;
+        if (rgb !== last) {
+          last = rgb;
+          const da = Math.sqrt(d2(r, g, b, ca)), db = Math.sqrt(d2(r, g, b, cb)), dc = Math.sqrt(d2(r, g, b, cc));
+          bits = (da - Math.min(db, dc) < bold ? 1 : 0) | (db - Math.min(da, dc) < bold ? 2 : 0) | (dc - Math.min(da, db) < bold ? 4 : 0);
+        }
+        ma[p] = bits & 1; mb[p] = bits >> 1 & 1; mc[p] = bits >> 2;
+      }
+    }
+    return [ma, mb, mc];
   }
 
   /**
@@ -935,7 +1217,9 @@ const Processing = (() => {
     let any = false;
     textRegions(gray, src, w, h, blocks, pad, bold, ({ tm, halo, bx0, by0, rw, rh }) => {
       const m = rw * rh;
-      const gi = (k) => (by0 + ((k / rw) | 0)) * w + bx0 + (k % rw); // Rechteck → Bildpixel
+      const index = new Int32Array(m); // Rechteck → Bildpixel
+      for (let y = 0, k = 0; y < rh; y++) for (let x = 0, i = (by0 + y) * w + bx0; x < rw; x++) index[k++] = i++;
+      const gi = (k) => index[k];
       // Grund je Saum-Pixel: Farbe des nächsten Pixels außerhalb des Saums (Ausbreitung von außen nach
       // innen). Ein gemeinsamer Mittelwert für den ganzen Block mischt sonst verschiedene Gründe – z. B.
       // Zahlen auf Weiß neben einem gelben Wappen bekämen einen gelben Rand.
@@ -1071,7 +1355,7 @@ const Processing = (() => {
       const m = Math.round(lineH * 0.15);
       const tx0 = Math.max(0, bx0 - m), ty0 = Math.max(0, by0 - m);
       const tx1 = Math.min(w - 1, bx1 + m), ty1 = Math.min(h - 1, by1 + m);
-      const tw = tx1 - tx0 + 1;
+      const tw = tx1 - tx0 + 1, th = ty1 - ty0 + 1;
       const minArea = Math.max(4, Math.round((lineH * 0.08) ** 2)); // kleinere Flächen: kein Buchstabenteil
       const otsu = otsuRect(gray, w, tx0, ty0, tx1, ty1);
 
@@ -1080,9 +1364,16 @@ const Processing = (() => {
       // Bereich liegen); eine Farbgruppe nur, wenn sie mindestens doppelt so viel findet wie die
       // Helligkeit – sonst gewinnt bei dunkler Schrift vor Laub leicht „Schrift + dunkle Blätter“.
       // „fetter“ (bold > 0) = mehr Pixel auf der Seite der Schrift.
+      const dark = new Uint8Array(tw * th), light = new Uint8Array(tw * th);
+      for (let y = ty0, k = 0; y <= ty1; y++) {
+        for (let i = y * w + tx0, e = y * w + tx1; i <= e; i++, k++) {
+          if (gray[i] < otsu + bold) dark[k] = 1;
+          if (gray[i] >= otsu - bold) light[k] = 1;
+        }
+      }
       let best = null;
-      for (const [kind, test] of [['dark', (i) => gray[i] < otsu + bold], ['light', (i) => gray[i] >= otsu - bold]]) {
-        const parts = innerParts(w, tx0, ty0, tx1, ty1, test, minArea);
+      for (const [kind, side] of [['dark', dark], ['light', light]]) {
+        const parts = innerParts(side, tw, th, minArea);
         if (!best || parts.count > best.parts.count) best = { kind, parts };
       }
       if (rgba) {
@@ -1090,13 +1381,18 @@ const Processing = (() => {
         // Spalten (je eine Zeilenhöhe breit) mit Buchstabenpixeln – wie weit die Schrift entlang der Zeile reicht
         const bins = Math.max(1, Math.ceil(tw / lineH));
         const spread = (mask) => {
+          const cols = new Uint8Array(tw); // Spalten mit Buchstabenpixeln
+          for (let k = 0, x = 0; k < mask.length; k++) {
+            if (mask[k]) cols[x] = 1;
+            if (++x === tw) x = 0;
+          }
           const seen = new Uint8Array(bins);
-          for (let k = 0; k < mask.length; k++) if (mask[k]) seen[Math.min(bins - 1, Math.floor((k % tw) / lineH))] = 1;
+          for (let x = 0; x < tw; x++) if (cols[x]) seen[Math.min(bins - 1, Math.floor(x / lineH))] = 1;
           return seen.reduce((a, v) => a + v, 0);
         };
         const graySpread = spread(gray0.mask);
-        for (const test of colorGroups(rgba, w, tx0, ty0, tx1, ty1, bold)) {
-          const parts = innerParts(w, tx0, ty0, tx1, ty1, test, minArea);
+        for (const group of colorGroups(rgba, w, tx0, ty0, tx1, ty1, bold)) {
+          const parts = innerParts(group, tw, th, minArea);
           if (parts.count <= best.parts.count) continue;
           let take = parts.count > gray0.count * 2;
           // Farbige Schrift vor einem Verlauf: Die Helligkeit trennt nur einen Teil der Buchstaben (dort,
@@ -1125,7 +1421,7 @@ const Processing = (() => {
       }
       const ink = bn && gs / gn > bs / bn + 40 ? 0 : 1; // Farbe der Schrift im Ergebnis (1 = schwarz)
 
-      // übernommene Logo-Elemente (Fenster, Pixel-Labels, angenommene Komponenten)
+      // übernommene Logo-Elemente (Fenster und Maske darin)
       let logo = null;
 
       // Logo-Elemente neben der Schrift einbeziehen – nur bei dunkler Schrift: Bei heller oder farbiger
@@ -1136,40 +1432,20 @@ const Processing = (() => {
         const wx1 = Math.min(w - 1, bx1 + p), wy1 = Math.min(h - 1, by1 + p);
         const ww = wx1 - wx0 + 1, wh = wy1 - wy0 + 1;
         const t0 = otsuRect(gray, w, wx0, wy0, wx1, wy1);
-        const seen = new Uint8Array(ww * wh);
-        const label = new Int32Array(ww * wh); // Komponentennummer + 1
-        const stack = new Int32Array(ww * wh);
-        // alle dunklen, zusammenhängenden Elemente, die vollständig im Suchfenster liegen
-        const comps = [];
-        for (let sy = 0; sy < wh; sy++) {
-          for (let sx = 0; sx < ww; sx++) {
-            const s0 = sy * ww + sx;
-            if (seen[s0] || gray[(wy0 + sy) * w + wx0 + sx] >= t0) continue;
-            let sp = 0, cx0 = sx, cy0 = sy, cx1 = sx, cy1 = sy, count = 0;
-            const id = comps.length + 1;
-            seen[s0] = 1; label[s0] = id; stack[sp++] = s0;
-            while (sp) {
-              const i = stack[--sp];
-              const x = i % ww, y = (i / ww) | 0;
-              count++;
-              if (x < cx0) cx0 = x; if (x > cx1) cx1 = x; if (y < cy0) cy0 = y; if (y > cy1) cy1 = y;
-              for (let dy = -1; dy <= 1; dy++) {
-                for (let dx = -1; dx <= 1; dx++) {
-                  const nx = x + dx, ny = y + dy;
-                  if (nx < 0 || ny < 0 || nx >= ww || ny >= wh) continue;
-                  const k = ny * ww + nx;
-                  if (!seen[k] && gray[(wy0 + ny) * w + wx0 + nx] < t0) { seen[k] = 1; label[k] = id; stack[sp++] = k; }
-                }
-              }
-            }
-            const inside = (cx0 > 0 || wx0 === 0) && (cy0 > 0 || wy0 === 0) && (cx1 < ww - 1 || wx1 === w - 1) && (cy1 < wh - 1 || wy1 === h - 1);
-            // auch abgelehnte Komponenten bekommen einen Eintrag (Nummer = Label)
-            comps.push({
-              x0: wx0 + cx0, y0: wy0 + cy0, x1: wx0 + cx1, y1: wy0 + cy1,
-              ok: inside && count > 4 && count < ww * wh * 0.4,
-            });
-          }
+        const inkMask = new Uint8Array(ww * wh);
+        for (let y = 0, k = 0; y < wh; y++) {
+          for (let i = (wy0 + y) * w + wx0, e = i + ww; i < e; i++, k++) if (gray[i] < t0) inkMask[k] = 1;
         }
+        // alle dunklen, zusammenhängenden Elemente, die vollständig im Suchfenster liegen
+        const parts = labelParts(inkMask, ww, wh, true);
+        const comps = parts.sizes.map((count, k) => {
+          const cx0 = parts.x0[k], cy0 = parts.y0[k], cx1 = parts.x1[k], cy1 = parts.y1[k];
+          const inside = (cx0 > 0 || wx0 === 0) && (cy0 > 0 || wy0 === 0) && (cx1 < ww - 1 || wx1 === w - 1) && (cy1 < wh - 1 || wy1 === h - 1);
+          return {
+            x0: wx0 + cx0, y0: wy0 + cy0, x1: wx0 + cx1, y1: wy0 + cy1,
+            ok: inside && count > 4 && count < ww * wh * 0.4,
+          };
+        });
         // schrittweise wachsen: Elemente an der Schrift, dann Elemente an diesen (z. B. Zahnrad → Ähren)
         const near = Math.round(lineH * 0.5);
         let ux0 = bx0, uy0 = by0, ux1 = bx1, uy1 = by1;
@@ -1188,7 +1464,9 @@ const Processing = (() => {
           if (!grew) break;
         }
         bx0 = Math.max(wx0, ux0); by0 = Math.max(wy0, uy0); bx1 = Math.min(wx1, ux1); by1 = Math.min(wy1, uy1);
-        logo = { wx0, wy0, ww, label, used };
+        inkMask.fill(0); // ab hier: nur noch die übernommenen Elemente
+        parts.paint(used, inkMask, 1);
+        logo = { wx0, wy0, ww, wh, mask: inkMask };
       }
 
       // Schrift werden nur: abgegrenzte Buchstaben im Textbereich + genau die übernommenen Logo-Elemente
@@ -1196,21 +1474,14 @@ const Processing = (() => {
       bx1 = Math.max(bx1, tx1); by1 = Math.max(by1, ty1);
       const rw = bx1 - bx0 + 1, rh = by1 - by0 + 1;
       const tm = new Uint8Array(rw * rh);
-      for (let y = 0; y < rh; y++) {
-        const gy = by0 + y;
-        for (let x = 0; x < rw; x++) {
-          const gx = bx0 + x;
-          let on = gx >= tx0 && gx <= tx1 && gy >= ty0 && gy <= ty1 && glyphs.mask[(gy - ty0) * tw + gx - tx0] === 1;
-          if (!on && logo) {
-            const lx = gx - logo.wx0, ly = gy - logo.wy0;
-            if (lx >= 0 && ly >= 0 && lx < logo.ww) {
-              const id = logo.label[ly * logo.ww + lx];
-              on = id > 0 && logo.used[id - 1] === 1;
-            }
-          }
-          tm[y * rw + x] = on ? 1 : 0;
+      const add = (mask, mx, my, mw, mh) => { // Maske (Bildlage mx, my) auf das Rechteck beschnitten übernehmen
+        const xa = Math.max(bx0, mx), xb = Math.min(bx1, mx + mw - 1);
+        for (let y = Math.max(by0, my); y <= Math.min(by1, my + mh - 1); y++) {
+          for (let x = xa, k = (y - my) * mw + xa - mx, o = (y - by0) * rw + xa - bx0; x <= xb; x++, k++, o++) if (mask[k]) tm[o] = 1;
         }
-      }
+      };
+      add(glyphs.mask, tx0, ty0, tw, th);
+      if (logo) add(logo.mask, logo.wx0, logo.wy0, logo.ww, logo.wh);
       // Schrift in ihrer Farbe, schmaler Saum darum in der Gegenfarbe (scharfe Kanten); der übrige
       // Hintergrund behält seine Darstellung (Rasterung/Linien) – keine Kästen
       const halo = boxDilate(tm, rw, rh, Math.max(1, Math.round(lineH * 0.08)));
@@ -1231,14 +1502,13 @@ const Processing = (() => {
         if (x >= 0 && x < w) tmp[y * w + x] = cnt > 0 ? 1 : 0;
       }
     }
-    for (let x = 0; x < w; x++) {
-      let cnt = 0;
-      for (let y = -r; y < h + r; y++) {
-        const add = y + r, rem = y - r - 1;
-        if (add >= 0 && add < h) cnt += tmp[add * w + x];
-        if (rem >= 0 && rem < h) cnt -= tmp[rem * w + x];
-        if (y >= 0 && y < h) out[y * w + x] = cnt > 0 ? 1 : 0;
-      }
+    // senkrecht: Anzahl je Spalte, zeilenweise über den Speicher (cachefreundlich)
+    const cnt = new Int32Array(w);
+    for (let y = -r; y < h; y++) {
+      const add = (y + r) * w, rem = (y - r - 1) * w;
+      if (y + r < h) for (let x = 0; x < w; x++) cnt[x] += tmp[add + x];
+      if (rem >= 0) for (let x = 0; x < w; x++) cnt[x] -= tmp[rem + x];
+      if (y >= 0) for (let x = 0, o = y * w; x < w; x++, o++) out[o] = cnt[x] > 0 ? 1 : 0;
     }
     return out;
   }
@@ -1276,10 +1546,9 @@ const Processing = (() => {
     const canvas = new OffscreenCanvas(w, h);
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(w, h);
-    for (let i = 0, p = 0; p < gray8.length; i += 4, p++) {
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = gray8[p];
-      img.data[i + 3] = alpha8 ? alpha8[p] : 255;
-    }
+    const px = new Uint32Array(img.data.buffer); // ein Zugriff je Pixel: 0xAABBGGRR
+    if (alpha8) for (let p = 0; p < gray8.length; p++) px[p] = (gray8[p] * 0x010101) | (alpha8[p] << 24);
+    else for (let p = 0; p < gray8.length; p++) px[p] = (gray8[p] * 0x010101) | 0xff000000;
     ctx.putImageData(img, 0, 0);
     return canvas;
   }
@@ -1312,9 +1581,9 @@ const Processing = (() => {
    * dunkel ist, ändert sich nichts – sichtbar wird die Linie genau dort,
    * wo Motiv und Hintergrund nach der Umwandlung ineinander übergehen.
    * Die Bildränder zählen nicht als Grenze.
+   * alpha: Deckung der Maske in w × h, falls schon gelesen (sonst aus maskCanvas).
    */
-  function addSubjectLine(bits, maskCanvas, w, h, widthPx) {
-    const alpha = maskAlpha(maskCanvas, w, h);
+  function addSubjectLine(bits, maskCanvas, w, h, widthPx, alpha = maskAlpha(maskCanvas, w, h)) {
     const bg = new Uint8Array(w * h);
     let any = false;
     for (let i = 0; i < bg.length; i++) {
@@ -1322,11 +1591,8 @@ const Processing = (() => {
     }
     if (!any) return bits;
     const r = Math.max(0.75, widthPx);
-    const d2 = distanceTransformSq(bg, w, h, 1, r);
-    const r2 = r * r;
-    for (let i = 0; i < bits.length; i++) {
-      if (!bg[i] && d2[i] <= r2) bits[i] = 1;
-    }
+    const near = withinRadius(bg, w, h, r, 1);
+    for (let i = 0; i < bits.length; i++) if (near[i] && !bg[i]) bits[i] = 1;
     return bits;
   }
 
@@ -1338,64 +1604,106 @@ const Processing = (() => {
     let sum = 0;
     for (let i = -r; i <= r; i++) sum += k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma));
     for (let i = 0; i < k.length; i++) k[i] /= sum;
+    // Beide Richtungen sammeln zeilenweise in acc (Float64) – in derselben Reihenfolge der
+    // Gewichte wie die einfache Doppelschleife, damit das Ergebnis bitgleich bleibt
     const tmp = new Float32Array(w * h);
     const out = new Float32Array(w * h);
+    const acc = new Float64Array(w);
+    const at = new Int32Array(2 * r + 1); // Anfang der Quellzeile je Gewicht
+    const line = new Float32Array(w + 2 * r); // Zeile mit fortgesetzten Rändern
+    for (let i = 0; i < at.length; i++) at[i] = i;
     for (let y = 0; y < h; y++) {
       const row = y * w;
-      for (let x = 0; x < w; x++) {
-        let acc = 0;
-        for (let i = -r; i <= r; i++) {
-          const xx = x + i < 0 ? 0 : x + i >= w ? w - 1 : x + i;
-          acc += gray[row + xx] * k[i + r];
-        }
-        tmp[row + x] = acc;
-      }
+      line.fill(gray[row], 0, r);
+      line.set(gray.subarray(row, row + w), r);
+      line.fill(gray[row + w - 1], r + w);
+      weightedRows(line, at, k, acc);
+      tmp.set(acc, row);
     }
     for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let acc = 0;
-        for (let i = -r; i <= r; i++) {
-          const yy = y + i < 0 ? 0 : y + i >= h ? h - 1 : y + i;
-          acc += tmp[yy * w + x] * k[i + r];
-        }
-        out[y * w + x] = acc;
-      }
+      for (let i = -r; i <= r; i++) at[i + r] = Math.min(h - 1, Math.max(0, y + i)) * w;
+      weightedRows(tmp, at, k, acc);
+      out.set(acc, y * w);
     }
     return out;
   }
 
+  /** acc[x] = Summe über j von src[at[j] + x] · k[j], in der Reihenfolge der j (mindestens drei Gewichte, ungerade Anzahl). */
+  function weightedRows(src, at, k, acc) {
+    const n = acc.length;
+    {
+      const a = at[0], b = at[1], c = at[2], ka = k[0], kb = k[1], kc = k[2];
+      for (let x = 0; x < n; x++) acc[x] = src[a + x] * ka + src[b + x] * kb + src[c + x] * kc;
+    }
+    let j = 3;
+    for (; j + 3 < at.length; j += 4) {
+      const a = at[j], b = at[j + 1], c = at[j + 2], d = at[j + 3];
+      const ka = k[j], kb = k[j + 1], kc = k[j + 2], kd = k[j + 3];
+      for (let x = 0; x < n; x++) acc[x] = acc[x] + src[a + x] * ka + src[b + x] * kb + src[c + x] * kc + src[d + x] * kd;
+    }
+    if (j < at.length) {
+      const a = at[j], b = at[j + 1], ka = k[j], kb = k[j + 1];
+      for (let x = 0; x < n; x++) acc[x] = acc[x] + src[a + x] * ka + src[b + x] * kb;
+    }
+  }
+
   /* ---------------- Ruhige Linien ---------------- */
+
+  /**
+   * Zhang-Suen-Verdünnung: Fällt ein Pixel weg? Je Teilschritt eine Tabelle über seine acht Nachbarn
+   * (Bit 0 = oben, dann im Uhrzeigersinn).
+   */
+  const THIN_STEP = [0, 1].map((step) => Uint8Array.from({ length: 256 }, (_, around) => {
+    const p = Array.from({ length: 8 }, (_, k) => around >> k & 1);
+    const set = p.reduce((a, v) => a + v, 0);
+    if (set < 2 || set > 6) return 0;
+    let rises = 0; // Wechsel leer → gesetzt im Kreis
+    for (let k = 0; k < 8; k++) if (!p[k] && p[(k + 1) % 8]) rises++;
+    if (rises !== 1) return 0;
+    const [up, , right, , down, , left] = p;
+    return (step === 0 ? (up && right && down) || (right && down && left) : (up && right && left) || (up && down && left)) ? 0 : 1;
+  }));
 
   /** Skelett (Zhang-Suen-Verdünnung) eines Binärbildes. */
   function thin(bits, w, h) {
     const img = new Uint8Array(bits);
     for (let x = 0; x < w; x++) { img[x] = 0; img[(h - 1) * w + x] = 0; }
     for (let y = 0; y < h; y++) { img[y * w] = 0; img[y * w + w - 1] = 0; }
-    // nur Pixel am Rand der Striche prüfen: Kandidatenliste statt ganzer Bilddurchläufe
-    let cand = [];
-    for (let i = 0; i < img.length; i++) if (img[i]) cand.push(i);
-    const del = [];
-    for (let changed = true; changed;) {
-      changed = false;
+    // Ob ein Pixel wegfällt, hängt nur von seinen acht Nachbarn ab (THIN_STEP je Teilschritt). Nach dem
+    // ersten Durchlauf muss deshalb nur noch geprüft werden, wo ein Nachbar weggefallen ist.
+    let count = 0;
+    for (let i = 0; i < img.length; i++) if (img[i] !== 0) count++;
+    const first = new Int32Array(count);
+    const queued = new Uint8Array(img.length); // Bit je Teilschritt: Pixel steht schon in der Liste
+    for (let i = 0, k = 0; k < count; i++) if (img[i] !== 0) { img[i] = 1; queued[i] = 3; first[k++] = i; }
+    const work = [first, first.slice()]; // je Teilschritt: zu prüfende Pixel
+    const len = [count, count];
+    const del = new Int32Array(count);
+    const nb = NB8(w);
+    while (len[0] || len[1]) {
       for (let step = 0; step < 2; step++) {
-        del.length = 0;
-        for (const i of cand) {
+        const list = work[step], n = len[step], bit = step + 1, table = THIN_STEP[step];
+        len[step] = 0;
+        let d = 0;
+        for (let c = 0; c < n; c++) {
+          const i = list[c];
+          queued[i] &= ~bit;
           if (!img[i]) continue;
-          const p2 = img[i - w], p3 = img[i - w + 1], p4 = img[i + 1], p5 = img[i + w + 1];
-          const p6 = img[i + w], p7 = img[i + w - 1], p8 = img[i - 1], p9 = img[i - w - 1];
-          const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
-          if (B < 2 || B > 6) continue;
-          const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
-          if (A !== 1) continue;
-          if (step === 0 ? (p2 && p4 && p6) || (p4 && p6 && p8) : (p2 && p4 && p8) || (p2 && p6 && p8)) continue;
-          del.push(i);
+          const around = img[i - w] | img[i - w + 1] << 1 | img[i + 1] << 2 | img[i + w + 1] << 3
+            | img[i + w] << 4 | img[i + w - 1] << 5 | img[i - 1] << 6 | img[i - w - 1] << 7;
+          if (table[around]) del[d++] = i;
         }
-        if (del.length) {
-          changed = true;
-          for (const i of del) img[i] = 0;
+        for (let c = 0; c < d; c++) img[del[c]] = 0;
+        for (let c = 0; c < d; c++) {
+          for (let o = 0; o < 8; o++) {
+            const j = del[c] + nb[o];
+            if (!img[j] || queued[j] === 3) continue;
+            if (!(queued[j] & 1)) work[0][len[0]++] = j;
+            if (!(queued[j] & 2)) work[1][len[1]++] = j;
+            queued[j] = 3;
+          }
         }
       }
-      if (changed) cand = cand.filter((i) => img[i]);
     }
     return img;
   }
@@ -1407,20 +1715,17 @@ const Processing = (() => {
    * Rückgabe: [{ pts: Int32Array-artige Indexliste, closed }]
    */
   function skeletonPaths(sk, w, h) {
-    const nb = NB8(w);
+    const nb = Int32Array.from(NB8(w));
     const deg = new Uint8Array(sk.length);
     const pix = [];
     for (let i = 0; i < sk.length; i++) {
       if (!sk[i]) continue;
       pix.push(i);
-      let d = 0;
-      for (const o of nb) d += sk[i + o];
-      deg[i] = d;
+      deg[i] = sk[i - w - 1] + sk[i - w] + sk[i - w + 1] + sk[i - 1] + sk[i + 1] + sk[i + w - 1] + sk[i + w] + sk[i + w + 1];
     }
     const isNode = (i) => deg[i] !== 2;
     const used = new Uint8Array(sk.length); // Nicht-Knoten-Pixel schon einem Linienzug zugeordnet
     const paths = [];
-    const nodeEdges = new Set(); // direkt benachbarte Knoten nur einmal verbinden
     const walk = (start, next) => {
       const pts = [start];
       let prev = start, cur = next;
@@ -1429,8 +1734,8 @@ const Processing = (() => {
         if (isNode(cur)) break;
         used[cur] = 1;
         let nxt = -1;
-        for (const o of nb) {
-          const j = cur + o;
+        for (let k = 0; k < 8; k++) {
+          const j = cur + nb[k];
           if (!sk[j] || j === prev) continue;
           if (j === start ? pts.length > 2 : !(used[j] && !isNode(j))) { nxt = j; if (isNode(j) || j === start) break; }
         }
@@ -1442,13 +1747,11 @@ const Processing = (() => {
     };
     for (const i of pix) {
       if (!isNode(i) || deg[i] === 0) continue;
-      for (const o of nb) {
-        const j = i + o;
+      for (let k = 0; k < 8; k++) {
+        const j = i + nb[k];
         if (!sk[j]) continue;
         if (isNode(j)) {
-          const key = i < j ? `${i},${j}` : `${j},${i}`;
-          if (nodeEdges.has(key)) continue;
-          nodeEdges.add(key);
+          if (j < i) continue; // direkt benachbarte Knoten nur einmal verbinden (schon von j aus erledigt)
           paths.push({ pts: [i, j], closed: false });
         } else if (!used[j]) {
           paths.push({ pts: walk(i, j), closed: false });
@@ -1469,30 +1772,60 @@ const Processing = (() => {
   }
 
   /**
+   * Quadrierter Abstand einzelner Pixel zum nächsten Hintergrundpixel – wie
+   * distanceTransformSq(bits, w, h, 0, maxDist), aber nur für die Pixel gerechnet, die gefragt werden
+   * (die Mittellinien sind ein kleiner Teil des Bildes). maxDist: höchstens 254.
+   */
+  function backgroundDistance(bits, w, h, maxDist) {
+    const n = w * h, cap = maxDist + 1;
+    const g = new Uint8Array(n); // senkrechter Abstand, cap = zu weit weg
+    for (let i = 0; i < n; i++) {
+      if (!bits[i]) continue;
+      const d = i >= w ? g[i - w] : cap;
+      g[i] = d < cap ? d + 1 : cap;
+    }
+    for (let i = n - w - 1; i >= 0; i--) {
+      const d = g[i];
+      if (d > 1 && d > g[i + w] + 1) g[i] = g[i + w] + 1; // 0 und 1 sind schon kleinstmöglich
+    }
+    return (i) => {
+      const x = i % w, right = w - 1 - x, end = Math.max(x, right);
+      let best = g[i] < cap ? g[i] * g[i] : Infinity;
+      for (let dx = 1; dx <= end && dx * dx < best; dx++) {
+        if (dx <= x && g[i - dx] < cap) best = Math.min(best, dx * dx + g[i - dx] * g[i - dx]);
+        if (dx <= right && g[i + dx] < cap) best = Math.min(best, dx * dx + g[i + dx] * g[i + dx]);
+      }
+      return Math.fround(best);
+    };
+  }
+
+  /**
    * Ruhige Linien: Striche auf ihre Mittellinie reduzieren, Ausläufer und kurze Striche
    * entfernen, die Mittellinien glätten und mit gleichmäßiger Breite (Median je Strich) neu zeichnen.
    * smoothPx: Glättung (Gauß-Sigma entlang der Linie), minLenPx: kürzere Striche/Ausläufer entfallen.
    */
   function cleanLines(bits, w, h, smoothPx, minLenPx) {
-    const d2 = distanceTransformSq(bits, w, h, 0, 64);
+    const depth2 = backgroundDistance(bits, w, h, 64);
     const sk = thin(bits, w, h);
     let { paths, deg } = skeletonPaths(sk, w, h);
     const len = (pts) => {
       let L = 0;
       for (let k = 1; k < pts.length; k++) {
-        const a = pts[k - 1], b = pts[k];
-        L += (a % w !== b % w && (a / w | 0) !== (b / w | 0)) ? Math.SQRT2 : 1;
+        // Skelettpixel liegen nie am Bildrand: Versatz ±1 und ±w ist gerade, alles andere schräg
+        const o = Math.abs(pts[k] - pts[k - 1]);
+        L += o === 1 || o === w ? 1 : Math.SQRT2;
       }
       return L;
     };
     // Ausläufer (ein Ende frei, anderes an einer Verzweigung) und kurze Einzelstriche entfernen
     for (let pass = 0; pass < 2; pass++) {
-      const nodeUse = new Map();
+      const nodeUse = new Uint8Array(w * h); // Linienenden je Knoten (höchstens zwei je Nachbar)
       for (const p of paths) {
         if (p.closed) continue;
-        for (const e of [p.pts[0], p.pts[p.pts.length - 1]]) nodeUse.set(e, (nodeUse.get(e) || 0) + 1);
+        nodeUse[p.pts[0]]++;
+        nodeUse[p.pts[p.pts.length - 1]]++;
       }
-      const isFree = (i) => deg[i] <= 1 || nodeUse.get(i) === 1;
+      const isFree = (i) => deg[i] <= 1 || nodeUse[i] === 1;
       paths = paths.filter((p) => {
         if (p.closed) return len(p.pts) >= minLenPx;
         const a = p.pts[0], b = p.pts[p.pts.length - 1];
@@ -1512,6 +1845,7 @@ const Processing = (() => {
       const rr = (r + 0.05) * (r + 0.05);
       for (let y = minY; y <= maxY; y++) {
         for (let x = minX; x <= maxX; x++) {
+          if (out[y * w + x]) continue;
           let t = l2 > 0 ? ((x - x0) * vx + (y - y0) * vy) / l2 : 0;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
           const dx = x - x0 - t * vx, dy = y - y0 - t * vy;
@@ -1523,32 +1857,38 @@ const Processing = (() => {
     const R = Math.ceil(sigma * 2.5);
     const kern = new Float64Array(2 * R + 1);
     for (let i = -R; i <= R; i++) kern[i + R] = sigma > 0 ? Math.exp(-(i * i) / (2 * sigma * sigma)) : (i === 0 ? 1 : 0);
+    const kernSum = new Float64Array(R + 1); // Summe der Gewichte je Fensterradius
+    for (let r = 0; r <= R; r++) for (let i = -r; i <= r; i++) kernSum[r] += kern[i + R];
+    // Arbeitspuffer für alle Linien gemeinsam (viele kurze Linien: Anlegen je Linie kostet mehr als das Rechnen)
+    let most = 0;
+    for (const p of paths) most = Math.max(most, p.pts.length);
+    const X = new Float64Array(most), Y = new Float64Array(most), GX = new Float64Array(most), GY = new Float64Array(most);
+    const allWidths = new Float64Array(most);
     for (const p of paths) {
       let pts = p.pts;
       if (p.closed && pts.length > 1 && pts[0] === pts[pts.length - 1]) pts = pts.slice(0, -1);
       const n = pts.length;
-      const X = new Float64Array(n), Y = new Float64Array(n);
-      const widths = [];
+      const widths = allWidths.subarray(0, n);
       for (let k = 0; k < n; k++) {
         X[k] = pts[k] % w; Y[k] = (pts[k] / w) | 0;
-        widths.push(2 * Math.sqrt(d2[pts[k]]) - 1);
+        widths[k] = 2 * Math.sqrt(depth2(pts[k])) - 1;
       }
-      widths.sort((a, b) => a - b);
+      widths.sort();
       const width = Math.max(1, widths[widths.length >> 1]);
       // glätten (Enden bleiben fest, damit Verbindungen an Verzweigungen erhalten bleiben)
       let SX = X, SY = Y;
       if (sigma > 0.3 && n > 2) {
-        SX = new Float64Array(n); SY = new Float64Array(n);
+        SX = GX; SY = GY;
         for (let k = 0; k < n; k++) {
-          let ax = 0, ay = 0, aw = 0;
+          let ax = 0, ay = 0;
           // offene Linien: Fenster zum Ende hin verkleinern
           const r = p.closed ? R : Math.min(R, k, n - 1 - k);
           for (let i = -r; i <= r; i++) {
             const j = p.closed ? (k + i + n) % n : k + i;
             const wt = kern[i + R];
-            ax += X[j] * wt; ay += Y[j] * wt; aw += wt;
+            ax += X[j] * wt; ay += Y[j] * wt;
           }
-          SX[k] = ax / aw; SY[k] = ay / aw;
+          SX[k] = ax / kernSum[r]; SY[k] = ay / kernSum[r];
         }
       }
       const r = width / 2;
@@ -1559,5 +1899,5 @@ const Processing = (() => {
     return out;
   }
 
-  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, addSubjectLine, cleanLines, gaussBlur, thin };
+  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, gaussBlur, thin };
 })();

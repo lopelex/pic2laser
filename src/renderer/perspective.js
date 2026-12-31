@@ -95,7 +95,9 @@ const Perspective = (() => {
     const H = homography([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], pts.slice(0, 4));
     if (!H) return null;
     // hinter dem Horizont (w ≤ 0) gibt es keinen Bildpunkt – sonst erschiene das Bild gespiegelt
-    return (u, v) => (H[6] * u + H[7] * v + 1 > 1e-9 ? applyH(H, u, v) : null);
+    const map = (u, v) => (H[6] * u + H[7] * v + 1 > 1e-9 ? applyH(H, u, v) : null);
+    map.H = H; // für warp, das ganze Zeilen am Stück rechnet
+    return map;
   }
 
   /** Größter sinnvoller Bereich von u beim Zylinder: Winkel ±90° (dahinter ist die Rückseite). */
@@ -170,6 +172,49 @@ const Perspective = (() => {
     return { w: Math.max(1, Math.round(w * f)), h: Math.max(1, Math.round(h * f)) };
   }
 
+  /** Eine Ergebniszeile (v fest) auf Bildpunkte abbilden – gleiche Rechnung wie mapper(), NaN hinter dem Horizont. */
+  function projectRow(H, us, v, mx, my) {
+    const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = H;
+    const xv = h1 * v, yv = h4 * v, wv = h7 * v;
+    for (let x = 0; x < us.length; x++) {
+      const u = us[x];
+      const front = h6 * u + wv + 1 > 1e-9;
+      const w = h6 * u + wv + h8;
+      mx[x] = front ? (h0 * u + xv + h2) / w : NaN;
+      my[x] = front ? (h3 * u + yv + h5) / w : NaN;
+    }
+  }
+
+  /** Eine Ergebniszeile bilinear abtasten (Bildpunkte mx/my) und ab Index o in out32 schreiben. */
+  function sampleRow(px32, sw, sh, mx, my, out32, o) {
+    // x + TIE - TIE rundet auf die nächste ganze Zahl, bei ,5 auf die gerade – wie Uint8ClampedArray
+    const TIE = 2 ** 52;
+    const maxX = sw - 0.5, maxY = sh - 0.5;
+    for (let x = 0; x < mx.length; x++, o++) {
+      // Pixelmitten: Koordinate k + 0,5 ist die Mitte von Pixel k
+      const px = mx[x] - 0.5, py = my[x] - 0.5;
+      if (!(px >= -0.5 && py >= -0.5 && px <= maxX && py <= maxY)) continue;
+      const x0 = px | 0, y0 = py | 0; // ab -0,5 → 0
+      const fx = px > 0 ? px - x0 : 0, fy = py > 0 ? py - y0 : 0;
+      const p = y0 * sw + x0, right = x0 + 1 < sw ? 1 : 0, down = y0 + 1 < sh ? sw : 0;
+      const c00 = px32[p] | 0, c10 = px32[p + right] | 0, c01 = px32[p + down] | 0, c11 = px32[p + down + right] | 0;
+      const r0 = c00 & 255, r1 = c01 & 255;
+      const ra = r0 + ((c10 & 255) - r0) * fx, rb = r1 + ((c11 & 255) - r1) * fx;
+      const g0 = c00 >> 8 & 255, g1 = c01 >> 8 & 255;
+      const ga = g0 + ((c10 >> 8 & 255) - g0) * fx, gb = g1 + ((c11 >> 8 & 255) - g1) * fx;
+      const b0 = c00 >> 16 & 255, b1 = c01 >> 16 & 255;
+      const ba = b0 + ((c10 >> 16 & 255) - b0) * fx, bb = b1 + ((c11 >> 16 & 255) - b1) * fx;
+      let alpha = 255;
+      if ((c00 & c10 & c01 & c11) >>> 24 !== 255) {
+        const a0 = c00 >>> 24, a1 = c01 >>> 24;
+        const aa = a0 + ((c10 >>> 24) - a0) * fx, ab = a1 + ((c11 >>> 24) - a1) * fx;
+        alpha = aa + (ab - aa) * fy + TIE - TIE;
+      }
+      out32[o] = (ra + (rb - ra) * fy + TIE - TIE) | (ga + (gb - ga) * fy + TIE - TIE) << 8
+        | (ba + (bb - ba) * fy + TIE - TIE) << 16 | alpha << 24;
+    }
+  }
+
   /**
    * Entzerren: RGBA-Daten (sw × sh) → neues RGBA-Bild (ow × oh), bilinear abgetastet.
    * Punkte außerhalb des Bildes bleiben durchsichtig.
@@ -179,9 +224,13 @@ const Perspective = (() => {
     if (!map) throw new Error('Die Ecken liegen auf einer Linie');
     const U = (x) => ext.u0 + ((x + 0.5) / ow) * (ext.u1 - ext.u0);
     const out = new Uint8ClampedArray(ow * oh * 4);
+    const out32 = new Uint32Array(out.buffer);
+    // ganze Pixel auf einmal lesen und schreiben (0xAABBGGRR)
+    const px32 = src.byteOffset % 4 ? new Uint32Array(src.slice().buffer) : new Uint32Array(src.buffer, src.byteOffset, sw * sh);
+    const mx = new Float64Array(ow), my = new Float64Array(ow); // Bildpunkt je Spalte der Zeile, NaN = keiner
     const cyl = opts.shape === 'cylinder';
-    // Zylinder: je Spalte die Punkte auf oberer und unterer Kurve vorrechnen
-    let top = null, bot = null;
+    // Zylinder: je Spalte die Punkte auf oberer und unterer Kurve vorrechnen, eben: u je Spalte
+    let top = null, bot = null, us = null, H = null;
     if (cyl) {
       top = new Float64Array(ow * 2);
       bot = new Float64Array(ow * 2);
@@ -191,33 +240,19 @@ const Perspective = (() => {
         top[2 * x] = a.x; top[2 * x + 1] = a.y;
         bot[2 * x] = b.x; bot[2 * x + 1] = b.y;
       }
+    } else {
+      H = map.H;
+      us = Float64Array.from({ length: ow }, (_, x) => U(x));
     }
     for (let y = 0; y < oh; y++) {
       const v = ext.v0 + ((y + 0.5) / oh) * (ext.v1 - ext.v0);
-      for (let x = 0; x < ow; x++) {
-        let px, py;
-        if (cyl) {
-          px = top[2 * x] + (bot[2 * x] - top[2 * x]) * v;
-          py = top[2 * x + 1] + (bot[2 * x + 1] - top[2 * x + 1]) * v;
-        } else {
-          const p = map(U(x), v);
-          if (!p) continue;
-          ({ x: px, y: py } = p);
+      if (cyl) {
+        for (let x = 0; x < ow; x++) {
+          mx[x] = top[2 * x] + (bot[2 * x] - top[2 * x]) * v;
+          my[x] = top[2 * x + 1] + (bot[2 * x + 1] - top[2 * x + 1]) * v;
         }
-        // Pixelmitten: Koordinate k + 0,5 ist die Mitte von Pixel k
-        px -= 0.5; py -= 0.5;
-        if (px < -0.5 || py < -0.5 || px > sw - 0.5 || py > sh - 0.5) continue;
-        const x0 = Math.max(0, Math.min(sw - 1, Math.floor(px))), y0 = Math.max(0, Math.min(sh - 1, Math.floor(py)));
-        const x1 = Math.min(sw - 1, x0 + 1), y1 = Math.min(sh - 1, y0 + 1);
-        const fx = Math.max(0, Math.min(1, px - x0)), fy = Math.max(0, Math.min(1, py - y0));
-        const i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
-        const o = (y * ow + x) * 4;
-        for (let c = 0; c < 4; c++) {
-          const a = src[i00 + c] + (src[i10 + c] - src[i00 + c]) * fx;
-          const b = src[i01 + c] + (src[i11 + c] - src[i01 + c]) * fx;
-          out[o + c] = a + (b - a) * fy;
-        }
-      }
+      } else projectRow(H, us, v, mx, my);
+      sampleRow(px32, sw, sh, mx, my, out32, y * ow);
     }
     return out;
   }

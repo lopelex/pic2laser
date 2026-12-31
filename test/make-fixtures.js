@@ -1,15 +1,19 @@
 'use strict';
 
 /**
- * Schreibt die Referenzdateien der Prüfmotive (test/fixtures/*.pes|dst|exp|inf|jef|vp3) und die Checkliste
- * für den Test in Stickprogrammen und auf der Maschine. Aufruf: npm run test:fixtures
+ * Schreibt die Referenzdateien der Prüfmotive (test/fixtures/*.pes|dst|exp|inf|jef|vp3), die Checkliste
+ * für den Test in Stickprogrammen und auf der Maschine und die Referenzwerte für Farbtrennung und
+ * „Formen begradigen“ (bild-referenz.json). Aufruf: npm run test:fixtures
  *
- * Nur nach einer gewollten Änderung an den Stichen oder Dateiformaten ausführen – der Test
- * vergleicht die Ausgabe Byte für Byte mit diesen Dateien.
+ * Nur nach einer gewollten Änderung an Stichen, Dateiformaten, Farbflächen oder Formen ausführen – der
+ * Test vergleicht die Ausgabe mit diesen Dateien.
  */
 const fs = require('fs');
 const path = require('path');
 const { E, MOTIFS, FIXTURES, motifFiles } = require('./embroidery-helpers');
+const images = require('./image-helpers');
+const Colors = require('../src/renderer/colors.js');
+const { trace } = require('../src/main/trace-worker.js');
 
 fs.mkdirSync(FIXTURES, { recursive: true });
 const rows = [];
@@ -113,4 +117,5 @@ Am besten \`pruefmotiv\` auf Webware mit Vlies, sonst \`einfach\`.
   Sprüngen? Wenn nur DST schneidet: melden, dann schreibt Pic2Laser EXP-Schnitte ebenfalls als Sprungfolge.
 `;
 fs.writeFileSync(path.join(FIXTURES, 'CHECKLISTE.md'), md);
+fs.writeFileSync(images.FILE, `${JSON.stringify(images.results(Colors, images.loadDilate(), trace), null, 1)}\n`);
 console.log(`Referenzdateien geschrieben: ${FIXTURES}`);

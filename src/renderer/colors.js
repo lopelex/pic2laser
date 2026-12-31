@@ -12,15 +12,13 @@
  *  4. optional Graustufen (vorab in Grau gerechnet) oder auf eine Garnpalette einrasten, Bearbeitungen (ausblenden, umfärben, zusammenführen)
  *  5. Glätten (Mehrheitsfilter) und Kleinstflächen der Nachbarfarbe zuschlagen
  *  6. Ebenen nach Fläche sortiert (größte unten)
- * Läuft im Pipeline-Worker; ohne DOM-Abhängigkeiten.
+ * Läuft im Pipeline-Worker; ohne DOM-Abhängigkeiten. Die Schleifen über Pixel und Farbfächer (1–3, 5
+ * und die Überlappung der Ebenen) rechnet WebAssembly (Rust, Quelltext in wasm/colors, eingebettet in
+ * wasm/colors-wasm.js); diese Datei steuert den Ablauf und entscheidet über Farben und Namen.
  */
+/* global COLORS_WASM_B64 */
 const Colors = (() => {
   const EMPTY = 255; // Label: transparent / freigestellt / weggelassen
-  const BITS = 6; // Auflösung des Histogramms je Kanal
-  const SHIFT = 8 - BITS;
-  const BINS = 1 << (3 * BITS);
-  const AUTO_MAX = 10;
-  const MAX_COLORS = 24;
 
   /* ---------------- Farbräume ---------------- */
 
@@ -129,95 +127,54 @@ const Colors = (() => {
   /** Name einer Graustufe nach ihrer Schwärze – entspricht dem Anteil der Laserleistung. */
   const grayName = ([v]) => `Grau ${Math.round((1 - v / 255) * 100)} %`;
 
-  /** Kopie des Bildes in Graustufen (Alpha bleibt). */
-  function grayImage(rgba) {
-    const out = new Uint8ClampedArray(rgba.length);
-    for (let i = 0; i < rgba.length; i += 4) {
-      const v = Math.round(0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]);
-      out[i] = out[i + 1] = out[i + 2] = v;
-      out[i + 3] = rgba[i + 3];
+  /* ---------------- WebAssembly ---------------- */
+
+  const KEEP_MEMORY = 256 * 1024 * 1024; // größer gewordener WASM-Speicher wird nach dem Lauf freigegeben
+  let mod = null, inst = null;
+
+  function wasm() {
+    if (inst) return inst;
+    if (!mod) {
+      if (typeof COLORS_WASM_B64 === 'undefined') require('./wasm/colors-wasm.js'); // Node (Tests)
+      const bin = atob(COLORS_WASM_B64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      mod = new WebAssembly.Module(bytes);
     }
-    return out;
+    inst = new WebAssembly.Instance(mod, {
+      env: { cbrt: Math.cbrt, approx_rgb: (L, A, B, channel) => labToApproxRgb([L, A, B])[channel] },
+    }).exports;
+    const lin = inst.lin_ptr(); // vor dem Zugriff auf den Speicher: der Aufruf kann ihn wachsen lassen
+    new Float64Array(inst.memory.buffer, lin, 256).set(LIN);
+    return inst;
   }
 
-  /* ---------------- Histogramm und k-Means ---------------- */
-
-  const binKey = (r, g, b) => ((r >> SHIFT) << (2 * BITS)) | ((g >> SHIFT) << BITS) | (b >> SHIFT);
-
-  /** Belegte Fächer: mittlere Farbe (RGB), Lab und Gewicht. opaque: Pixel, die zählen. */
-  function histogram(rgba, opaque) {
-    const cnt = new Uint32Array(BINS);
-    const sum = new Float64Array(BINS * 3);
-    for (let p = 0, i = 0; p < opaque.length; p++, i += 4) {
-      if (!opaque[p]) continue;
-      const k = binKey(rgba[i], rgba[i + 1], rgba[i + 2]);
-      cnt[k]++;
-      sum[k * 3] += rgba[i]; sum[k * 3 + 1] += rgba[i + 1]; sum[k * 3 + 2] += rgba[i + 2];
+  /**
+   * Führt fn(ex) mit angelegten Puffern aus (begin … end). WASM-Speicher schrumpft nie: Nach sehr
+   * großen Bildern und nach Fehlern (z. B. zu wenig Speicher) wird das Modul deshalb verworfen.
+   */
+  function withWasm(w, h, image, keep, io, fn) {
+    const ex = wasm();
+    let ok = false;
+    try {
+      ex.begin(w, h, image, keep, io);
+      const out = fn(ex);
+      ex.end();
+      ok = true;
+      return out;
+    } finally {
+      if (!ok || ex.memory.buffer.byteLength > KEEP_MEMORY) inst = null;
     }
-    const keys = [];
-    for (let k = 0; k < BINS; k++) if (cnt[k]) keys.push(k);
-    const n = keys.length;
-    const rgb = new Float32Array(n * 3), lab = new Float32Array(n * 3), wt = new Float64Array(n);
-    let total = 0;
-    for (let j = 0; j < n; j++) {
-      const k = keys[j], c = cnt[k];
-      const r = sum[k * 3] / c, g = sum[k * 3 + 1] / c, b = sum[k * 3 + 2] / c;
-      rgb[j * 3] = r; rgb[j * 3 + 1] = g; rgb[j * 3 + 2] = b;
-      const L = labOf(r, g, b);
-      lab[j * 3] = L[0]; lab[j * 3 + 1] = L[1]; lab[j * 3 + 2] = L[2];
-      wt[j] = c;
-      total += c;
-    }
-    return { keys, n, rgb, lab, wt, total };
   }
 
-  /** Gewichtetes k-Means (Lloyd) mit festen Startzentren; liefert Zentren (Lab) und Zuordnung. */
-  function kmeans(H, init, maxIter = 40) {
-    const k = init.length;
-    const cen = init.map((c) => c.slice());
-    const asg = new Int32Array(H.n).fill(-1);
-    for (let it = 0; it < maxIter; it++) {
-      let changed = 0;
-      for (let j = 0; j < H.n; j++) {
-        const L = H.lab[j * 3], A = H.lab[j * 3 + 1], B = H.lab[j * 3 + 2];
-        let best = 0, bd = Infinity;
-        for (let c = 0; c < k; c++) {
-          const q = cen[c];
-          const d = (L - q[0]) ** 2 + (A - q[1]) ** 2 + (B - q[2]) ** 2;
-          if (d < bd) { bd = d; best = c; }
-        }
-        if (asg[j] !== best) { asg[j] = best; changed++; }
-      }
-      const acc = Array.from({ length: k }, () => [0, 0, 0, 0]);
-      for (let j = 0; j < H.n; j++) {
-        const a = acc[asg[j]], w = H.wt[j];
-        a[0] += H.lab[j * 3] * w; a[1] += H.lab[j * 3 + 1] * w; a[2] += H.lab[j * 3 + 2] * w; a[3] += w;
-      }
-      for (let c = 0; c < k; c++) if (acc[c][3] > 0) cen[c] = [acc[c][0] / acc[c][3], acc[c][1] / acc[c][3], acc[c][2] / acc[c][3]];
-      if (!changed) break;
-    }
-    // mittlere Farbe (RGB) je Zentrum – Kantenglättung mischt im RGB-Raum, nicht in Lab
-    const acc = Array.from({ length: k }, () => [0, 0, 0, 0]);
-    for (let j = 0; j < H.n; j++) {
-      const a = acc[asg[j]], w = H.wt[j];
-      a[0] += H.rgb[j * 3] * w; a[1] += H.rgb[j * 3 + 1] * w; a[2] += H.rgb[j * 3 + 2] * w; a[3] += w;
-    }
-    const rgb = acc.map((a, c) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : labToApproxRgb(cen[c])));
-    return { cen, asg, rgb };
-  }
+  // Ansichten auf den WASM-Speicher – nach jedem Aufruf, der Speicher belegt, neu holen
+  const bytesAt = (ex, ptr, n) => new Uint8Array(ex.memory.buffer, ptr, n);
+  const ioOf = (ex, n = 256) => {
+    const ptr = ex.io_ptr();
+    return new Float64Array(ex.memory.buffer, ptr, n);
+  };
 
-  /** Nächstes Startzentrum (k-Means++ ohne Zufall): größtes Gewicht · Abstand² zu den bisherigen Zentren. */
-  function nextSeed(H, cen) {
-    let best = -1, bs = -1;
-    for (let j = 0; j < H.n; j++) {
-      const L = H.lab[j * 3], A = H.lab[j * 3 + 1], B = H.lab[j * 3 + 2];
-      let bd = Infinity;
-      for (const q of cen) bd = Math.min(bd, (L - q[0]) ** 2 + (A - q[1]) ** 2 + (B - q[2]) ** 2);
-      const sc = Math.sqrt(H.wt[j]) * bd;
-      if (sc > bs) { bs = sc; best = j; }
-    }
-    return best < 0 ? null : [H.lab[best * 3], H.lab[best * 3 + 1], H.lab[best * 3 + 2]];
-  }
+  /* ---------------- Mischfarben ---------------- */
 
   /** Quadrierter Abstand von p zur Strecke a–b (Lab). */
   function segDist2(p, a, b) {
@@ -231,167 +188,11 @@ const Colors = (() => {
   /**
    * Liegt eine Farbe auf der Mischung zweier anderer? Kantenglättung mischt im RGB-Raum (dort ist
    * die Mischung eine Gerade); JPEG-Farbsäume (Farbunterabtastung) liegen eher auf der Geraden in Lab.
-   * q, a, b: { rgb, lab }
+   * q, a, b: { rgb, lab }. Dieselbe Prüfung für ganze Bilder: explained in wasm/colors/src/cluster.rs.
    */
   function isBlend(q, a, b) {
     return segDist2(q.rgb, a.rgb, b.rgb) <= Math.max(14 * 14, 0.015 * dist2(a.rgb, b.rgb))
       || segDist2(q.lab, a.lab, b.lab) <= Math.max(36, 0.04 * dist2(a.lab, b.lab));
-  }
-
-  /**
-   * Anteil der Pixel, die weder nah an einer Farbe noch an einer Mischung zweier Farben liegen
-   * (Mischungen entstehen an kantengeglätteten Rändern und zählen nicht als eigene Farbe).
-   */
-  function unexplained(H, { cen, rgb }, tol) {
-    const t2 = tol * tol;
-    let miss = 0;
-    for (let j = 0; j < H.n; j++) {
-      const p = [H.lab[j * 3], H.lab[j * 3 + 1], H.lab[j * 3 + 2]];
-      const q = [H.rgb[j * 3], H.rgb[j * 3 + 1], H.rgb[j * 3 + 2]];
-      let ok = false;
-      for (let a = 0; a < cen.length && !ok; a++) {
-        if (dist2(p, cen[a]) <= t2) ok = true;
-        for (let b = a + 1; b < cen.length && !ok; b++) {
-          if (isBlend({ rgb: q, lab: p }, { rgb: rgb[a], lab: cen[a] }, { rgb: rgb[b], lab: cen[b] })) ok = true;
-        }
-      }
-      if (!ok) miss += H.wt[j];
-    }
-    return miss / H.total;
-  }
-
-  /**
-   * k-Means mit fester oder automatischer Farbanzahl. must: Lab-Farben erkannter Schrift (nach Gewicht
-   * absteigend) – bei automatischer Anzahl bekommt jede eine eigene Farbe, wenn keine nahe genug liegt
-   * (einheitliche Schrift sähe sonst wie eine Kantenmischung zweier anderer Farben aus).
-   */
-  function cluster(H, count, must = []) {
-    const first = (() => {
-      let best = 0;
-      for (let j = 1; j < H.n; j++) if (H.wt[j] > H.wt[best]) best = j;
-      return [H.lab[best * 3], H.lab[best * 3 + 1], H.lab[best * 3 + 2]];
-    })();
-    const want = count > 0 ? Math.min(count, H.n, MAX_COLORS) : Math.min(AUTO_MAX, H.n);
-    let res = kmeans(H, [first]);
-    for (let k = 2; k <= want; k++) {
-      if (count <= 0 && unexplained(H, res, 10) < 0.001) break;
-      const seed = nextSeed(H, res.cen);
-      if (!seed) break;
-      res = kmeans(H, [...res.cen, seed]);
-    }
-    if (count <= 0) {
-      for (const m of must) {
-        if (res.cen.length >= AUTO_MAX) break;
-        if (res.cen.every((q) => dist2(m, q) > 10 * 10)) res = kmeans(H, [...res.cen, m.slice()]);
-      }
-    }
-    return res;
-  }
-
-  /* ---------------- Label-Bild ---------------- */
-
-  /** Mehrheitsfilter 3 × 3: Pixel übernimmt die häufigste Nachbarfarbe, wenn sie häufiger ist als die eigene. */
-  function majority(labels, w, h, passes) {
-    let src = labels;
-    let dst = new Uint8Array(labels.length);
-    const nb = new Uint8Array(9);
-    for (let pass = 0; pass < passes; pass++) {
-      let changed = 0;
-      for (let y = 0; y < h; y++) {
-        const y0 = y > 0 ? y - 1 : y, y1 = y < h - 1 ? y + 1 : y;
-        for (let x = 0; x < w; x++) {
-          const i = y * w + x;
-          const c = src[i];
-          const x0 = x > 0 ? x - 1 : x, x1 = x < w - 1 ? x + 1 : x;
-          nb[0] = src[y0 * w + x0]; nb[1] = src[y0 * w + x]; nb[2] = src[y0 * w + x1];
-          nb[3] = src[y * w + x0]; nb[4] = c; nb[5] = src[y * w + x1];
-          nb[6] = src[y1 * w + x0]; nb[7] = src[y1 * w + x]; nb[8] = src[y1 * w + x1];
-          let same = true;
-          for (let k = 0; k < 9; k++) if (nb[k] !== c) { same = false; break; }
-          if (same) { dst[i] = c; continue; }
-          let own = 0;
-          for (let k = 0; k < 9; k++) if (nb[k] === c) own++;
-          let best = c, bc = own;
-          for (let a = 0; a < 9; a++) {
-            const v = nb[a];
-            if (v === c || v === best) continue;
-            let n = 0;
-            for (let k = 0; k < 9; k++) if (nb[k] === v) n++;
-            if (n > bc) { bc = n; best = v; }
-          }
-          dst[i] = best;
-          if (best !== c) changed++;
-        }
-      }
-      [src, dst] = [dst, src];
-      if (!changed) break;
-    }
-    if (src !== labels) labels.set(src);
-    return labels;
-  }
-
-  /**
-   * Zusammenhängende Flächen unter minPx Pixeln der Nachbarfarbe mit der längsten gemeinsamen
-   * Grenze zuschlagen (4er-Nachbarschaft). Auch kleine Lücken (EMPTY) werden gefüllt.
-   */
-  function removeSmall(labels, w, h, minPx) {
-    if (!(minPx >= 2)) return labels;
-    const n = w * h;
-    const comp = new Int32Array(n).fill(-1);
-    const stack = new Int32Array(n);
-    const starts = [], sizes = [];
-    for (let s = 0; s < n; s++) {
-      if (comp[s] >= 0) continue;
-      const id = starts.length, lab = labels[s];
-      let sp = 0, size = 0;
-      stack[sp++] = s; comp[s] = id;
-      while (sp) {
-        const i = stack[--sp];
-        size++;
-        const x = i % w;
-        if (x > 0 && comp[i - 1] < 0 && labels[i - 1] === lab) { comp[i - 1] = id; stack[sp++] = i - 1; }
-        if (x < w - 1 && comp[i + 1] < 0 && labels[i + 1] === lab) { comp[i + 1] = id; stack[sp++] = i + 1; }
-        if (i >= w && comp[i - w] < 0 && labels[i - w] === lab) { comp[i - w] = id; stack[sp++] = i - w; }
-        if (i < n - w && comp[i + w] < 0 && labels[i + w] === lab) { comp[i + w] = id; stack[sp++] = i + w; }
-      }
-      starts.push(s); sizes.push(size);
-    }
-    const small = [];
-    for (let id = 0; id < sizes.length; id++) if (sizes[id] < minPx) small.push(id);
-    if (!small.length) return labels;
-    small.sort((a, b) => sizes[a] - sizes[b]);
-    // erneut fluten (inzwischen zugeschlagene Nachbarn können die Fläche vergrößert haben)
-    const seen = new Int32Array(n);
-    const count = new Float64Array(256);
-    const list = new Int32Array(n);
-    let stamp = 0;
-    for (const id of small) {
-      const s = starts[id], lab = labels[s];
-      stamp++;
-      let sp = 0, cnt = 0;
-      stack[sp++] = s; seen[s] = stamp;
-      count.fill(0);
-      while (sp && cnt < minPx) {
-        const i = stack[--sp];
-        list[cnt++] = i;
-        const x = i % w;
-        const visit = (j) => {
-          if (labels[j] === lab) {
-            if (seen[j] !== stamp) { seen[j] = stamp; stack[sp++] = j; }
-          } else count[labels[j]]++;
-        };
-        if (x > 0) visit(i - 1);
-        if (x < w - 1) visit(i + 1);
-        if (i >= w) visit(i - w);
-        if (i < n - w) visit(i + w);
-      }
-      if (cnt >= minPx || sp) continue; // inzwischen groß genug
-      let best = -1, bc = 0;
-      for (let v = 0; v < 256; v++) if (count[v] > bc) { bc = count[v]; best = v; }
-      if (best < 0) continue; // ganzes Bild eine Fläche
-      for (let k = 0; k < cnt; k++) labels[list[k]] = best;
-    }
-    return labels;
   }
 
   /* ---------------- Zerlegen ---------------- */
@@ -402,120 +203,83 @@ const Colors = (() => {
    * opts: { count (0 = Auto), palette ('image'|'gray'|'brother'), smoothPasses, minAreaPx, skipBg,
    *         edits: [{ from: '#rrggbb', to?: '#rrggbb', off?: bool, into?: '#rrggbb' }],
    *         keep: Uint8Array|null – Pixel, die Glätten und Kleinstflächen nicht verändern,
-   *         textColors: [{ rgb, weight }] – Farben erkannter Schrift (siehe cluster) }
+   *         textColors: [{ rgb, weight }] – Farben erkannter Schrift (siehe run in wasm/colors/src/cluster.rs) }
    * Ergebnis: { labels (Uint8Array, EMPTY = leer), layers: [{ label, rgb, hex, name, thread, from, merged, area, off, edited }] }
    * – Ebenen von unten (größte Fläche) nach oben.
    */
   function separate(rgba, opaque, w, h, opts = {}) {
-    const n = w * h;
     // Graustufen: schon vor der Farbtrennung in Grau rechnen – die Stufen folgen der Helligkeit
     const gray = opts.palette === 'gray';
-    if (gray) rgba = grayImage(rgba);
-    const nameOf = gray ? grayName : colorName;
-    const labels = new Uint8Array(n).fill(EMPTY);
-    const H = histogram(rgba, opaque);
-    if (!H.n) return { labels, layers: [] };
-
     // Schriftfarben als feste Zentren – bei Graustufen ebenfalls in Grau (sonst ein farbiges Zentrum ohne Pixel)
-    const must = (opts.textColors || []).slice().sort((a, b) => b.weight - a.weight).map((t) => labOf(...(gray ? toGray(t.rgb) : t.rgb)));
-    const { cen, rgb: cenRgb } = cluster(H, Math.round(Number(opts.count) || 0), must);
-    const k = cen.length;
-    // Anzeige- und Ausgabefarbe: Mittelwert der zugehörigen Pixel (RGB), nicht die Lab-Rückrechnung
-    const meanRgb = () => {
-      const acc = Array.from({ length: k }, () => [0, 0, 0, 0]);
-      for (let j = 0; j < H.n; j++) {
-        let best = 0, bd = Infinity;
-        const p = [H.lab[j * 3], H.lab[j * 3 + 1], H.lab[j * 3 + 2]];
-        for (let c = 0; c < k; c++) { const d = dist2(p, cen[c]); if (d < bd) { bd = d; best = c; } }
-        const a = acc[best], wgt = H.wt[j];
-        a[0] += H.rgb[j * 3] * wgt; a[1] += H.rgb[j * 3 + 1] * wgt; a[2] += H.rgb[j * 3 + 2] * wgt; a[3] += wgt;
-      }
-      return acc.map((a, c) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : labToApproxRgb(cen[c])));
-    };
+    const must = (opts.textColors || []).slice().sort((a, b) => b.weight - a.weight).flatMap((t) => labOf(...(gray ? toGray(t.rgb) : t.rgb)));
+    return withWasm(w, h, true, !!opts.keep, must.length, (ex) => {
+      bytesAt(ex, ex.px_ptr(), w * h * 4).set(rgba);
+      bytesAt(ex, ex.opaque_ptr(), w * h).set(opaque);
+      if (opts.keep) bytesAt(ex, ex.keep_ptr(), w * h).set(opts.keep);
+      if (gray) ex.to_gray();
+      ioOf(ex, must.length).set(must);
+      const layers = splitColors(ex, w, h, opts, gray, must.length / 3);
+      return { labels: bytesAt(ex, ex.labels_ptr(), w * h).slice(), layers };
+    });
+  }
 
-    // Zuordnung Fach → Farbe über eine Tabelle (je Fach einmal rechnen)
-    const binLabel = new Uint8Array(BINS).fill(EMPTY);
-    const assignBins = (alive) => {
-      for (let j = 0; j < H.n; j++) {
-        const p = [H.lab[j * 3], H.lab[j * 3 + 1], H.lab[j * 3 + 2]];
-        let best = EMPTY, bd = Infinity;
-        for (let c = 0; c < k; c++) {
-          if (!alive[c]) continue;
-          const d = dist2(p, cen[c]);
-          if (d < bd) { bd = d; best = c; }
-        }
-        binLabel[H.keys[j]] = best;
-      }
-    };
-    const paint = () => {
-      for (let p = 0, i = 0; p < n; p++, i += 4) {
-        labels[p] = opaque[p] ? binLabel[binKey(rgba[i], rgba[i + 1], rgba[i + 2])] : EMPTY;
-      }
-    };
-    let alive = new Array(k).fill(true);
-    assignBins(alive);
-    paint();
+  /** Ablauf von separate auf den vorbereiteten Puffern: füllt das Label-Bild und liefert die Ebenen. */
+  function splitColors(ex, w, h, opts, gray, mustCount) {
+    const n = w * h;
+    const nameOf = gray ? grayName : colorName;
+    const k = ex.separate(Math.max(0, Math.min(255, Math.round(Number(opts.count) || 0))), mustCount);
+    if (!k) return [];
+    // je Farbe: Zentrum (Lab), Farbe für die Mischprüfung (RGB), Mittelwert der Pixel (RGB), Pixel, Randpixel
+    const cols = Array.from({ length: k }, (_, c) => {
+      const a = Array.from(ioOf(ex, k * 11).subarray(c * 11, c * 11 + 11));
+      const cen = a.slice(0, 3), area = a[9];
+      return {
+        lab: cen, rgb: a.slice(3, 6), area, edge: a[10],
+        // Anzeige- und Ausgabefarbe: Mittelwert der zugehörigen Pixel (RGB), nicht die Lab-Rückrechnung
+        mean: area ? [a[6] / area, a[7] / area, a[8] / area] : labToApproxRgb(cen),
+      };
+    });
+    const alive = new Array(k).fill(true);
 
     // Mischfarben an Kanten auflösen: Farbe liegt zwischen zwei anderen und besteht fast nur aus Rand
     if (k >= 3) {
-      const area = new Float64Array(k), edge = new Float64Array(k), text = new Float64Array(k);
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const i = y * w + x, c = labels[i];
-          if (c === EMPTY) continue;
-          area[c]++;
-          if (opts.keep && opts.keep[i]) text[c]++;
-          if ((x > 0 && labels[i - 1] !== c) || (x < w - 1 && labels[i + 1] !== c)
-            || (y > 0 && labels[i - w] !== c) || (y < h - 1 && labels[i + w] !== c)) edge[c]++;
-        }
-      }
-      const total = area.reduce((a, b) => a + b, 0) || 1;
-      let any = false;
+      let text = null;
+      if (opts.keep) { ex.count_keep(); text = ioOf(ex).slice(); }
+      const total = cols.reduce((a, c) => a + c.area, 0) || 1;
       for (let c = 0; c < k; c++) {
-        if (!area[c] || edge[c] / area[c] < 0.5 || area[c] / total > 0.15) continue;
+        const { area, edge } = cols[c];
+        if (!area || edge / area < 0.5 || area / total > 0.15) continue;
         // überwiegend erkannte Schrift: eine echte Farbe, auch wenn dünne Buchstaben fast nur Rand sind
-        if (text[c] >= area[c] * 0.3) continue;
+        if (text && text[c] >= area * 0.3) continue;
         let blend = false;
         for (let a = 0; a < k && !blend; a++) {
           if (a === c || !alive[a]) continue;
           for (let b = a + 1; b < k && !blend; b++) {
             if (b === c || !alive[b]) continue;
-            if (isBlend({ rgb: cenRgb[c], lab: cen[c] }, { rgb: cenRgb[a], lab: cen[a] }, { rgb: cenRgb[b], lab: cen[b] })) blend = true;
+            if (isBlend(cols[c], cols[a], cols[b])) blend = true;
           }
         }
-        if (blend) { alive[c] = false; any = true; }
+        if (blend) alive[c] = false;
       }
-      if (any) { assignBins(alive); paint(); }
+      if (alive.includes(false)) ex.dissolve(alive.reduce((bits, on, c) => (on ? bits | (1 << c) : bits), 0));
     }
 
     // Hintergrund: die Farbe, die am Bildrand überwiegt – nur ihre mit dem Rand verbundene Fläche
     // entfällt; dieselbe Farbe innerhalb des Motivs (z. B. weiße Schrift im Logo) bleibt erhalten.
     // Vor den Bearbeitungen, damit Zusammenführen oder Umfärben den Hintergrund nicht verschiebt
     if (opts.skipBg) {
+      const labels = bytesAt(ex, ex.labels_ptr(), n);
       const border = new Float64Array(256);
-      let borderTotal = 0;
-      const edgePx = [];
-      for (let x = 0; x < w; x++) { edgePx.push(x); if (h > 1) edgePx.push((h - 1) * w + x); }
-      for (let y = 1; y < h - 1; y++) { edgePx.push(y * w); if (w > 1) edgePx.push(y * w + w - 1); }
-      for (const p of edgePx) { border[labels[p]]++; borderTotal++; }
+      for (let x = 0; x < w; x++) { border[labels[x]]++; if (h > 1) border[labels[(h - 1) * w + x]]++; }
+      for (let y = 1; y < h - 1; y++) { border[labels[y * w]]++; if (w > 1) border[labels[y * w + w - 1]]++; }
+      const borderTotal = border.reduce((a, b) => a + b, 0);
       let bgLabel = -1, bb = 0;
       for (let c = 0; c < k; c++) if (border[c] > bb) { bb = border[c]; bgLabel = c; }
-      if (bgLabel >= 0 && bb >= 0.4 * borderTotal) {
-        const stack = [];
-        for (const p of edgePx) if (labels[p] === bgLabel) { labels[p] = EMPTY; stack.push(p); }
-        while (stack.length) {
-          const i = stack.pop();
-          const x = i % w;
-          if (x > 0 && labels[i - 1] === bgLabel) { labels[i - 1] = EMPTY; stack.push(i - 1); }
-          if (x < w - 1 && labels[i + 1] === bgLabel) { labels[i + 1] = EMPTY; stack.push(i + 1); }
-          if (i >= w && labels[i - w] === bgLabel) { labels[i - w] = EMPTY; stack.push(i - w); }
-          if (i < n - w && labels[i + w] === bgLabel) { labels[i + w] = EMPTY; stack.push(i + w); }
-        }
-      }
+      if (bgLabel >= 0 && bb >= 0.4 * borderTotal) ex.clear_from_border(bgLabel);
     }
 
     // Farben (Mittelwert) und Herkunft (für Bearbeitungen) je Zentrum
-    let rgbs = meanRgb();
+    const rgbs = cols.map((c) => c.mean);
     const from = rgbs.map(toHex);
     const out = rgbs.map((rgb) => (gray ? toGray(rgb) : rgb)).map((rgb) => ({ rgb, name: nameOf(rgb), thread: null }));
 
@@ -577,18 +341,14 @@ const Colors = (() => {
       remap[c] = t;
     }
     if (remap.some((t, c) => t !== c)) {
-      for (let p = 0; p < n; p++) if (labels[p] !== EMPTY) labels[p] = remap[labels[p]];
+      ioOf(ex, k).set(remap);
+      ex.remap(k);
     }
 
     // Glätten und Kleinstflächen
     // (Pixel in opts.keep – erkannte Schrift – behalten ihre Farbe)
-    const kept = opts.keep ? labels.slice() : null;
-    if (opts.smoothPasses > 0) majority(labels, w, h, Math.min(12, Math.round(opts.smoothPasses)));
-    if (opts.minAreaPx > 0) removeSmall(labels, w, h, opts.minAreaPx);
-    if (kept) for (let p = 0; p < n; p++) if (opts.keep[p]) labels[p] = kept[p];
-
-    const area = new Float64Array(256);
-    for (let p = 0; p < n; p++) area[labels[p]]++;
+    ex.smooth(opts.smoothPasses > 0 ? Math.min(12, Math.round(opts.smoothPasses)) : 0, opts.minAreaPx > 0 ? opts.minAreaPx : 0);
+    const area = ioOf(ex).slice();
 
     const layers = [];
     for (let c = 0; c < k; c++) {
@@ -612,7 +372,7 @@ const Colors = (() => {
       });
     }
     layers.sort((a, b) => b.area - a.area);
-    return { labels, layers };
+    return layers;
   }
 
   /** Grobe Lab → RGB-Rückrechnung (nur als Notlösung für leere Zentren). */
@@ -636,20 +396,21 @@ const Colors = (() => {
   function layerMasks(labels, w, h, layers, overlapPx, dilate) {
     const n = w * h;
     const vis = layers.filter((l) => !l.off);
-    const above = new Uint8Array(n); // Pixel der Ebenen darüber
-    const masks = new Array(vis.length);
-    for (let li = vis.length - 1; li >= 0; li--) {
-      const lab = vis[li].label;
-      let m = new Uint8Array(n);
-      for (let p = 0; p < n; p++) if (labels[p] === lab) m[p] = 1;
-      const own = m;
-      if (overlapPx > 0 && li < vis.length - 1) {
-        const grown = dilate(own, w, h, overlapPx);
-        m = new Uint8Array(n);
-        for (let p = 0; p < n; p++) m[p] = own[p] || (grown[p] && above[p]) ? 1 : 0;
+    const rank = new Float64Array(256).fill(-1); // Label → Nummer der Ebene (höher = weiter oben)
+    vis.forEach((l, li) => { rank[l.label] = li; });
+    let grown = false;
+    const masks = withWasm(w, h, false, false, 0, (ex) => {
+      bytesAt(ex, ex.labels_ptr(), n).set(labels);
+      ioOf(ex).set(rank);
+      grown = ex.layers_begin(vis.length - 1, overlapPx > 0 ? overlapPx : 0);
+      return vis.map((_, li) => { ex.layer_mask(li); return bytesAt(ex, ex.mask_ptr(), n).slice(); });
+    });
+    if (!grown) {
+      // sehr viele Randpixel oder großer Radius: über die Distanztransformation (Aufwand unabhängig davon)
+      for (let li = 0; li < vis.length - 1; li++) {
+        const m = masks[li], wide = dilate(m, w, h, overlapPx);
+        for (let p = 0; p < n; p++) if (wide[p] && rank[labels[p]] > li) m[p] = 1;
       }
-      for (let p = 0; p < n; p++) if (own[p]) above[p] = 1;
-      masks[li] = m;
     }
     return vis.map((l, i) => ({ layer: l, bits: masks[i] }));
   }

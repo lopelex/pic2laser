@@ -6,7 +6,7 @@
  * Web Worker für die rechenintensive Bildverarbeitung, damit die Oberfläche
  * während der Berechnung bedienbar bleibt.
  */
-importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'colors.js', 'perspective.js', 'light.js');
+importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'wasm/colors-wasm.js', 'colors.js', 'perspective.js', 'light.js');
 
 /** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
 function bitmapData(bitmap, maxSide = 0) {
@@ -53,6 +53,8 @@ const handlers = {
     if (textSource) textSource.close();
     // Ergebnis radieren: radierte Stellen werden weiß (= nicht graviert) bzw. durchsichtig
     const erased = eraseMask(s.eraseStrokes, w, h);
+    // Deckung der Freistellmaske für die Motivkontur (vor dem Radieren), damit sie nicht neu gelesen wird
+    const lineAlpha = s.subjectLine && !lineMask && alpha ? (erased ? alpha.slice() : alpha) : undefined;
     if (erased) {
       for (let i = 0; i < erased.length; i++) {
         if (!erased[i]) continue;
@@ -89,10 +91,10 @@ const handlers = {
     if (s.subjectLine && bits && contourMask) {
       const widthPx = s.subjectLineMm / (s.widthMm / w);
       if (s.mode === 'sine') {
-        contourBits = Processing.addSubjectLine(new Uint8Array(w * h), contourMask, w, h, widthPx);
+        contourBits = Processing.addSubjectLine(new Uint8Array(w * h), contourMask, w, h, widthPx, lineAlpha);
         for (let i = 0; i < bits.length; i++) if (contourBits[i]) bits[i] = 1;
       } else {
-        Processing.addSubjectLine(bits, contourMask, w, h, widthPx);
+        Processing.addSubjectLine(bits, contourMask, w, h, widthPx, lineAlpha);
       }
     }
     // die Motivkontur folgt der Maske, nicht den Pixeln – an radierten Stellen ebenfalls entfernen
@@ -110,18 +112,23 @@ const handlers = {
     // trace: Binärbild soll vektorisiert werden (die Bits gehen direkt an Potrace, kein PNG nötig)
     const out = { w, h, bits, gray8, alpha8: alpha8 || null, trace: false, imagePng: null, imageB64: null, sil: null, strokePath, contourBits };
 
+    let png = null;
     if (!(s.outline && s.outlineOnly)) {
       if (s.mode === 'sine') {
         // fertig: die Wellen sind schon Vektorpfade
       } else if (s.mode === 'dither' || s.mode === 'relief') {
-        out.imagePng = await Encoders.canvasBytes(Processing.resultCanvas(r, s.mode === 'relief' ? !!alpha8 : s.transparent), 'image/png');
-        out.imageB64 = Encoders.toBase64(out.imagePng); // fürs SVG – teuer bei großen Bildern
+        png = Encoders.canvasBytes(Processing.resultCanvas(r, s.mode === 'relief' ? !!alpha8 : s.transparent), 'image/png');
       } else {
         out.trace = true;
       }
     }
 
+    // Das PNG entsteht nebenher, während hier die Umrisslinie gerechnet wird
     if (s.outline) out.sil = outlineSilhouette(s, w, h, bits, alpha, gray8);
+    if (png) {
+      out.imagePng = await png;
+      out.imageB64 = Encoders.toBase64(out.imagePng); // fürs SVG
+    }
 
     const transfer = [out.bits, out.gray8, out.alpha8, out.imagePng, out.sil && out.sil.bits, out.contourBits]
       .filter(Boolean)

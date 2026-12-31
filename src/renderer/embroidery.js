@@ -39,7 +39,7 @@ const Embroidery = (() => {
     const rings = [];
     let ring = null, i = 0, cmd = '';
     let x = 0, y = 0, sx = 0, sy = 0, lcx = 0, lcy = 0, lqx = 0, lqy = 0, last = '';
-    const isNum = () => i < tok.length && !/^[A-Za-z]$/.test(tok[i]);
+    const isNum = () => i < tok.length && tok[i].charCodeAt(0) < 65; // Befehle sind Buchstaben, Zahlen beginnen mit Ziffer, Punkt oder Vorzeichen
     const num = () => Number(tok[i++]);
     const close = () => {
       if (ring && ring.length >= (open ? 4 : 6)) rings.push(ring);
@@ -203,12 +203,24 @@ const Embroidery = (() => {
       }
     }
     const rows = xs.map((a, k) => {
-      a.sort((p, q) => p - q);
+      sortNumbers(a);
       const segs = [];
-      for (let j = 0; j + 1 < a.length; j += 2) if (a[j + 1] - a[j] > 1e-6) segs.push({ k, a: a[j], b: a[j + 1], blk: null });
+      for (let j = 0; j + 1 < a.length; j += 2) if (a[j + 1] - a[j] > 1e-6) segs.push({ k, a: a[j], b: a[j + 1], blk: null, hits: 0 });
       return segs;
     });
     return { ca, sa, v0, spacing, rows };
+  }
+
+  /** Aufsteigend sortieren; die üblichen kurzen Listen (Schnittpunkte je Reihe) durch Einfügen. */
+  function sortNumbers(a) {
+    if (a.length > 24) return a.sort((p, q) => p - q);
+    for (let i = 1; i < a.length; i++) {
+      const v = a[i];
+      let j = i - 1;
+      while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; }
+      a[j + 1] = v;
+    }
+    return a;
   }
 
   /**
@@ -220,25 +232,27 @@ const Embroidery = (() => {
     const blocks = [];
     let open = [];
     for (const segs of sc.rows) {
-      const cnt = new Map();
+      // Abschnitte liegen aufsteigend nebeneinander: je offenem Block der erste überlappende und ihre Zahl
       for (const bl of open) {
         const l = bl.rows[bl.rows.length - 1];
-        bl.cand = segs.filter((s) => s.a < l.b && l.a < s.b);
-        for (const s of bl.cand) cnt.set(s, (cnt.get(s) || 0) + 1);
+        let lo = 0, hi = segs.length;
+        while (lo < hi) { const c = (lo + hi) >> 1; if (l.a < segs[c].b) hi = c; else lo = c + 1; }
+        bl.next = lo;
+        for (; lo < segs.length && segs[lo].a < l.b; lo++) segs[lo].hits++;
+        bl.count = lo - bl.next;
       }
       const next = [];
       for (const bl of open) {
-        const s = bl.cand.length === 1 && cnt.get(bl.cand[0]) === 1 ? bl.cand[0] : null;
-        if (s) {
+        const s = bl.count === 1 ? segs[bl.next] : null;
+        if (s && s.hits === 1) {
           bl.rows.push(s);
           s.blk = bl;
           next.push(bl);
         }
-        bl.cand = null;
       }
       for (const s of segs) {
         if (s.blk) continue;
-        const bl = { rows: [s], id: blocks.length };
+        const bl = { rows: [s], id: blocks.length, next: 0, count: 0 };
         blocks.push(bl);
         s.blk = bl;
         next.push(bl);
@@ -284,14 +298,15 @@ const Embroidery = (() => {
       }
     });
     const toUV = (x, y) => [x * sc.ca + y * sc.sa, -x * sc.sa + y * sc.ca];
-    const toXY = (u, v) => [u * sc.ca - v * sc.sa, u * sc.sa + v * sc.ca];
     const rowOf = (v) => Math.round((v - sc.v0) / sc.spacing);
     const inside = (x, y) => {
-      const [u, v] = toUV(x, y);
+      const u = x * sc.ca + y * sc.sa, v = -x * sc.sa + y * sc.ca;
       const row = sc.rows[rowOf(v)];
       if (!row) return false;
-      for (const s of row) if (u >= s.a - 0.15 && u <= s.b + 0.15) return true;
-      return false;
+      // Abschnitte liegen aufsteigend nebeneinander: nur der letzte, der links von u beginnt, kommt in Frage
+      let lo = 0, hi = row.length;
+      while (lo < hi) { const c = (lo + hi) >> 1; if (u >= row[c].a - 0.15) lo = c + 1; else hi = c; }
+      return lo > 0 && u <= row[lo - 1].b + 0.15;
     };
     const covered = (x, y) => {
       const [u, v] = toUV(x, y);
@@ -315,13 +330,37 @@ const Embroidery = (() => {
       }
       return best;
     };
+    // Zusammenhängende Gebiete der freien Zellen (schräg geht es nur über zwei freie Nachbarn, also zählt die
+    // 4er-Nachbarschaft; besetzte Zellen werden nie wieder „außen“): ohne Verbindung ist jede Suche vergeblich
+    let area = null;
+    const connected = (a, b) => {
+      if (!area) {
+        const runs = [];
+        for (let k = 0; k < n; k++) {
+          for (let j = 0; j < m; j++) {
+            if (!cell[k * m + j]) continue;
+            const j0 = j;
+            while (j < m && cell[k * m + j]) j++;
+            runs.push(k, j0, j);
+          }
+        }
+        area = new Int32Array(N);
+        regions(runs).forEach((id, r) => area.fill(id, runs[3 * r] * m + runs[3 * r + 1], runs[3 * r] * m + runs[3 * r + 2]));
+      }
+      return area[a] === area[b];
+    };
     // A* mit wiederverwendeten Feldern (Stempel statt Neuanlage je Suche)
     const g = new Float64Array(N), from = new Int32Array(N), stamp = new Uint32Array(N), shut = new Uint32Array(N);
-    let run = 0;
-    const heapK = [], heapV = [];
+    let run = 0, heapK = new Float64Array(1024), heapV = new Int32Array(1024), size = 0;
     const hpush = (key, v) => {
-      let i = heapK.length;
-      heapK.push(key); heapV.push(v);
+      if (size === heapK.length) {
+        const k = new Float64Array(2 * size), w = new Int32Array(2 * size);
+        k.set(heapK);
+        w.set(heapV);
+        heapK = k;
+        heapV = w;
+      }
+      let i = size++;
       while (i > 0) {
         const p = (i - 1) >> 1;
         if (heapK[p] <= key) break;
@@ -331,51 +370,58 @@ const Embroidery = (() => {
       heapK[i] = key; heapV[i] = v;
     };
     const hpop = () => {
-      const top = heapV[0], k = heapK.pop(), v = heapV.pop();
-      if (heapK.length) {
-        let i = 0;
-        for (;;) {
-          const l = 2 * i + 1, r = l + 1;
-          let c = i, ck = k;
-          if (l < heapK.length && heapK[l] < ck) { c = l; ck = heapK[l]; }
-          if (r < heapK.length && heapK[r] < ck) { c = r; ck = heapK[r]; }
-          if (c === i) break;
-          heapK[i] = heapK[c]; heapV[i] = heapV[c];
-          i = c;
-        }
-        heapK[i] = k; heapV[i] = v;
+      const top = heapV[0], k = heapK[--size], v = heapV[size];
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let c = i, ck = k;
+        if (l < size && heapK[l] < ck) { c = l; ck = heapK[l]; }
+        if (r < size && heapK[r] < ck) { c = r; ck = heapK[r]; }
+        if (c === i) break;
+        heapK[i] = heapK[c]; heapV[i] = heapV[c];
+        i = c;
       }
+      heapK[i] = k; heapV[i] = v;
       return top;
     };
     const sp = sc.spacing, dg = Math.hypot(sp, cu);
+    // Nachbarn: Zeile, Spalte, Kosten über freie Zellen und über Gesticktes – dort entlang der Reihen fast
+    // unsichtbar (liegt in der Stichstruktur), quer dazu teuer
     const NB = [[0, 1, cu], [0, -1, cu], [1, 0, sp], [-1, 0, sp], [1, 1, dg], [1, -1, dg], [-1, 1, dg], [-1, -1, dg]];
+    const nk = Int32Array.from(NB, (e) => e[0]), nj = Int32Array.from(NB, (e) => e[1]);
+    const free = Float64Array.from(NB, (e) => e[2]), over = Float64Array.from(NB, (e) => e[2] * (e[0] ? 6 : 1.5));
+    // Luftlinie zum Ziel je Zeilen- und Spaltenabstand, bei Bedarf gerechnet (0 = noch nicht)
+    const air = new Float64Array(N);
     const search = (a, b, limit) => {
+      if (!connected(a, b)) return null;
       run++;
-      heapK.length = 0; heapV.length = 0;
+      size = 0;
       const bk = (b / m) | 0, bj = b % m;
-      const hfun = (c) => Math.hypot((((c / m) | 0) - bk) * sp, ((c % m) - bj) * cu);
+      const hfun = (k, j) => {
+        const dk = Math.abs(k - bk), dj = Math.abs(j - bj), q = dk * m + dj;
+        return air[q] || (air[q] = Math.hypot(dk * sp, dj * cu));
+      };
       g[a] = 0; stamp[a] = run; from[a] = -1;
-      hpush(hfun(a), a);
+      hpush(hfun((a / m) | 0, a % m), a);
       let steps = 0;
-      while (heapK.length) {
+      while (size) {
         const c = hpop();
         if (shut[c] === run) continue;
         shut[c] = run;
         if (c === b) break;
         if (++steps > limit) return null;
-        const ck = (c / m) | 0, cj = c % m;
-        for (const [dk, dj, len] of NB) {
-          const k = ck + dk, j = cj + dj;
+        const ck = (c / m) | 0, cj = c - ck * m, gc = g[c];
+        for (let e = 0; e < 8; e++) {
+          const k = ck + nk[e], j = cj + nj[e];
           if (k < 0 || k >= n || j < 0 || j >= m) continue;
           const q = k * m + j, t = cell[q];
           if (!t || shut[q] === run) continue;
           // diagonal nur, wenn beide Nachbarn frei sind (nicht über eine Ecke nach außen)
-          if (dk && dj && (!cell[ck * m + j] || !cell[k * m + cj])) continue;
-          // über Gesticktem: entlang der Reihen fast unsichtbar (liegt in der Stichstruktur), quer dazu teuer
-          const ng = g[c] + len * (t === 2 ? (dk ? 6 : 1.5) : 1);
+          if (e > 3 && (!cell[ck * m + j] || !cell[k * m + cj])) continue;
+          const ng = gc + (t === 2 ? over[e] : free[e]);
           if (stamp[q] === run && ng >= g[q]) continue;
           stamp[q] = run; g[q] = ng; from[q] = c;
-          hpush(ng + hfun(q), q);
+          hpush(ng + hfun(k, j), q);
         }
       }
       if (shut[b] !== run) return null;
@@ -383,6 +429,7 @@ const Embroidery = (() => {
       for (let c = b; c >= 0; c = from[c]) path.push(c);
       return path.reverse();
     };
+    const step = [[0, Math.hypot(0, cu)], [Math.hypot(sp, 0), dg]]; // Länge je Schritt: [Zeile gewechselt][Spalte gewechselt]
     return {
       inside,
       /** Gestickte Reihen eines Blocks als belegt markieren. */
@@ -409,18 +456,19 @@ const Embroidery = (() => {
         const pts = [x1, y1];
         for (const c of cells) {
           const k = (c / m) | 0, j = c % m;
-          pts.push(...toXY(umin + (j + 0.5) * cu, sc.v0 + k * sp));
+          const u = umin + (j + 0.5) * cu, v = sc.v0 + k * sp;
+          pts.push(u * sc.ca - v * sc.sa, u * sc.sa + v * sc.ca);
         }
         pts.push(x2, y2);
         // Länge des Wegs und Anteil über schon Gesticktem (läge sichtbar obenauf)
-        let len = 0, over = 0;
+        let len = 0, on = 0;
         for (let i = 1; i < cells.length; i++) {
           const a0 = cells[i - 1], b0 = cells[i];
-          const l = Math.hypot((((b0 / m) | 0) - ((a0 / m) | 0)) * sp, ((b0 % m) - (a0 % m)) * cu);
+          const l = step[((b0 / m) | 0) === ((a0 / m) | 0) ? 0 : 1][b0 % m === a0 % m ? 0 : 1];
           len += l;
-          if (cell[b0] === 2) over += l;
+          if (cell[b0] === 2) on += l;
         }
-        if (len > Math.max(3 * d, d + 20) || over > o.overMax) return null; // großer Umweg: springen
+        if (len > Math.max(3 * d, d + 20) || on > o.overMax) return null; // großer Umweg: springen
         const simple = simplifyLine(pts, 0.25);
         return simple.slice(2);
       },
@@ -496,18 +544,26 @@ const Embroidery = (() => {
    * entfernte Einträge (item.used) werden übergangen.
    */
   function makeIndex(items, cell) {
-    const map = new Map();
     let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
     for (const it of items) {
       for (const e of it.entries) {
-        const gx = Math.floor(e.x / cell), gy = Math.floor(e.y / cell), key = `${gx},${gy}`;
-        let list = map.get(key);
-        if (!list) map.set(key, (list = []));
-        list.push({ it, e });
+        const gx = Math.floor(e.x / cell), gy = Math.floor(e.y / cell);
         if (gx < gx0) gx0 = gx;
         if (gx > gx1) gx1 = gx;
         if (gy < gy0) gy0 = gy;
         if (gy > gy1) gy1 = gy;
+      }
+    }
+    // Zellen als Feld; nur bei riesiger Ausdehnung (Ausreißer im Pfad) als Map
+    const gw = gx1 - gx0 + 1, count = gw * (gy1 - gy0 + 1);
+    const map = count <= 1e6 ? null : new Map(), grid = map ? null : new Array(Math.max(0, count) || 0).fill(null);
+    for (const it of items) {
+      for (const e of it.entries) {
+        const key = (Math.floor(e.y / cell) - gy0) * gw + Math.floor(e.x / cell) - gx0;
+        const list = map ? map.get(key) : grid[key];
+        if (list) list.push({ it, e });
+        else if (map) map.set(key, [{ it, e }]);
+        else grid[key] = [{ it, e }];
       }
     }
     let left = items.filter((it) => it.entries.length).length;
@@ -521,19 +577,24 @@ const Embroidery = (() => {
         const maxR = Math.max(Math.abs(cx - gx0), Math.abs(cx - gx1), Math.abs(cy - gy0), Math.abs(cy - gy1));
         let best = null, bd = Infinity;
         const visit = (gx, gy) => {
-          const list = map.get(`${gx},${gy}`);
+          if (gx < gx0 || gx > gx1 || gy < gy0 || gy > gy1) return;
+          const key = (gy - gy0) * gw + gx - gx0, list = map ? map.get(key) : grid[key];
           if (!list) return;
-          for (const c of list) {
+          let n = 0;
+          for (let k = 0; k < list.length; k++) {
+            const c = list[k];
             if (c.it.used) continue;
+            list[n++] = c; // Verbrauchte dabei austragen, Reihenfolge bleibt
             const d = (c.e.x - x) ** 2 + (c.e.y - y) ** 2;
             if (d < bd) { bd = d; best = c; }
           }
+          list.length = n;
         };
         for (let r = 0; r <= maxR; r++) {
           if (best && (r - 1) * cell > Math.sqrt(bd)) break;
           if (!r) { visit(cx, cy); continue; }
-          for (let gx = cx - r; gx <= cx + r; gx++) { visit(gx, cy - r); visit(gx, cy + r); }
-          for (let gy = cy - r + 1; gy < cy + r; gy++) { visit(cx - r, gy); visit(cx + r, gy); }
+          for (let gx = Math.max(gx0, cx - r), e = Math.min(gx1, cx + r); gx <= e; gx++) { visit(gx, cy - r); visit(gx, cy + r); }
+          for (let gy = Math.max(gy0, cy - r + 1), e = Math.min(gy1, cy + r - 1); gy <= e; gy++) { visit(cx - r, gy); visit(cx + r, gy); }
         }
         return best;
       },
@@ -792,7 +853,7 @@ const Embroidery = (() => {
    */
   function lineLayer(pen, lines, o, triple = false) {
     const items = lines.map((r) => {
-      const s = simplifyLine(Array.from(r), o.tol);
+      const s = simplifyLine(r, o.tol);
       const n = s.length / 2;
       return { s, entries: n < 2 ? [] : [{ x: s[0], y: s[1], rev: false }, { x: s[2 * n - 2], y: s[2 * n - 1], rev: true }] };
     });
@@ -834,6 +895,7 @@ const Embroidery = (() => {
    * innen positiv, außen negativ (mm). Daraus entstehen die versetzten Konturen der Konturfüllung,
    * die verkleinerte Fläche unter einer Satinkante und die Richtung „nach innen“ an jedem Randpunkt.
    * Raster höchstens ca. 2,5 Mio. Punkte (0,05–0,3 mm je Punkt), Abstände exakt (Felzenszwalb).
+   * Ohne pad braucht niemand die Abstände weit außerhalb der Fläche: dort steht nur FAR (siehe computeField).
    */
   function distanceField(rings, union = null, pad = 0) {
     // union: mehrere Polygongruppen, jede für sich gerade-ungerade gefüllt, zusammen vereinigt
@@ -907,22 +969,32 @@ const Embroidery = (() => {
     const W = Math.ceil((bx1 - bx0) / res) + 2 * M + 1, H = Math.ceil((by1 - by0) / res) + 2 * M + 1;
     const inside = new Uint8Array(W * H);
     for (const rs of sets) rasterize(rs, inside, W, H, x0, y0, res);
-    const dIn = edt(inside, 0, W, H), dOut = edt(inside, 1, W, H);
-    const F = new Float32Array(W * H);
-    let max = 0;
-    for (let q = 0; q < W * H; q++) {
-      F[q] = inside[q] ? (Math.sqrt(dIn[q]) - 0.5) * res : -(Math.sqrt(dOut[q]) - 0.5) * res;
-      if (F[q] > max) max = F[q];
-    }
-    /** Abstand an einer beliebigen Stelle (bilinear), außerhalb des Rasters deutlich negativ. */
-    const at = (x, y) => {
+    const first = signedDistance(inside, W, H, res, pad === 0), { max, runs } = first;
+    let { F } = first;
+    /**
+     * Abstand an einer beliebigen Stelle (bilinear), außerhalb des Rasters deutlich negativ. Weit außerhalb
+     * der Fläche stimmt ohne pad nur das Vorzeichen; exact: auch dort der genaue Wert (das Feld wird dann
+     * einmal vollständig gerechnet – kommt nur bei Splittern vor, die das Raster nicht trifft).
+     */
+    const at = (x, y, exact = false) => {
       const gx = (x - x0) / res - 0.5, gy = (y - y0) / res - 0.5;
       if (gx < 0 || gy < 0 || gx >= W - 1 || gy >= H - 1) return -1;
       const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, q = j * W + i;
+      if (exact && (F[q] === FAR || F[q + 1] === FAR || F[q + W] === FAR || F[q + W + 1] === FAR)) {
+        fd.F = F = signedDistance(Uint8Array.from(F, (v) => (v > 0 ? 1 : 0)), W, H, res, false).F;
+      }
       return (F[q] * (1 - fx) + F[q + 1] * fx) * (1 - fy) + (F[q + W] * (1 - fx) + F[q + W + 1] * fx) * fy;
     };
-    return { F, W, H, x0, y0, res, max, at };
+    const fd = { F, W, H, x0, y0, res, max, runs, at };
+    return fd;
   }
+
+  /**
+   * Außerhalb der Fläche sind ohne pad nur die Abstände bis BAND Rasterpunkte genau, weiter weg steht FAR:
+   * Satinbahnen und Höhenlinien (innen) lesen dort höchstens das Vorzeichen, und bei verteilten Teilflächen
+   * liegt der größte Teil des Rasters außerhalb.
+   */
+  const BAND = 8, FAR = -(2 ** 30);
 
   /** Polygone (gerade-ungerade) auf das Raster der Punktmitten setzen (inside |= Fläche). */
   function rasterize(rings, inside, W, H, x0, y0, res) {
@@ -944,7 +1016,7 @@ const Embroidery = (() => {
     for (let row = 0; row < H; row++) {
       const a = xs[row];
       if (a.length < 2) continue;
-      a.sort((p, q) => p - q);
+      sortNumbers(a);
       for (let t = 0; t + 1 < a.length; t += 2) {
         const i0 = Math.max(0, Math.ceil((a[t] - x0) / res - 0.5)), i1 = Math.min(W - 1, Math.ceil((a[t + 1] - x0) / res - 0.5) - 1);
         for (let i = i0; i <= i1; i++) inside[row * W + i] = 1;
@@ -952,104 +1024,203 @@ const Embroidery = (() => {
     }
   }
 
-  /** Quadrierte Abstände (in Rasterpunkten) jedes Punkts zum nächsten Punkt mit mask[q] === val. */
-  function edt(mask, val, W, H) {
-    const INF = 1e20, n = Math.max(W, H);
-    const out = new Float64Array(W * H);
-    const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-    const pass = (len) => {
-      let k = 0;
-      v[0] = 0; z[0] = -INF; z[1] = INF;
-      for (let q = 1; q < len; q++) {
-        let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-        while (s <= z[k]) {
-          k--;
-          s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-        }
-        k++;
-        v[k] = q; z[k] = s; z[k + 1] = INF;
+  /**
+   * Vorzeichenbehafteter Abstand (mm) jedes Rasterpunkts zum nächsten Punkt der anderen Seite: innen
+   * (√d − 0,5) · res, außen negativ. Exakt in ganzen Zahlen (Meijster/Felzenszwalb): je Spalte der Abstand
+   * zum nächsten Wechsel innen/außen, dann je Zeile die untere Hülle der Parabeln. Der nächste Punkt der
+   * anderen Seite liegt nie jenseits der Enden des eigenen Zeilenabschnitts (deren Nachbarn gehören schon
+   * zur anderen Seite) – jeder Abschnitt wird deshalb für sich und jeder Punkt nur einmal gerechnet.
+   * near: außen nur bis BAND Punkte genau, weiter weg FAR. runs: Zeilenabschnitte der Fläche [y, x0, x1, …]
+   * in Rasterreihenfolge. Der Rand des Rasters muss außen sein (computeField, M).
+   */
+  function signedDistance(inside, W, H, res, near) {
+    const N = W * H, F = new Float32Array(N);
+    if (near) F.fill(FAR);
+    const runs = [];
+    for (let y = 0; y < H; y++) {
+      const row = inside.subarray(y * W, y * W + W);
+      for (let a = row.indexOf(1), b; a >= 0; a = row.indexOf(1, b)) {
+        b = row.indexOf(0, a);
+        runs.push(y, a, b);
       }
-      k = 0;
-      for (let q = 0; q < len; q++) {
-        while (z[k + 1] < q) k++;
-        d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+    // Senkrechter Abstand zum nächsten Punkt der anderen Seite; 0 = keiner (near: keiner bis BAND)
+    const g = new Int32Array(N);
+    if (near) {
+      // von beiden Seiten her über die Fläche, vom Rand aus bis zu BAND Punkte nach außen
+      const spread = (q, dir) => {
+        for (let t = 1, r = q + dir; t <= BAND && r >= 0 && r < N && !inside[r] && !(g[r] && g[r] <= t); t++, r += dir) g[r] = t;
+      };
+      for (let k = 0; k < runs.length; k += 3) {
+        for (let q = runs[k] * W + runs[k + 1], e = runs[k] * W + runs[k + 2]; q < e; q++) {
+          if (inside[q - W]) g[q] = g[q - W] + 1;
+          else { g[q] = 1; spread(q, -W); }
+        }
+      }
+      for (let k = runs.length - 3; k >= 0; k -= 3) {
+        for (let q = runs[k] * W + runs[k + 1], e = runs[k] * W + runs[k + 2]; q < e; q++) {
+          if (!inside[q + W]) { g[q] = 1; spread(q, W); } else if (g[q + W] + 1 < g[q]) g[q] = g[q + W] + 1;
+        }
+      }
+    } else {
+      for (let q = W; q < N; q++) g[q] = inside[q] !== inside[q - W] ? 1 : g[q - W] && g[q - W] + 1;
+      for (let q = N - W - 1; q >= 0; q--) {
+        const v = inside[q] !== inside[q + W] ? 1 : g[q + W] && g[q + W] + 1;
+        if (v && (!g[q] || v < g[q])) g[q] = v;
+      }
+    }
+    const from = new Int32Array(W + 2), apex = new Int32Array(W + 2), dist = new Float64Array(W + 2); // Hülle: Beginn, Scheitel, Abstand² im Scheitel
+    let max = 0;
+    /** Zeilenabschnitt a…b − 1: Hülle über seine Punkte und die beiden Nachbarn auf der anderen Seite (Abstand 0). */
+    const segment = (row, a, b, side) => {
+      let k = -1;
+      if (a > 0) { k = 0; from[0] = a; apex[0] = a - 1; dist[0] = 0; }
+      for (let u = a; u <= b; u++) {
+        let d = 0;
+        if (u < b) {
+          const v = g[row + u];
+          if (!v) continue;
+          d = v * v;
+        } else if (b === W) break;
+        let start = a;
+        while (k >= 0) {
+          const t = from[k], p = apex[k];
+          if ((t - p) * (t - p) + dist[k] > (t - u) * (t - u) + d) { k--; continue; }
+          start = Math.floor((u * u - p * p + d - dist[k]) / (2 * (u - p))) + 1;
+          break;
+        }
+        if (start < b) { k++; from[k] = start; apex[k] = u; dist[k] = d; }
+      }
+      if (k < 0) { // near: weit weg; sonst nur ganz ohne Fläche: nirgends ein Punkt der anderen Seite
+        if (!near) F.fill(-(1e10 - 0.5) * res, row + a, row + b);
+        return;
+      }
+      for (let hi = b; k >= 0; hi = from[k], k--) {
+        const p = apex[k], d = dist[k];
+        if (side) {
+          for (let x = from[k]; x < hi; x++) {
+            const v = (Math.sqrt((x - p) * (x - p) + d) - 0.5) * res;
+            F[row + x] = v;
+            if (v > max) max = v;
+          }
+        } else if (near) {
+          for (let x = Math.max(from[k], p - BAND), e = Math.min(hi, p + BAND + 1); x < e; x++) {
+            const v = (x - p) * (x - p) + d;
+            if (v <= BAND * BAND) F[row + x] = -(Math.sqrt(v) - 0.5) * res;
+          }
+        } else for (let x = from[k]; x < hi; x++) F[row + x] = -(Math.sqrt((x - p) * (x - p) + d) - 0.5) * res;
       }
     };
-    for (let x = 0; x < W; x++) {
-      for (let y = 0; y < H; y++) f[y] = mask[y * W + x] === val ? 0 : INF;
-      pass(H);
-      for (let y = 0; y < H; y++) out[y * W + x] = d[y];
+    for (let y = 0, k = 0; y < H; y++) {
+      let a = 0;
+      for (; runs[k] === y; k += 3) {
+        segment(y * W, a, runs[k + 1], 0);
+        segment(y * W, runs[k + 1], runs[k + 2], 1);
+        a = runs[k + 2];
+      }
+      segment(y * W, a, W, 0);
     }
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) f[x] = out[y * W + x];
-      pass(W);
-      for (let x = 0; x < W; x++) out[y * W + x] = d[x];
-    }
-    return out;
+    return { F, max: Math.fround(max), runs };
   }
 
   /**
    * Höhenlinien des Abstandsfelds (Marching Squares) für die Abstände start, start + step, …
-   * (count Stufen). Ergebnis je Stufe eine Liste geschlossener Polygone (mm).
+   * (count Stufen, step > 0). Ergebnis je Stufe eine Liste geschlossener Polygone (mm).
    */
   function isoRings(fd, start, step, count) {
     const { F, W, H, x0, y0, res } = fd;
     const segs = Array.from({ length: count }, () => []);
+    // Stufe je Rasterpunkt, zeilenweise: Zellen, deren vier Ecken in derselben Stufe liegen, schneidet keine Linie
+    let up = new Int32Array(W).fill(-1), low = new Int32Array(W).fill(-1);
+    // Linien innen (start ≥ 0): je Zeile nur der Bereich, in dem Fläche liegt, der Rest ist überall -1
+    const lo = new Int32Array(H).fill(start < 0 ? 0 : W), hi = new Int32Array(H).fill(start < 0 ? W : 0);
+    if (start >= 0) {
+      for (let k = 0; k < fd.runs.length; k += 3) {
+        const y = fd.runs[k];
+        if (fd.runs[k + 1] < lo[y]) lo[y] = fd.runs[k + 1];
+        if (fd.runs[k + 2] > hi[y]) hi[y] = fd.runs[k + 2];
+      }
+    }
+    const steps = (j, out) => {
+      for (let i = lo[j], q = j * W + i; i < hi[j]; i++, q++) {
+        const v = Math.floor((F[q] - start) / step);
+        out[i] = v < 0 ? -1 : v < count ? v : count - 1; // außerhalb der gesuchten Stufen
+      }
+    };
+    steps(0, up);
     for (let j = 0; j + 1 < H; j++) {
-      for (let i = 0; i + 1 < W; i++) {
+      steps(j + 1, low);
+      const to = Math.min(W - 1, Math.max(hi[j], hi[j + 1]));
+      for (let i = Math.max(0, Math.min(lo[j], lo[j + 1]) - 1); i < to; i++) {
+        const sa = up[i], sb = up[i + 1], sc = low[i + 1], sd = low[i];
+        if (sa === sb && sa === sc && sa === sd) continue;
         const q = j * W + i;
         const a = F[q], b = F[q + 1], c = F[q + W + 1], d = F[q + W];
-        const lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
-        if (hi < start) continue;
-        const k0 = Math.max(0, Math.floor((lo - start) / step) + 1), k1 = Math.min(count - 1, Math.floor((hi - start) / step));
+        const min = Math.min(a, b, c, d), max = Math.max(a, b, c, d);
+        const k0 = Math.min(sa, sb, sc, sd) + 1, k1 = Math.max(sa, sb, sc, sd);
+        const eT = 2 * q, eB = 2 * (q + W), eL = 2 * q + 1, eR = 2 * (q + 1) + 1;
         for (let k = k0; k <= k1; k++) {
           const L = start + k * step;
-          if (!(lo < L && L <= hi)) continue;
+          if (!(min < L && L <= max)) continue;
           const T = (a >= L) !== (b >= L), R = (b >= L) !== (c >= L), B = (d >= L) !== (c >= L), Lf = (a >= L) !== (d >= L);
-          const eT = 2 * q, eB = 2 * (q + W), eL = 2 * q + 1, eR = 2 * (q + 1) + 1;
           const s = segs[k];
           if (T && R && B && Lf) {
             // Sattel: Mittelwert entscheidet, welche Ecken verbunden sind
             const mid = (a + b + c + d) / 4 >= L;
             if ((a >= L) === mid) s.push(eT, eR, eB, eL); // um b und d
             else s.push(eL, eT, eR, eB); // um a und c
-          } else {
-            const e = [];
-            if (T) e.push(eT);
-            if (R) e.push(eR);
-            if (B) e.push(eB);
-            if (Lf) e.push(eL);
-            if (e.length === 2) s.push(e[0], e[1]);
-          }
+          } else if (T) s.push(eT, R ? eR : B ? eB : eL); // sonst genau zwei Kanten
+          else if (R) s.push(eR, B ? eB : eL);
+          else s.push(eB, eL);
         }
       }
+      const t = up;
+      up = low;
+      low = t.fill(-1, lo[j], hi[j] > lo[j] ? hi[j] : lo[j]);
     }
-    const point = (e, L) => {
-      const q = e >> 1, i = q % W, j = (q / W) | 0;
-      const q2 = e & 1 ? q + W : q + 1;
-      const va = F[q], vb = F[q2];
-      const t = vb === va ? 0.5 : Math.min(1, Math.max(0, (L - va) / (vb - va)));
-      return e & 1 ? [x0 + (i + 0.5) * res, y0 + (j + 0.5 + t) * res] : [x0 + (i + 0.5 + t) * res, y0 + (j + 0.5) * res];
-    };
     return segs.map((s, k) => {
       const L = start + k * step;
       const ns = s.length / 2;
-      const m1 = new Map(), m2 = new Map();
-      for (let t = 0; t < ns; t++) for (const e of [s[2 * t], s[2 * t + 1]]) (m1.has(e) ? m2 : m1).set(e, t);
+      if (!ns) return [];
+      // Je Rasterkante die beiden Strecken, die sich dort treffen (Streuspeicher, höchstens halb voll)
+      let size = 16;
+      while (size < 2 * s.length) size *= 2;
+      const key = new Int32Array(size).fill(-1), m1 = new Int32Array(size), m2 = new Int32Array(size).fill(-1), mask = size - 1;
+      const slot = (e) => {
+        let h = Math.imul(e, 0x9e3779b1) >>> 7 & mask;
+        while (key[h] !== e && key[h] >= 0) h = (h + 1) & mask;
+        return h;
+      };
+      const at = new Int32Array(2 * ns); // Platz im Speicher je Streckenende
+      for (let t = 0; t < 2 * ns; t++) {
+        const h = slot(s[t]);
+        at[t] = h;
+        if (key[h] < 0) { key[h] = s[t]; m1[h] = t >> 1; } else m2[h] = t >> 1;
+      }
       const used = new Uint8Array(ns);
       const out = [];
+      let pts;
+      const point = (e) => {
+        const q = e >> 1, i = q % W, j = (q / W) | 0;
+        const q2 = e & 1 ? q + W : q + 1;
+        const va = F[q], vb = F[q2];
+        const t = vb === va ? 0.5 : Math.min(1, Math.max(0, (L - va) / (vb - va)));
+        if (e & 1) pts.push(x0 + (i + 0.5) * res, y0 + (j + 0.5 + t) * res);
+        else pts.push(x0 + (i + 0.5 + t) * res, y0 + (j + 0.5) * res);
+      };
       for (let t0 = 0; t0 < ns; t0++) {
         if (used[t0]) continue;
         used[t0] = 1;
         const e0 = s[2 * t0];
-        const pts = [...point(e0, L)];
-        let prev = t0, e = s[2 * t0 + 1], ok = true;
-        while (e !== e0) {
-          pts.push(...point(e, L));
-          const nx = m1.get(e) === prev ? m2.get(e) : m1.get(e);
-          if (nx === undefined || used[nx]) { ok = false; break; }
+        pts = [];
+        point(e0);
+        let prev = t0, end = 2 * t0 + 1, ok = true; // end: Streckenende, an dem es weitergeht
+        while (s[end] !== e0) {
+          point(s[end]);
+          const h = at[end], nx = m1[h] === prev ? m2[h] : m1[h];
+          if (nx < 0 || used[nx]) { ok = false; break; }
           used[nx] = 1;
-          e = s[2 * nx] === e ? s[2 * nx + 1] : s[2 * nx];
+          end = s[2 * nx] === s[end] ? 2 * nx + 1 : 2 * nx;
           prev = nx;
         }
         if (ok && pts.length >= 6) out.push(simplifyRing(pts, Math.min(0.03, res / 3)));
@@ -1273,7 +1444,7 @@ const Embroidery = (() => {
       P[2 * i] = px; P[2 * i + 1] = py;
       Nn[2 * i] = -ty; Nn[2 * i + 1] = tx;
       const e = Math.max(0.15, fd.res);
-      vote += Math.sign(fd.at(px - ty * e, py + tx * e) - fd.at(px + ty * e, py - tx * e));
+      vote += Math.sign(fd.at(px - ty * e, py + tx * e, true) - fd.at(px + ty * e, py - tx * e, true));
     }
     const sgn = vote >= 0 ? 1 : -1;
     const raw = [];
@@ -1448,33 +1619,58 @@ const Embroidery = (() => {
   /* ---------------- Satinsäule für schmale Formen ---------------- */
 
   /** Skelett der Maske (Zhang-Suen-Verdünnung): 1 Punkt breite Mittellinien. */
-  function thin(mask, W, H) {
-    let list = [];
-    for (let q = 0; q < W * H; q++) if (mask[q]) list.push(q);
-    const del = [];
-    for (let changed = true; changed;) {
-      changed = false;
+  function thin(mask, W, H, runs) {
+    // Ob ein Punkt entfällt, hängt nur von seinen acht Nachbarn ab: nach dem ersten Durchgang wird ein Punkt
+    // erst wieder geprüft, wenn ein Nachbar entfernt wurde (statt in jedem Durchgang die ganze Fläche)
+    const around = [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1];
+    const queue = [[], []], queued = new Uint8Array(W * H); // je Teilschritt; queued: Bit 1 bzw. 2 = steht schon an
+    for (let k = 0; k < runs.length; k += 3) {
+      for (let q = runs[k] * W + runs[k + 1], e = runs[k] * W + runs[k + 2]; q < e; q++) {
+        if (mask[q - 1] && mask[q + 1] && mask[q - W - 1] && mask[q - W] && mask[q - W + 1] && mask[q + W - 1] && mask[q + W] && mask[q + W + 1]) continue;
+        queue[0].push(q);
+        queue[1].push(q);
+        queued[q] = 3;
+      }
+    }
+    while (queue[0].length || queue[1].length) {
       for (let sub = 0; sub < 2; sub++) {
-        del.length = 0;
-        for (const q of list) {
-          const p2 = mask[q - W], p3 = mask[q - W + 1], p4 = mask[q + 1], p5 = mask[q + W + 1];
-          const p6 = mask[q + W], p7 = mask[q + W - 1], p8 = mask[q - 1], p9 = mask[q - W - 1];
-          const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
-          if (b < 2 || b > 6) continue;
-          const a = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
-          if (a !== 1) continue;
-          if (sub === 0 ? p2 * p4 * p6 || p4 * p6 * p8 : p2 * p4 * p8 || p2 * p6 * p8) continue;
-          del.push(q);
+        const todo = queue[sub], bit = sub + 1, del = [];
+        queue[sub] = [];
+        for (const q of todo) {
+          queued[q] &= ~bit;
+          if (!mask[q]) continue;
+          const n = mask[q - W] | mask[q - W + 1] << 1 | mask[q + 1] << 2 | mask[q + W + 1] << 3
+            | mask[q + W] << 4 | mask[q + W - 1] << 5 | mask[q - 1] << 6 | mask[q - W - 1] << 7;
+          if (THIN_DROP[n] & bit) del.push(q);
         }
-        if (del.length) {
-          changed = true;
-          for (const q of del) mask[q] = 0;
-          list = list.filter((q) => mask[q]);
+        for (const q of del) mask[q] = 0;
+        for (const q of del) {
+          for (let k = 0; k < 8; k++) {
+            const r = q + around[k];
+            if (!mask[r]) continue;
+            if (!(queued[r] & 1)) queue[0].push(r);
+            if (!(queued[r] & 2)) queue[1].push(r);
+            queued[r] = 3;
+          }
         }
       }
     }
+    const list = []; // in Rasterreihenfolge
+    for (let k = 0; k < runs.length; k += 3) {
+      for (let q = runs[k] * W + runs[k + 1], e = runs[k] * W + runs[k + 2]; q < e; q++) if (mask[q]) list.push(q);
+    }
     return list;
   }
+
+  /** Verdünnung je Nachbarschaft (Bit 0…7 = p2…p9, im Uhrzeigersinn ab oben): Bit 1/2 = entfällt im 1./2. Teilschritt. */
+  const THIN_DROP = Uint8Array.from({ length: 256 }, (_, n) => {
+    const p = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (n >> k) & 1);
+    const [p2, , p4, , p6, , p8] = p;
+    const b = p.reduce((s, v) => s + v, 0);
+    const a = p.filter((v, k) => !v && p[(k + 1) % 8]).length; // Wechsel außen → innen
+    if (b < 2 || b > 6 || a !== 1) return 0;
+    return (p2 * p4 * p6 || p4 * p6 * p8 ? 0 : 1) | (p2 * p4 * p8 || p2 * p6 * p8 ? 0 : 2);
+  });
 
   /**
    * Mittellinien eines Skeletts als Linienzüge (Rasterindizes): Verzweigungen trennen die Züge, kurze
@@ -1717,20 +1913,18 @@ const Embroidery = (() => {
     // Abstandsfelds) sind höchstens so breit – Verdickungen an Kreuzungen zählen nicht. Satin nur bei
     // gleichmäßiger Breite (90-%-Wert höchstens doppelt so groß wie der 25-%-Wert)
     const { W, H, F } = fd;
-    const lab = new Int32Array(W * H).fill(-1), maxF = [], even = [];
-    for (let q = 0; q < W * H; q++) {
-      if (F[q] <= 0 || lab[q] >= 0) continue;
-      const id = maxF.length;
-      const ridge = [];
-      const st = [q];
-      lab[q] = id;
-      while (st.length) {
-        const c = st.pop();
+    const { runs } = fd, ids = regions(runs);
+    const lab = new Int32Array(W * H), maxF = [], even = [], ridges = []; // lab: Gebiet + 1, 0 = außen
+    for (let k = 0; k < ids.length; k++) {
+      const id = ids[k], ridge = ridges[id] || (ridges[id] = []);
+      for (let c = runs[3 * k] * W + runs[3 * k + 1], e = runs[3 * k] * W + runs[3 * k + 2]; c < e; c++) {
+        lab[c] = id + 1;
         const v = F[c];
         if (v >= F[c - 1] && v >= F[c + 1] && v >= F[c - W] && v >= F[c + W] && v >= F[c - W - 1] && v >= F[c - W + 1] && v >= F[c + W - 1] && v >= F[c + W + 1]) ridge.push(v);
-        for (const r of [c - 1, c + 1, c - W, c + W]) if (r >= 0 && r < W * H && F[r] > 0 && lab[r] < 0) { lab[r] = id; st.push(r); }
       }
-      ridge.sort((a, b) => a - b);
+    }
+    for (const list of ridges) {
+      const ridge = Float64Array.from(list).sort();
       maxF.push(ridge.length ? ridge[Math.floor(ridge.length * 0.9)] : 0);
       // gleichmäßig breit? Schrift und Linien ja, Haare, Körper, Flecken nicht
       even.push(ridge.length ? ridge[Math.floor(ridge.length * 0.9)] <= 2 * ridge[Math.floor(ridge.length * 0.25)] : false);
@@ -1741,7 +1935,7 @@ const Embroidery = (() => {
         const i = Math.floor((r[k] - fd.x0) / fd.res), j = Math.floor((r[k + 1] - fd.y0) / fd.res);
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
           const q = (j + dj) * W + i + di;
-          if (q >= 0 && q < W * H && lab[q] >= 0) return lab[q];
+          if (q >= 0 && q < W * H && lab[q] > 0) return lab[q] - 1;
         }
       }
       return -1;
@@ -1752,7 +1946,28 @@ const Embroidery = (() => {
       const w = id >= 0 ? 2 * maxF[id] : Infinity;
       if (w <= o.satinMax && w >= 0.5 && x.c.per / 2 >= 2.5 * w && even[id]) { x.id = id; satin.push(x); keep.add(id); } else rest.push(...x.rs);
     }
-    return { satin, rest, fd, lab, keep };
+    return { satin, rest, fd, lab, ids, keep };
+  }
+
+  /**
+   * Zusammenhängende Gebiete (4er-Nachbarschaft) aus Zeilenabschnitten [y, x0, x1, …] in Rasterreihenfolge:
+   * Nummer (ab 0) je Abschnitt.
+   */
+  function regions(runs) {
+    const n = runs.length / 3, parent = new Int32Array(n), ids = new Int32Array(n);
+    const find = (k) => { while (parent[k] !== k) k = parent[k] = parent[parent[k]]; return k; };
+    for (let k = 0, p = 0; k < n; k++) { // p: erster Abschnitt der Zeile darüber, der noch berühren kann
+      parent[k] = k;
+      const y = runs[3 * k], a = runs[3 * k + 1], b = runs[3 * k + 2];
+      while (runs[3 * p] < y - 1 || (runs[3 * p] === y - 1 && runs[3 * p + 2] <= a)) p++;
+      for (let m = p; runs[3 * m] === y - 1 && runs[3 * m + 1] < b; m++) {
+        const r = find(k), t = find(m);
+        if (r < t) parent[t] = r; else parent[r] = t;
+      }
+    }
+    let count = 0;
+    for (let k = 0; k < n; k++) ids[k] = parent[k] === k ? count++ : ids[find(k)];
+    return ids;
   }
 
   /**
@@ -1761,12 +1976,17 @@ const Embroidery = (() => {
    */
   function satinColumns(pen, sp, o) {
     if (!sp.satin.length) return [];
-    const { fd, lab, keep } = sp;
+    const { fd, lab, ids, keep } = sp;
     const { W, H, F, x0, y0, res } = fd;
-    const mask = new Uint8Array(W * H);
-    for (let q = 0; q < W * H; q++) if (F[q] > 0 && keep.has(lab[q])) mask[q] = 1;
-    const mask0 = mask.slice(); // für die Deckung (thin verändert mask)
-    const list = thin(mask, W, H);
+    const runs = []; // Zeilenabschnitte der gewählten Gebiete
+    for (let k = 0; k < ids.length; k++) if (keep.has(ids[k])) runs.push(fd.runs[3 * k], fd.runs[3 * k + 1], fd.runs[3 * k + 2]);
+    const mask = new Uint8Array(W * H), mask0 = new Uint8Array(W * H); // mask0 für die Deckung (thin verändert mask)
+    for (let k = 0; k < runs.length; k += 3) {
+      const row = runs[k] * W;
+      mask.fill(1, row + runs[k + 1], row + runs[k + 2]);
+      mask0.fill(1, row + runs[k + 1], row + runs[k + 2]);
+    }
+    const list = thin(mask, W, H, runs);
     const paths = skeletonPaths(mask, list, fd);
     const items = [], done = new Set();
     for (const pth of paths) {
@@ -1808,13 +2028,15 @@ const Embroidery = (() => {
       ws.sort((a, b) => a - b);
       if (!rails.closed && rails.N * (o.satinPitch / 2) < 1.2 * ws[ws.length >> 1]) continue;
       items.push(columnItem(pen, rails, o));
-      done.add(lab[pix[0]]);
+      done.add(lab[pix[0]] - 1);
       cover(rails, mask0, fd, 1.5 * o.satinPitch);
     }
     // Reste, die keine Säule erreicht (Ecken an Verzweigungen, runde Knicke): darunter als Füllstich –
     // nur in Gebieten mit Säule (Gebiete ganz ohne Säule füllt der Aufrufer wie eingestellt)
-    for (let q = 0; q < W * H; q++) if (mask0[q] && !done.has(lab[q])) mask0[q] = 0;
-    const rest = leftover(mask0, fd);
+    for (let k = 0; k < ids.length; k++) {
+      if (!done.has(ids[k])) mask0.fill(0, fd.runs[3 * k] * W + fd.runs[3 * k + 1], fd.runs[3 * k] * W + fd.runs[3 * k + 2]);
+    }
+    const rest = leftover(mask0, fd, runs);
     if (rest.length) fillByWidth(pen, { rings: rest }, { ...o, underlay: false, edgeRun: false, thin: 0 });
     runLoops(pen, items, null);
     return sp.satin.filter((x) => !done.has(x.id)).flatMap((x) => x.rs);
@@ -1824,36 +2046,68 @@ const Embroidery = (() => {
   function cover(rails, mask, fd, maxGap) {
     const { O, I, N, closed } = rails;
     const { W, H, x0, y0, res } = fd;
+    const quad = new Float64Array(8), cut = new Float64Array(4); // Viereck zwischen zwei Stichen, Schnittpunkte je Zeile
     for (let i = 0; i < N - (closed ? 0 : 1); i++) {
       const j = (i + 1) % N;
       // gefächerte Stellen (Knicke): Stiche liegen am Rand zu weit auseinander und decken dort nicht
       if (Math.hypot(O[2 * j] - O[2 * i], O[2 * j + 1] - O[2 * i + 1]) > maxGap || Math.hypot(I[2 * j] - I[2 * i], I[2 * j + 1] - I[2 * i + 1]) > maxGap) continue;
-      const q = [O[2 * i], O[2 * i + 1], O[2 * j], O[2 * j + 1], I[2 * j], I[2 * j + 1], I[2 * i], I[2 * i + 1]];
+      quad[0] = O[2 * i]; quad[1] = O[2 * i + 1]; quad[2] = O[2 * j]; quad[3] = O[2 * j + 1];
+      quad[4] = I[2 * j]; quad[5] = I[2 * j + 1]; quad[6] = I[2 * i]; quad[7] = I[2 * i + 1];
       let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
-      for (let k = 0; k < 8; k += 2) { ax = Math.min(ax, q[k]); bx = Math.max(bx, q[k]); ay = Math.min(ay, q[k + 1]); by = Math.max(by, q[k + 1]); }
+      for (let k = 0; k < 8; k += 2) { ax = Math.min(ax, quad[k]); bx = Math.max(bx, quad[k]); ay = Math.min(ay, quad[k + 1]); by = Math.max(by, quad[k + 1]); }
       const i0 = Math.max(0, Math.floor((ax - x0) / res - 0.5)), i1 = Math.min(W - 1, Math.ceil((bx - x0) / res - 0.5));
       const j0 = Math.max(0, Math.floor((ay - y0) / res - 0.5)), j1 = Math.min(H - 1, Math.ceil((by - y0) / res - 0.5));
-      for (let r = j0; r <= j1; r++) for (let c = i0; c <= i1; c++) {
-        const p = r * W + c;
-        if (mask[p] === 1 && inRing(q, x0 + (c + 0.5) * res, y0 + (r + 0.5) * res)) mask[p] = 2;
+      for (let r = j0; r <= j1; r++) {
+        // wie inRing: innen, wenn rechts vom Punkt eine ungerade Zahl von Kanten liegt – die Schnittpunkte
+        // der Kanten mit der Zeile gelten für alle Punkte der Zeile
+        const y = y0 + (r + 0.5) * res;
+        let n = 0, cl = Infinity, cr = -Infinity;
+        for (let k = 0, m = 6; k < 8; m = k, k += 2) {
+          const yi = quad[k + 1], yj = quad[m + 1];
+          if ((yi > y) === (yj > y)) continue;
+          const x = ((quad[m] - quad[k]) * (y - yi)) / (yj - yi) + quad[k];
+          cut[n++] = x;
+          if (x < cl) cl = x;
+          if (x > cr) cr = x;
+        }
+        if (!n) continue;
+        const c0 = Math.max(i0, Math.floor((cl - x0) / res - 0.5) - 1), c1 = Math.min(i1, Math.ceil((cr - x0) / res - 0.5) + 1);
+        for (let c = c0; c <= c1; c++) {
+          const p = r * W + c;
+          if (mask[p] !== 1) continue;
+          const x = x0 + (c + 0.5) * res;
+          let inside = false;
+          for (let k = 0; k < n; k++) if (x < cut[k]) inside = !inside;
+          if (inside) mask[p] = 2;
+        }
       }
     }
   }
 
-  /** Ungedeckte Reste (mask === 1) als Polygone, etwas vergrößert; Splitter unter 0,8 mm² entfallen. */
-  function leftover(mask, fd) {
+  /**
+   * Ungedeckte Reste (mask === 1, nur in den Zeilenabschnitten runs) als Polygone, etwas vergrößert;
+   * Splitter unter 0,8 mm² entfallen.
+   */
+  function leftover(mask, fd, runs) {
     const { W, H, res } = fd;
     const grow = Math.max(1, Math.round(0.15 / res));
     const F = new Float32Array(W * H).fill(-1);
-    for (let q = 0; q < W * H; q++) {
-      if (mask[q] !== 1) continue;
-      const i = q % W, j = (q / W) | 0;
-      for (let dj = -grow; dj <= grow; dj++) for (let di = -grow; di <= grow; di++) {
-        const r = (j + dj) * W + i + di;
-        if (r >= 0 && r < W * H && mask[r]) F[r] = 1; // nur innerhalb der Fläche wachsen
+    const grown = [];
+    for (let k = 0; k < runs.length; k += 3) {
+      const j = runs[k], row = j * W;
+      for (let i = runs[k + 1]; i < runs[k + 2]; i++) {
+        if (mask[row + i] !== 1) continue;
+        let e = i + 1;
+        while (e < runs[k + 2] && mask[row + e] === 1) e++;
+        for (let y = Math.max(0, j - grow); y <= Math.min(H - 1, j + grow); y++) {
+          const a = Math.max(0, i - grow), b = Math.min(W, e + grow);
+          for (let c = a; c < b; c++) if (mask[y * W + c]) F[y * W + c] = 1; // nur innerhalb der Fläche wachsen
+          grown.push(y, a, b);
+        }
+        i = e;
       }
     }
-    const rings = isoRings({ ...fd, F }, 0, 1, 1)[0];
+    const rings = isoRings({ ...fd, F, runs: grown }, 0, 1, 1)[0];
     if (!rings.length) return [];
     return components(rings).filter((c) => c.area >= 0.8 && c.width >= 0.3).flatMap((c) => c.rings.map((k) => rings[k]));
   }
@@ -2009,12 +2263,15 @@ const Embroidery = (() => {
     });
     // Verschachtelungstiefe: von wie vielen anderen Konturen ein Punkt der Kontur umschlossen ist
     const order = info.map((_, k) => k).sort((a, b) => info[b].area - info[a].area);
+    const boxes = new Float64Array(4 * order.length); // Umrahmungen in dieser Reihenfolge (bei vielen Flecken zählt jeder Vergleich)
     for (let ii = 0; ii < order.length; ii++) {
       const k = order[ii], r = rings[k], px = r[0], py = r[1];
+      boxes.set(info[k].box, 4 * ii);
       let best = -1;
       for (let jj = 0; jj < ii; jj++) {
-        const j = order[jj], b = info[j].box;
-        if (px < b[0] || px > b[2] || py < b[1] || py > b[3]) continue;
+        const b = 4 * jj;
+        if (px < boxes[b] || px > boxes[b + 2] || py < boxes[b + 1] || py > boxes[b + 3]) continue;
+        const j = order[jj];
         if (!inRing(rings[j], px, py)) continue;
         info[k].depth++;
         if (best < 0 || info[j].area < info[best].area) best = j;
