@@ -241,7 +241,7 @@ Rust. Nach Änderungen in `wasm/` neu bauen mit `npm run build:wasm` (ein Modul 
 Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), den QR-Leser
 (`test/qr-decode.test.js`), die Vektorisierung (`test/trace.test.js`: gleiche Pfade wie das npm-Paket
 `potrace`), die Farbtrennung (`test/colors-separate.test.js`: gespeicherte Referenzwerte, und ob die
-WASM-Module zum Rust-Quelltext passen) sowie die Stickdateien
+WASM-Module zum Rust-Quelltext passen), „Ruhige Linien“ (`test/clean-lines.test.js`) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
