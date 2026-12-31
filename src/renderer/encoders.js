@@ -127,6 +127,7 @@ const Encoders = (() => {
   }
 
   function toBase64(bytes) {
+    if (typeof bytes.toBase64 === 'function') return bytes.toBase64(); // eingebaut (ab Chrome 140), viel schneller
     let s = '';
     const CHUNK = 0x8000;
     for (let i = 0; i < bytes.length; i += CHUNK) {

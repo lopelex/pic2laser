@@ -789,9 +789,17 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Download-Seite. Klick auf die Versionsnummer = sofort prüfen.
 - **Kacheln überlappend:** Bei KI-Vergrößerung und Entrauschen wird die nächste Kachel schon
   angefragt, während die vorige ausgewertet wird.
-- **Schnelle Vektorisierung:** Das Binärbild geht direkt an Potrace (kein PNG-Umweg), die
-  Pfadsuche ist beschleunigt, Füllung und Umrisslinie laufen parallel in eigenen Prozessen.
-  Vektorisierungs- und KI-Prozess werden beim Start vorgestartet.
+- **Schnelle Vektorisierung:** Das Binärbild geht direkt an Potrace (kein PNG-Umweg), Füllung und
+  Umrisslinie laufen parallel in eigenen Prozessen. Vektorisierungs- und KI-Prozess werden beim
+  Start vorgestartet. `trace-worker.js` enthält eine ergebnisgleiche Neufassung des npm-Pakets
+  `potrace` (Typed Arrays statt Objekten, Bild als Bitfeld); die Reihenfolge der Rechenschritte
+  darf nicht geändert werden, sonst weichen die Pfade in den letzten Stellen ab.
+- **Schnelle Bildverarbeitung und Stichplanung:** Verbreitern, Glätten, Mittellinien, Farbtrennung
+  und Abstandsfelder rechnen über Zeilenabschnitte und nur dort neu, wo sich etwas geändert hat.
+  Die Ergebnisse sind gleich wie bei der ausführlichen Rechnung.
+- **Farbtrennung in WebAssembly:** Histogramm, k-Means, Glätten, Kleinstflächen und Ebenenmasken des
+  Modus Farben laufen als Rust-Code (`wasm/colors`). `colors.js` steuert den Ablauf und entscheidet über
+  Garne, Bearbeitungen und Namen. Nach sehr großen Bildern wird der WASM-Speicher wieder freigegeben.
 
 ## Handy-Zugriff (Browser im Heimnetz)
 

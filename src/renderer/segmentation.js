@@ -67,8 +67,9 @@ const Segmentation = (() => {
     ctx.drawImage(source, 0, 0);
     const img = ctx.getImageData(0, 0, w, h);
     const a = img.data;
+    const px = new Uint32Array(a.buffer); // ganze Pixel (0xAABBGGRR)
     let bin = new Uint8Array(n);
-    for (let p = 0; p < n; p++) bin[p] = a[p * 4 + 3] >= 128 ? 1 : 0;
+    for (let p = 0; p < n; p++) bin[p] = px[p] >>> 31; // Deckung ab 128
 
     if (o.speckPct > 0 || o.largestOnly) removeSpecks(bin, w, h, (o.speckPct / 100) * n, o.largestOnly);
     if (o.holePct > 0) fillSmallHoles(bin, w, h, (o.holePct / 100) * n);
@@ -82,70 +83,29 @@ const Segmentation = (() => {
     for (let p = 0; p < n; p++) {
       const sd = bin[p] ? Math.sqrt(toOutside[p]) - 0.5 : 0.5 - Math.sqrt(toInside[p]);
       const t = Math.min(1, Math.max(0, sd + shift + 0.5));
-      a[p * 4] = a[p * 4 + 1] = a[p * 4 + 2] = 0;
-      a[p * 4 + 3] = Math.round(t * 255);
+      px[p] = Math.round(t * 255) << 24; // Schwarz mit Deckung
     }
     ctx.putImageData(img, 0, 0);
     return c;
   }
 
-  /**
-   * Markiert zusammenhängende Bereiche mit Wert `want` (8er-Nachbarschaft für das Motiv,
-   * 4er für den Hintergrund – so gelten diagonal verbundene Motivteile als ein Stück).
-   * Rückgabe: { label (Int32Array, -1 = anderer Wert), sizes, touchesBorder }.
-   */
-  function components(bin, w, h, want) {
-    const n = w * h;
-    const label = new Int32Array(n).fill(-1);
-    const stack = new Int32Array(n);
-    const sizes = [], touchesBorder = [];
-    const diag = want === 1;
-    const xMax = w - 1, yMaxRow = (h - 1) * w;
-    for (let start = 0; start < n; start++) {
-      if (bin[start] !== want || label[start] !== -1) continue;
-      const id = sizes.length;
-      let size = 0, border = false, sp = 0;
-      label[start] = id;
-      stack[sp++] = start;
-      while (sp) {
-        const i = stack[--sp];
-        size++;
-        const x = i % w;
-        const left = x > 0, right = x < xMax, up = i >= w, down = i < yMaxRow;
-        if (!left || !right || !up || !down) border = true;
-        let k;
-        if (left && bin[k = i - 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-        if (right && bin[k = i + 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-        if (up && bin[k = i - w] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-        if (down && bin[k = i + w] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-        if (diag) {
-          if (up && left && bin[k = i - w - 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-          if (up && right && bin[k = i - w + 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-          if (down && left && bin[k = i + w - 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-          if (down && right && bin[k = i + w + 1] === want && label[k] === -1) { label[k] = id; stack[sp++] = k; }
-        }
-      }
-      sizes.push(size);
-      touchesBorder.push(border);
-    }
-    return { label, sizes, touchesBorder };
-  }
-
-  /** Entfernt Motivteile unter minArea Pixeln bzw. alle außer dem größten. */
+  /** Entfernt Motivteile unter minArea Pixeln bzw. alle außer dem größten (8er-Nachbarschaft). */
   function removeSpecks(bin, w, h, minArea, largestOnly) {
-    const { label, sizes } = components(bin, w, h, 1);
+    const { sizes, paint } = Processing.labelParts(bin, w, h, true);
     if (!sizes.length) return;
     let largest = 0;
     for (let id = 1; id < sizes.length; id++) if (sizes[id] > sizes[largest]) largest = id;
-    const keep = sizes.map((sz, id) => (largestOnly ? id === largest : sz >= minArea || id === largest));
-    for (let p = 0; p < bin.length; p++) if (bin[p] && !keep[label[p]]) bin[p] = 0;
+    paint(sizes.map((sz, id) => !(largestOnly ? id === largest : sz >= minArea || id === largest)), bin, 0);
   }
 
-  /** Füllt Löcher im Motiv bis maxArea Pixel (Hintergrund, der den Bildrand berührt, bleibt). */
+  /**
+   * Füllt Löcher im Motiv bis maxArea Pixel (Hintergrund, der den Bildrand berührt, bleibt). Der
+   * Hintergrund hängt nur waagrecht/senkrecht zusammen – so trennt ihn auch eine schräge Pixelreihe.
+   */
   function fillSmallHoles(bin, w, h, maxArea) {
-    const { label, sizes, touchesBorder } = components(bin, w, h, 0);
-    const fill = sizes.map((sz, id) => !touchesBorder[id] && sz <= maxArea);
-    for (let p = 0; p < bin.length; p++) if (!bin[p] && fill[label[p]]) bin[p] = 1;
+    const c = Processing.labelParts(bin.map((v) => v ^ 1), w, h, false);
+    const inner = (id) => c.x0[id] > 0 && c.y0[id] > 0 && c.x1[id] < w - 1 && c.y1[id] < h - 1;
+    c.paint(c.sizes.map((sz, id) => inner(id) && sz <= maxArea), bin, 1);
   }
 
   /** Weichzeichnen (3 × Boxfilter ≈ Gauß) und wieder bei 50 % trennen: rundet Zacken und Spitzen ab. */
@@ -169,10 +129,20 @@ const Segmentation = (() => {
       const row = y * w, last = row + w - 1;
       let sum = 0;
       for (let i = -r; i <= r; i++) sum += src[Math.min(last, Math.max(row, row + i))];
-      for (let x = 0; x < w; x++) {
-        dst[row + x] = sum * norm;
-        const add = row + x + r + 1, sub = row + x - r;
-        sum += src[add > last ? last : add] - src[sub < row ? row : sub];
+      // am Rand mit fortgesetzten Randwerten, dazwischen ohne Prüfung
+      const mid = Math.min(row + r, last), end = Math.max(mid, last - r);
+      let i = row;
+      for (; i < mid; i++) {
+        dst[i] = sum * norm;
+        sum += src[Math.min(last, i + r + 1)] - src[row];
+      }
+      for (; i < end; i++) {
+        dst[i] = sum * norm;
+        sum += src[i + r + 1] - src[i - r];
+      }
+      for (; i <= last; i++) {
+        dst[i] = sum * norm;
+        sum += src[last] - src[Math.max(row, i - r)];
       }
     }
   }
@@ -206,28 +176,26 @@ const Segmentation = (() => {
     const maxDist2 = maxDist * maxDist;
     const bg = new Uint8Array(w * h);
     const stack = new Int32Array(w * h);
+    const px = new Uint32Array(d.buffer); // ganze Pixel (0xAABBGGRR)
+    const lastRow = (h - 1) * w;
 
     const fill = (start) => {
       if (bg[start]) return;
-      const r0 = d[start * 4], g0 = d[start * 4 + 1], b0 = d[start * 4 + 2];
-      let sp = 0;
-      const visit = (k) => {
-        if (bg[k]) return;
-        const dr = d[k * 4] - r0, dg = d[k * 4 + 1] - g0, db = d[k * 4 + 2] - b0;
-        if (dr * dr + dg * dg + db * db <= maxDist2) {
-          bg[k] = 1;
-          stack[sp++] = k;
-        }
+      const c0 = px[start], r0 = c0 & 255, g0 = c0 >> 8 & 255, b0 = c0 >> 16 & 255;
+      const similar = (c) => {
+        const dr = (c & 255) - r0, dg = (c >> 8 & 255) - g0, db = (c >> 16 & 255) - b0;
+        return dr * dr + dg * dg + db * db <= maxDist2;
       };
+      let sp = 0;
       bg[start] = 1;
       stack[sp++] = start;
       while (sp) {
         const i = stack[--sp];
         const x = i % w;
-        if (x > 0) visit(i - 1);
-        if (x < w - 1) visit(i + 1);
-        if (i >= w) visit(i - w);
-        if (i < (h - 1) * w) visit(i + w);
+        if (x > 0 && !bg[i - 1] && similar(px[i - 1])) { bg[i - 1] = 1; stack[sp++] = i - 1; }
+        if (x < w - 1 && !bg[i + 1] && similar(px[i + 1])) { bg[i + 1] = 1; stack[sp++] = i + 1; }
+        if (i >= w && !bg[i - w] && similar(px[i - w])) { bg[i - w] = 1; stack[sp++] = i - w; }
+        if (i < lastRow && !bg[i + w] && similar(px[i + w])) { bg[i + w] = 1; stack[sp++] = i + w; }
       }
     };
 
@@ -249,7 +217,8 @@ const Segmentation = (() => {
     const mask = new OffscreenCanvas(w, h);
     const ctx = mask.getContext('2d');
     const img = ctx.createImageData(w, h);
-    for (let p = 0; p < bg.length; p++) img.data[p * 4 + 3] = bg[p] ? 0 : 255;
+    const px = new Uint32Array(img.data.buffer); // Schwarz mit Deckung (0xAABBGGRR)
+    for (let p = 0; p < bg.length; p++) px[p] = bg[p] ? 0 : 0xff000000;
     ctx.putImageData(img, 0, 0);
 
     // Kante leicht glätten. Randpixel nach außen verlängern, sonst mischt der Filter am

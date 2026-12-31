@@ -12,7 +12,9 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const MODULES = [{ name: 'sine', global: 'SINE_WASM_B64' }];
+const ALL = [{ name: 'sine', global: 'SINE_WASM_B64' }, { name: 'colors', global: 'COLORS_WASM_B64' }];
+const only = process.argv.slice(2); // z. B. „npm run build:wasm -- colors“: nur dieses Modul
+const MODULES = only.length ? ALL.filter((m) => only.includes(m.name)) : ALL;
 
 for (const m of MODULES) {
   const dir = path.join(root, 'wasm', m.name);
@@ -20,6 +22,6 @@ for (const m of MODULES) {
   const wasm = fs.readFileSync(path.join(dir, 'target', 'wasm32-unknown-unknown', 'release', `${m.name}.wasm`));
   const out = path.join(root, 'src', 'renderer', 'wasm', `${m.name}-wasm.js`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `// Erzeugt von build/build-wasm.js aus wasm/${m.name} – nicht von Hand ändern.\nself.${m.global} = '${wasm.toString('base64')}';\n`);
+  fs.writeFileSync(out, `// Erzeugt von build/build-wasm.js aus wasm/${m.name} – nicht von Hand ändern.\nglobalThis.${m.global} = '${wasm.toString('base64')}';\n`);
   console.log(`${path.relative(root, out)}: ${(wasm.length / 1024).toFixed(1)} KB WASM`);
 }

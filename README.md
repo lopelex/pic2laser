@@ -221,6 +221,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/restore.js` – Altes Foto restaurieren (Entrauschen, Kratzer, Gesichter)
 - `src/renderer/sine.js` – Modus Wellen: lädt das WebAssembly-Modul und rechnet Einstellungen in Pixel um
 - `wasm/sine/` – Rust-Quelltext der Sinuswellen (→ `src/renderer/wasm/sine-wasm.js`, eingebettet als Base64)
+- `wasm/colors/` – Rust-Quelltext der Farbtrennung im Modus Farben (→ `src/renderer/wasm/colors-wasm.js`)
 - `src/renderer/encoders.js` – SVG-, PNG-, JPG- und BMP-Ausgabe mit DPI-Angaben
 - `src/renderer/embroidery.js` – Stickdateien: Füll- und Steppstich aus den Vektorpfaden, PES-, DST-, EXP-, JEF- und VP3-Ausgabe
 - `src/renderer/app.js` – Oberfläche, Presets, Vorschau, Zoom, Export, Historie
@@ -229,8 +230,9 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `test/` – Tests der Stickdateien und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
 - `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`)
 
-Das erzeugte `src/renderer/wasm/sine-wasm.js` liegt im Repository – `npm start` und Releases brauchen kein
-Rust. Nach Änderungen in `wasm/sine` neu bauen mit `npm run build:wasm` (braucht `cargo` und das Ziel
+Die erzeugten Dateien in `src/renderer/wasm/` liegen im Repository – `npm start` und Releases brauchen kein
+Rust. Nach Änderungen in `wasm/` neu bauen mit `npm run build:wasm` (ein Modul allein:
+`npm run build:wasm -- colors`; braucht `cargo` und das Ziel
 `wasm32-unknown-unknown`, z. B. `rustup target add wasm32-unknown-unknown`).
 
 ## Tests
@@ -254,9 +256,9 @@ der Maschine prüfen. `build/release.sh` führt `npm test` vor jeder Release aus
 Pic2Laser ist freie Software unter der **GNU General Public License, Version 2 oder (nach Wahl)
 jeder späteren Version** (GPL-2.0-or-later), Volltext in [LICENSE](LICENSE).
 
-Grund ist die Vektorisierung mit [Potrace](https://potrace.sourceforge.net/) über das npm-Paket
-[`potrace`](https://github.com/tooolbox/node-potrace) (GPL-2.0); `src/main/trace-worker.js` baut
-direkt darauf auf. Wer Pic2Laser (oder eine geänderte Fassung) weitergibt, muss deshalb auch den
+Grund ist die Vektorisierung mit [Potrace](https://potrace.sourceforge.net/): `src/main/trace-worker.js`
+enthält eine beschleunigte Neufassung des npm-Pakets
+[`potrace`](https://github.com/tooolbox/node-potrace) (GPL-2.0). Wer Pic2Laser (oder eine geänderte Fassung) weitergibt, muss deshalb auch den
 Quellcode unter der GPL bereitstellen.
 
 Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, GPL-kompatiblen Lizenzen

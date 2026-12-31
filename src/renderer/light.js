@@ -82,15 +82,22 @@ const Light = (() => {
     const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
     // mindestens ein knappes Rasterfeld Übergang, sonst gezackte Kante (Pinselmaske ist verkleinert)
     const core = Math.max(0, Math.min(r * (1 - feather), r - 0.75));
+    // sicher außerhalb bzw. im Kern: am Quadrat erkennbar, ohne das langsame Math.hypot
+    const out2 = r * r * (1 + 1e-9), core2 = core * core * (1 - 1e-9);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
+        const i = y * gw + x;
+        if (map[i] >= 1) continue; // schon voll gedeckt
         const px = x + 0.5, py = y + 0.5;
         let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const d = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+        const ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+        const d2 = ex * ex + ey * ey;
+        if (d2 > out2) continue;
+        if (d2 < core2) { map[i] = 1; continue; }
+        const d = Math.hypot(ex, ey);
         if (d >= r) continue;
         const v = d <= core ? 1 : smooth((r - d) / (r - core));
-        const i = y * gw + x;
         if (v > map[i]) map[i] = v;
       }
     }
@@ -127,6 +134,27 @@ const Light = (() => {
     return any ? { light, dark, gw, gh } : null;
   }
 
+  // Für gamma(): Logarithmus je Helligkeit und e^-x in groben (1/16) und feinen (1/4096) Schritten
+  const LN = Float64Array.from({ length: 256 }, (_, v) => -Math.log(v / 255));
+  const EXP_COARSE = Float64Array.from({ length: 512 }, (_, i) => Math.exp(-i / 16));
+  const EXP_FINE = Float64Array.from({ length: 256 }, (_, i) => Math.exp(-i / 4096));
+
+  /**
+   * 255 · (v/255)^e zum Runden auf eine ganze Zahl. Rechnet mit Tabellen statt Math.pow (rund
+   * zehnmal so schnell, auf etwa 1e-12 genau); nur wenn das Runden knapp ist (nahe ,5), entscheidet
+   * Math.pow – das gerundete Ergebnis ist damit immer dasselbe.
+   */
+  function gamma(v, e) {
+    const z = e * LN[v];
+    if (z >= 0 && z < 32) {
+      const i = (z * 16) | 0, f = z - i / 16;
+      const j = (f * 4096) | 0, t = f - j / 4096;
+      const to = 255 * EXP_COARSE[i] * EXP_FINE[j] * (1 - t * (1 - t * (0.5 - t / 6)));
+      if (Math.abs(to - Math.floor(to) - 0.5) > 1e-6) return to;
+    }
+    return 255 * Math.pow(v / 255, e);
+  }
+
   /**
    * Pinsel anwenden: aufhellen/abdunkeln per Gamma – Schwarz und Weiß bleiben, Mitteltöne und
    * Schatten verschieben sich am stärksten. strength 0..1, feather 0..1 (weicher Rand, siehe stampSegment) –
@@ -140,18 +168,48 @@ const Light = (() => {
     const used = (strokes || []).filter((s) => (s && s.m < 0 ? kd : kl) > 0);
     const m = brushMasks(used, w, h, feather);
     if (!m) return false;
-    const sx = m.gw / w, sy = m.gh / h;
+    const { light, dark, gw, gh } = m;
+    const sx = gw / w, sy = gh / h;
+    // Lage im Raster je Spalte vorrechnen (gleiche Rechnung wie sample)
+    const cfx = new Float64Array(w);
+    const from = new Int32Array(gw + 1).fill(w); // erste Bildspalte je Rasterspalte
+    for (let x = w - 1; x >= 0; x--) {
+      const gx = Math.min(gw - 1, Math.max(0, (x + 0.5) * sx - 0.5)), x0 = gx | 0;
+      cfx[x] = gx - x0;
+      from[x0] = x;
+    }
+    for (let c = gw - 1; c >= 0; c--) from[c] = Math.min(from[c], from[c + 1]);
+    // Kennlinie zum Exponenten e: nur die gebrauchten Werte rechnen und behalten, solange e gleich
+    // bleibt (im Kern der Striche über viele Pixel)
+    const curve = new Uint8ClampedArray(256), known = new Uint32Array(256);
+    let e = NaN, round = 0;
     let changed = false;
     for (let y = 0; y < h; y++) {
-      const gy = (y + 0.5) * sy - 0.5;
-      for (let x = 0; x < w; x++) {
-        const gx = (x + 0.5) * sx - 0.5;
-        const l = sample(m.light, m.gw, m.gh, gx, gy), d = sample(m.dark, m.gw, m.gh, gx, gy);
-        if (l < 0.003 && d < 0.003) continue;
-        const e = (1 + kd * d) / (1 + kl * l);
-        const i = (y * w + x) * 4;
-        for (let c = 0; c < 3; c++) rgba[i + c] = 255 * Math.pow(rgba[i + c] / 255, e);
-        changed = true;
+      const gy = Math.min(gh - 1, Math.max(0, (y + 0.5) * sy - 0.5));
+      const y0 = gy | 0, fy = gy - y0;
+      const up = y0 * gw, low = Math.min(gh - 1, y0 + 1) * gw;
+      for (let c0 = 0; c0 < gw; c0++) {
+        const c1 = Math.min(gw - 1, c0 + 1);
+        const l00 = light[up + c0], l10 = light[up + c1], l01 = light[low + c0], l11 = light[low + c1];
+        const d00 = dark[up + c0], d10 = dark[up + c1], d01 = dark[low + c0], d11 = dark[low + c1];
+        // Rasterfeld ohne Pinselspur: alle Bildspalten darin überspringen
+        if (l00 === 0 && l10 === 0 && l01 === 0 && l11 === 0 && d00 === 0 && d10 === 0 && d01 === 0 && d11 === 0) continue;
+        for (let x = from[c0]; x < from[c0 + 1]; x++) {
+          const fx = cfx[x];
+          const la = l00 + (l10 - l00) * fx, lb = l01 + (l11 - l01) * fx;
+          const da = d00 + (d10 - d00) * fx, db = d01 + (d11 - d01) * fx;
+          const l = la + (lb - la) * fy, d = da + (db - da) * fy;
+          if (l < 0.003 && d < 0.003) continue;
+          const ex = (1 + kd * d) / (1 + kl * l);
+          if (ex !== e) { e = ex; round++; }
+          const i = (y * w + x) * 4;
+          for (let c = i; c < i + 3; c++) {
+            const v = rgba[c];
+            if (known[v] !== round) { known[v] = round; curve[v] = gamma(v, e); }
+            rgba[c] = curve[v];
+          }
+          changed = true;
+        }
       }
     }
     return changed;
