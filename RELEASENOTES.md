@@ -5,6 +5,17 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.32.5 – 31.12.2026
+
+### Verbessert
+- **Schnellere Berechnung:** Pic2Laser rechnet deutlich schneller, in unseren Messungen zusammen rund 65 % weniger
+  Rechenzeit (ohne KI-Modelle). Farben aus einem Foto: 0,7 statt 3,6 Sekunden, ein Logo mit Garnfarben: 0,2 statt
+  1,6 Sekunden. Die Ergebnisse bleiben gleich.
+
+### Behoben
+- **Ruhige Linien:** Kleine Kreise und Innenräume von Buchstaben schrumpfen beim **Linien glätten** nicht mehr
+  zusammen und verschwinden auch bei starker Glättung nicht.
+
 ## 1.32.4 – 11.12.2026
 
 ### Neu
