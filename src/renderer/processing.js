@@ -1853,12 +1853,16 @@ const Processing = (() => {
         }
       }
     };
-    const sigma = Math.max(0, smoothPx);
-    const R = Math.ceil(sigma * 2.5);
-    const kern = new Float64Array(2 * R + 1);
-    for (let i = -R; i <= R; i++) kern[i + R] = sigma > 0 ? Math.exp(-(i * i) / (2 * sigma * sigma)) : (i === 0 ? 1 : 0);
-    const kernSum = new Float64Array(R + 1); // Summe der Gewichte je Fensterradius
-    for (let r = 0; r <= R; r++) for (let i = -r; i <= r; i++) kernSum[r] += kern[i + R];
+    const sigmaAll = Math.max(0, smoothPx);
+    const gauss = (sigma) => {
+      const R = Math.ceil(sigma * 2.5);
+      const kern = new Float64Array(2 * R + 1);
+      for (let i = -R; i <= R; i++) kern[i + R] = sigma > 0 ? Math.exp(-(i * i) / (2 * sigma * sigma)) : (i === 0 ? 1 : 0);
+      const kernSum = new Float64Array(R + 1); // Summe der Gewichte je Fensterradius
+      for (let r = 0; r <= R; r++) for (let i = -r; i <= r; i++) kernSum[r] += kern[i + R];
+      return { R, kern, kernSum };
+    };
+    const gaussAll = gauss(sigmaAll);
     // Arbeitspuffer für alle Linien gemeinsam (viele kurze Linien: Anlegen je Linie kostet mehr als das Rechnen)
     let most = 0;
     for (const p of paths) most = Math.max(most, p.pts.length);
@@ -1877,14 +1881,20 @@ const Processing = (() => {
       const width = Math.max(1, widths[widths.length >> 1]);
       // glätten (Enden bleiben fest, damit Verbindungen an Verzweigungen erhalten bleiben)
       let SX = X, SY = Y;
+      // Geschlossene Linien zieht das Glätten nach innen, einen Kreis aus n Punkten auf das
+      // exp(-2π²·sigma²/n²)-Fache. Höchstens n/12 (rund 13 %), sonst schrumpfen kleine Kreise zum Punkt.
+      // Das gilt auch für Schlaufen an einer Verzweigung (Bogen im „P“): offen, aber Enden (fast) am selben Ort.
+      const loop = p.closed || (n > 8 && Math.max(Math.abs(X[0] - X[n - 1]), Math.abs(Y[0] - Y[n - 1])) <= 3);
+      const sigma = loop ? Math.min(sigmaAll, n / 12) : sigmaAll;
       if (sigma > 0.3 && n > 2) {
+        const { R, kern, kernSum } = sigma === sigmaAll ? gaussAll : gauss(sigma);
         SX = GX; SY = GY;
         for (let k = 0; k < n; k++) {
           let ax = 0, ay = 0;
           // offene Linien: Fenster zum Ende hin verkleinern
           const r = p.closed ? R : Math.min(R, k, n - 1 - k);
           for (let i = -r; i <= r; i++) {
-            const j = p.closed ? (k + i + n) % n : k + i;
+            const j = p.closed ? (k + i + n) % n : k + i; // geschlossen: R < n, der Index bleibt also positiv
             const wt = kern[i + R];
             ax += X[j] * wt; ay += Y[j] * wt;
           }

@@ -144,7 +144,8 @@ Alle KI-Funktionen laufen lokal und offline.
   - *Ruhige Linien* (Linien): jede Linie wird auf ihre Mittellinie reduziert, Ausläufer und
     kurze Striche entfallen („Kurze Striche entfernen“ in mm), die Mittellinie wird geglättet
     („Linien glätten“ in mm) und mit gleichmäßiger Breite (Median je Strich) neu gezeichnet –
-    vor „Linien verstärken“ bzw. der Linienstärke.
+    vor „Linien verstärken“ bzw. der Linienstärke. Kleine geschlossene Linien (Kreise, Innenräume von
+    Buchstaben) werden schwächer geglättet, damit sie nicht schrumpfen oder verschwinden.
 - **Ausgabegröße:** Breite oder Höhe in mm (Seitenverhältnis bleibt erhalten); Weiß optional
   transparent. Für die **Stickdateien** (PES, DST, EXP, JEF, VP3) gilt die Breite für das gestickte Motiv ohne Rand
   und Hintergrund – die Stiche werden auf genau diese Breite gebracht (Zugausgleich kann bis ca. 0,6 mm

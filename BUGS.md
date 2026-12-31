@@ -476,6 +476,16 @@ außerhalb der Scheibe, der Durchmesser war 1,5 % zu groß. **Lösung:** Je Stra
 deutlich dunkleres Band liegt; dann gilt seine Innenkante (Oberseite → Rand). Helle Maserung oder Schrift bestehen
 die Prüfung nicht.
 
+## „Ruhige Linien“: kleine Kreise schrumpfen oder verschwinden – ✅ behoben
+**Ort:** `src/renderer/processing.js` (`cleanLines`). **So tritt es auf:** Modus Linien → „Ruhige Linien“ mit
+starkem „Linien glätten“, im Bild kleine geschlossene Linien (Kreise, Innenräume von Buchstaben). **Folgen:** Das
+Glätten zieht geschlossene Linien nach innen; bei 8 px Glättung wurde ein Kreis mit 6 px Radius auf 2,5 px
+zusammengezogen. War das Glättungsfenster länger als die Linie, wurde zusätzlich der Punktindex negativ, die
+Koordinaten wurden `NaN` und die Linie verschwand ganz. **Lösung:** Die Glättung geschlossener Linien und von
+Schlaufen, die an einer anderen Linie hängen (Bogen im „P“), ist auf ein Zwölftel ihrer Länge begrenzt (Kreise
+werden höchstens rund 13 % kleiner); das Fenster ist damit immer kürzer als die Linie.
+Offene Linien und große geschlossene Linien bleiben unverändert.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn
