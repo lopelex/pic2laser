@@ -458,7 +458,7 @@ const Processing = (() => {
    */
   function coverByRuns(set, w, h, on, half, out) {
     const reach = half.length - 2; // Zeilen nach oben und unten
-    const limit = Math.floor((6 * w * h) / (2 * reach + 1));
+    const limit = Math.floor((0.4 * w * h) / (2 * reach + 1)); // gemessen: ab hier sind beide etwa gleich schnell
     let from = new Int32Array(1024), to = new Int32Array(1024), n = 0; // Abschnitt: Spalten from … to - 1
     const rowStart = new Int32Array(h + 1);
     for (let y = 0; y < h; y++) {

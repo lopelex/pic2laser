@@ -793,7 +793,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Umrisslinie laufen parallel in eigenen Prozessen. Vektorisierungs- und KI-Prozess werden beim
   Start vorgestartet. `trace-worker.js` enthält eine ergebnisgleiche Neufassung des npm-Pakets
   `potrace` (Typed Arrays statt Objekten, Bild als Bitfeld); die Reihenfolge der Rechenschritte
-  darf nicht geändert werden, sonst weichen die Pfade in den letzten Stellen ab.
+  darf nicht geändert werden, sonst weichen die Pfade in den letzten Stellen ab (`npm test` vergleicht mit dem Paket).
 - **Schnelle Bildverarbeitung und Stichplanung:** Verbreitern, Glätten, Mittellinien, Farbtrennung
   und Abstandsfelder rechnen über Zeilenabschnitte und nur dort neu, wo sich etwas geändert hat.
   Die Ergebnisse sind gleich wie bei der ausführlichen Rechnung.

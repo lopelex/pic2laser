@@ -227,7 +227,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/app.js` – Oberfläche, Presets, Vorschau, Zoom, Export, Historie
 - `src/renderer/index.html`, `styles.css` – Oberfläche
 - `models/` – mitgelieferte ONNX-Modelle
-- `test/` – Tests der Stickdateien und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
+- `test/` – Tests der Stickdateien, der Vektorisierung, der Farbtrennung und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
 - `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`)
 
 Die erzeugten Dateien in `src/renderer/wasm/` liegen im Repository – `npm start` und Releases brauchen kein
@@ -239,7 +239,9 @@ Rust. Nach Änderungen in `wasm/` neu bauen mit `npm run build:wasm` (ein Modul 
 
 `npm test` prüft das Übertragungsformat und den Server des Handy-Zugriffs (`test/web-server.test.js`:
 Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), den QR-Leser
-(`test/qr-decode.test.js`) sowie die Stickdateien
+(`test/qr-decode.test.js`), die Vektorisierung (`test/trace.test.js`: gleiche Pfade wie das npm-Paket
+`potrace`), die Farbtrennung (`test/colors-separate.test.js`: gespeicherte Referenzwerte, und ob die
+WASM-Module zum Rust-Quelltext passen) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
@@ -247,8 +249,8 @@ für Byte den Referenzdateien in `test/fixtures/` entspricht. Ist `pyembroidery`
 (`pip install pyembroidery`), liest es die Dateien zusätzlich als zweiter, fremder Leser; mit
 `REQUIRE_PYEMBROIDERY=1` schlägt der Test fehl, wenn es fehlt.
 
-Ändern sich Stiche oder Dateiformate gewollt, die Referenzdateien mit `npm run test:fixtures` neu
-schreiben und nach [test/fixtures/CHECKLISTE.md](test/fixtures/CHECKLISTE.md) im Stickprogramm und auf
+Ändern sich Stiche, Dateiformate, Farbflächen oder begradigte Formen gewollt, die Referenzdateien mit `npm run test:fixtures` neu
+schreiben und Stickdateien nach [test/fixtures/CHECKLISTE.md](test/fixtures/CHECKLISTE.md) im Stickprogramm und auf
 der Maschine prüfen. `build/release.sh` führt `npm test` vor jeder Release aus.
 
 ## Lizenz
@@ -258,8 +260,9 @@ jeder späteren Version** (GPL-2.0-or-later), Volltext in [LICENSE](LICENSE).
 
 Grund ist die Vektorisierung mit [Potrace](https://potrace.sourceforge.net/): `src/main/trace-worker.js`
 enthält eine beschleunigte Neufassung des npm-Pakets
-[`potrace`](https://github.com/tooolbox/node-potrace) (GPL-2.0). Wer Pic2Laser (oder eine geänderte Fassung) weitergibt, muss deshalb auch den
-Quellcode unter der GPL bereitstellen.
+[`potrace`](https://github.com/tooolbox/node-potrace) (GPL-2.0). Das Paket selbst wird nur noch für die Tests
+gebraucht und nicht mitgeliefert. Wer Pic2Laser (oder eine geänderte Fassung) weitergibt, muss deshalb
+auch den Quellcode unter der GPL bereitstellen.
 
 Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, GPL-kompatiblen Lizenzen
 (MIT, BSD, ISC, Apache-2.0). Der Modus Wellen ist eine Portierung von
