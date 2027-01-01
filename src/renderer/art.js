@@ -703,6 +703,16 @@ const Art = (() => {
    * gewichtete Voronoi-Glättung) oder 'crisp' (zusätzlich volle Zellen teilen, leere entfernen).
    * Ergebnis: { X, Y, n, gap(i) }
    */
+  /*
+   * Mittlerer Restfehler der Fehlerdiffusion bei fester Schwelle 0,5, gemessen für die Dichten 1, 1/2, 1/4 …: erst wenn er
+   * aufgebaut ist, stimmt die Punktzahl. Um ihn gesenkt, stimmt sie ab der ersten Zeile und an jeder Tonwertkante.
+   */
+  const ERROR_LEVEL = [-0.18, 0, 0.104, 0.146, 0.178, 0.198, 0.215, 0.232, 0.245, 0.254, 0.262, 0.265, 0.265];
+  const errorLevel = (r) => {
+    const e = clamp(-Math.log2(r), 0, ERROR_LEVEL.length - 1.001), i = Math.floor(e);
+    return ERROR_LEVEL[i] + (ERROR_LEVEL[i + 1] - ERROR_LEVEL[i]) * (e - i);
+  };
+
   function points(ctx, p, max = MAX_POINTS) {
     const { w, h, T, mm, rnd } = ctx;
     const g0 = Math.max(0.9, p.gapDark / mm), g1 = Math.max(g0, p.gapLight / mm);
@@ -720,16 +730,35 @@ const Art = (() => {
       for (let i = 0; i < rho.length; i++) rho[i] *= f;
       ctx.note = `Punktzahl auf ${max.toLocaleString('de-DE')} begrenzt – für mehr Zeichnung den Punktabstand vergrößern.`;
     }
-    // Fehlerdiffusion in Schlangenlinien: gleichmäßiger als Würfeln, folgt den Tönen genau
+    // Fehlerdiffusion in Schlangenlinien: gleichmäßiger als Würfeln, folgt den Tönen genau. Bei weit auseinanderliegenden
+    // Punkten auf einem gröberen Raster (Felder mit b × b Pixeln), sonst bräuchte der erste Punkt hunderte Zeilen Anlauf.
+    let peak = 0;
+    for (let i = 0; i < rho.length; i++) if (rho[i] > peak) peak = rho[i];
+    const b = peak > 0 ? clamp(Math.floor(Math.sqrt(0.12 / peak)), 1, Math.max(1, Math.min(w, h) >> 2)) : 1;
+    const cw = Math.ceil(w / b), ch = Math.ceil(h / b);
+    let cells = rho;
+    if (b > 1) {
+      cells = new Float32Array(cw * ch);
+      for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) cells[Math.floor(y / b) * cw + Math.floor(x / b)] += rho[i];
+    }
     let X = [], Y = [];
-    let err = new Float32Array(w + 2), next = new Float32Array(w + 2);
-    for (let y = 0; y < h; y++) {
+    const put = (x, y) => { X.push(x + (rnd() - 0.5) * 0.9); Y.push(y + (rnd() - 0.5) * 0.9); };
+    const putIn = (cx, cy, sum) => { // Pixel im Feld nach Dunkelheit auswürfeln
+      let left = rnd() * sum, px = -1, py = -1;
+      for (let y = cy * b; y < Math.min(h, (cy + 1) * b) && left >= 0; y++) for (let x = cx * b; x < Math.min(w, (cx + 1) * b) && left >= 0; x++) {
+        const r = rho[y * w + x];
+        if (r > 0) { px = x; py = y; left -= r; }
+      }
+      if (px >= 0) put(px, py);
+    };
+    let err = new Float32Array(cw + 2), next = new Float32Array(cw + 2);
+    for (let y = 0; y < ch; y++) {
       const ltr = !(y & 1), s = ltr ? 1 : -1;
-      for (let c = 0; c < w; c++) {
-        const x = ltr ? c : w - 1 - c, v = rho[y * w + x] + err[x + 1];
-        const on = rho[y * w + x] > 0 && v > 0.5 + 0.35 * (rnd() - 0.5) ? 1 : 0;
-        const e = rho[y * w + x] > 0 ? v - on : 0;
-        if (on) { X.push(x + (rnd() - 0.5) * 0.9); Y.push(y + (rnd() - 0.5) * 0.9); }
+      for (let c = 0; c < cw; c++) {
+        const x = ltr ? c : cw - 1 - c, r = cells[y * cw + x], v = r + err[x + 1];
+        const on = r > 0 && v > 0.5 - errorLevel(r) + 0.35 * (rnd() - 0.5) ? 1 : 0;
+        const e = r > 0 ? v - on : 0;
+        if (on) { if (b > 1) putIn(x, y, r); else put(x, y); }
         err[x + 1 + s] += (e * 7) / 16; next[x + 1 - s] += (e * 3) / 16; next[x + 1] += (e * 5) / 16; next[x + 1 + s] += e / 16;
       }
       [err, next] = [next, err];
@@ -1531,7 +1560,7 @@ const Art = (() => {
     for (let i = 0; i < w * h; i++) { const k = ((rgba[4 * i] >> 4) << 8) | ((rgba[4 * i + 1] >> 4) << 4) | (rgba[4 * i + 2] >> 4); hist.set(k, (hist.get(k) || 0) + 1); }
     const top = [];
     for (const [k, n] of [...hist].sort((a, b) => b[1] - a[1])) {
-      if (top.length >= 6 || n < w * h * 0.003) break;
+      if (top.length >= 6 || (top.length && n < w * h * 0.003)) break; // die häufigste Farbe zählt immer
       const c = [((k >> 8) & 15) * 17, ((k >> 4) & 15) * 17, (k & 15) * 17];
       // Nachbarstufen (JPEG-Rauschen, weiche Ränder) gehören zur selben Farbe
       if (!top.some((t) => Math.hypot(t[0] - c[0], t[1] - c[1], t[2] - c[2]) < 60)) top.push(c);
@@ -1597,7 +1626,13 @@ const Art = (() => {
       const st = BY_ID.get(id);
       if (!st) return [];
       const ctx = makeCtx(map, tw, th, mm, lineMm, slotSeed, blank), p = paramsOf(id, s.artParams, s.artUse);
-      const q = st.svgOnly ? svgDrawing(ctx, p, svg) : st.draw(ctx, p);
+      let q = st.svgOnly ? svgDrawing(ctx, p, svg) : st.draw(ctx, p);
+      if (st.svgOnly) {
+        // SVG-Pfade liegen exakt, die übrigen Stile auf Pixelmitten: auf deren Maß bringen, unten kommt für alle + 0,5 dazu
+        const colors = q.colors;
+        q = q.map((r) => { const m = r.map((v) => v - 0.5); m.layer = r.layer; return m; });
+        q.colors = colors;
+      }
       if (ctx.note) note = ctx.note;
       return q;
     };
@@ -1637,7 +1672,6 @@ const Art = (() => {
     const layers = groups.map((g, i) => {
       // zurück in Bildpixel; Pixelmitten der Karte liegen bei (i + 0,5) · k
       let polys = g.polys.map((q) => q.map((v) => (v + 0.5) * k));
-      if (s.artStyle === 'svg' && combine === 'one') polys = g.polys.map((q) => q.map((v) => v * k));
       const inside = polys.every((q) => q.every((v, j) => v >= 0 && v <= (j & 1 ? h : w)));
       if (blocked || !inside) {
         polys = LW.clip(polys, (x, y) => x >= 0 && y >= 0 && x <= w && y <= h && !(blocked && blocked[Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0)]), Math.max(0.5, 0.05 / mmPerPx));

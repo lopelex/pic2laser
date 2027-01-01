@@ -23,7 +23,9 @@ const TestSheet = (() => {
     if (o.border) polys.push([0, 0, w, 0, w, h, 0, h, 0, 0]);
     if (o.title && o.text > 0) {
       // auf die freie Breite verkleinern, unter die Mitte setzen
-      const size = Math.min(o.text, (o.text * (w - 2)) / Math.max(1, LW.textWidth(o.title, o.text)), h / 4);
+      // (mit Unterlänge des Kommas 1,85 × Schrifthöhe; auf flachen Werkstücken kleiner, sonst liefe der Laser über den Rand)
+      const size = Math.min(o.text, (o.text * (w - 2)) / Math.max(1, LW.textWidth(o.title, o.text)), h / 4, (h / 2 - m / 2) / 1.85);
+      if (size < 0.8) return { w, h, polys }; // unlesbar klein: lieber ohne Schrift
       polys.push(...centred(o.title, w / 2, h / 2 + m / 2 + size * 0.6, size));
       const dim = `${String(Math.round(w * 10) / 10).replace('.', ',')} × ${String(Math.round(h * 10) / 10).replace('.', ',')} mm`;
       const s2 = size * 0.6;

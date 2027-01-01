@@ -149,3 +149,25 @@ test('Testvorlagen: Maße stimmen, alles liegt im Blatt', () => {
   const first = s.polys.filter((p) => p.length === 4 && Math.abs(LW.polyLength(p) - 10) < 1e-9 && Math.max(p[0], p[2]) <= 10.001);
   assert.ok(Math.abs(first[1][1] - first[0][1] - 0.05) < 1e-9, 'Abstand im ersten Feld');
 });
+
+test('Testvorlagen: Schrift bleibt auch auf flachen Werkstücken auf dem Blatt', () => {
+  for (const h of [4, 10, 15, 20, 25, 40, 60]) for (const mark of [0, 9, 30]) for (const title of ['Ausrichtung', 'Test, groß']) {
+    const a = TestSheet.alignment({ w: 100, h, title, text: 4.5, mark, border: true });
+    for (const p of a.polys) for (let i = 0; i < p.length; i += 2) {
+      assert.ok(p[i] >= -1e-9 && p[i] <= 100 + 1e-9 && p[i + 1] >= -1e-9 && p[i + 1] <= h + 1e-9, `${h} mm, Marke ${mark}: ${p[i]}, ${p[i + 1]}`);
+    }
+  }
+});
+
+test('Presets und Historie lassen die Maschinenwerte in Ruhe', () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const app = fs.readFileSync(path.join(__dirname, '../src/renderer/app.js'), 'utf8').replace(/\r\n/g, '\n');
+  const part = (from, to) => { const i = app.indexOf(from), j = app.indexOf(to, i); assert.ok(i >= 0 && j > i, from); return app.slice(i, j + to.length); };
+  const { keepGcode, DEFAULTS } = vm.runInNewContext(`${part('const DEFAULTS = Object.freeze({', '\n});')}
+    ${part('const GC_MACHINE_KEYS = ', ';\n')} ${part('function keepGcode(', '\n}')} ({ keepGcode, DEFAULTS })`);
+  const cur = { ...DEFAULTS, gcSmax: 255, gcMode: 'M3', gcOrigin: 'center', gcTravel: 3000, gcPower: 12 };
+  const full = keepGcode({ ...DEFAULTS, gcPower: 45 }, cur); // Eintrag mit allen Standardwerten
+  assert.deepEqual([full.gcSmax, full.gcMode, full.gcOrigin, full.gcTravel, full.gcPower], [255, 'M3', 'center', 3000, 45]);
+  const old = keepGcode({ mode: 'vector' }, cur); // aus einer Version ohne G-Code
+  assert.deepEqual([old.gcSmax, old.gcPower], [255, 12]);
+});

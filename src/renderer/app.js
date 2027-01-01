@@ -324,12 +324,18 @@ function withDefaults(settings = {}) {
   return { ...DEFAULTS, ...settings, restoreOn };
 }
 
+/** G-Code-Werte, die zur Maschine gehören und nicht zum Motiv oder Material. */
+const GC_MACHINE_KEYS = ['gcSmax', 'gcMode', 'gcOrigin', 'gcTravel'];
+
 /**
- * G-Code-Werte (S-Wert, Leistung, Tempo, Nullpunkt …), die geladenen Einstellungen fehlen – etwa aus Versionen ohne
- * G-Code –, aus den aktuellen übernehmen. Die Standardwerte könnten die Maschine mit voller Leistung fahren lassen.
+ * G-Code-Werte beim Laden von Presets und Historie: Was zur Maschine gehört (S-Wert, Lasermodus, Nullpunkt, Leerweg),
+ * bleibt immer, wie es ist – gespeicherte Einträge enthalten es auch dann, wenn es nie eingestellt wurde, und ein
+ * falscher S-Wert ließe den Laser mit voller Leistung fahren. Die übrigen Werte (Leistung, Tempo …) kommen nur dann aus den aktuellen
+ * Einstellungen, wenn sie fehlen, etwa bei Einträgen aus Versionen ohne G-Code.
  */
 function keepGcode(settings, cur) {
   const out = { ...settings };
+  for (const k of GC_MACHINE_KEYS) out[k] = cur[k];
   for (const k of Object.keys(DEFAULTS)) if (k.startsWith('gc') && k !== 'gcLayers' && !(k in out)) out[k] = cur[k];
   return out;
 }
@@ -835,6 +841,7 @@ function bindControls() {
       let v;
       if (el.type === 'checkbox') v = el.checked;
       else if (el.type === 'range' || el.type === 'number') {
+        if (el.value.trim() === '') return; // leeres Feld (neue Zahl wird gerade getippt) ist nicht 0
         v = Number(el.value);
         if (!Number.isFinite(v)) return;
         if (el.type === 'number') {
@@ -845,7 +852,11 @@ function bindControls() {
       setSetting(key, v);
     };
     el.addEventListener(el.type === 'range' ? 'input' : 'change', handler);
-    if (el.type === 'number') el.addEventListener('input', handler);
+    if (el.type === 'number') {
+      el.addEventListener('input', handler);
+      // leer gelassen: beim Verlassen wieder den geltenden Wert zeigen
+      el.addEventListener('blur', () => { if (el.value.trim() === '') el.value = state.settings[key]; });
+    }
   }
 
   $('#heightMm').addEventListener('input', (e) => {
@@ -1513,7 +1524,7 @@ const BUILTIN_PRESETS = [
   },
   {
     group: 'Stickerei – Zeichnung', name: 'Stickerei – Motiv als Schlaufenlinie',
-    desc: 'Motiv freigestellt (BEN2, Download ca. 131 MB) aus lauter Schlaufen, fast alles eine Linie, 110 mm breit, ca. 9.000 Stiche – weicher, verspielter Look für Tiere, Blumen und Figuren.',
+    desc: 'Motiv freigestellt (BEN2, Download ca. 131 MB) aus lauter Schlaufen, fast alles eine Linie, 110 mm breit, ca. 13.000 Stiche – weicher, verspielter Look für Tiere, Blumen und Figuren.',
     settings: { ...EMB_ART, artStyle: 'loopline', artParams: { 'loopline:garn': { gapDark: 1.4, gapLight: 5, contrast: 1.2 } }, bgRemove: 'ben2', maskLargest: true, contrast: 20, gamma: 0.9, widthMm: 110 },
   },
   {
@@ -9314,6 +9325,21 @@ async function loadArtMap() {
   if (src && Math.abs(bitmap.width / bitmap.height / (src.width / src.height) - 1) > 0.03) {
     toast('Die Farbkarte hat ein anderes Seitenverhältnis als das Bild – sie wird darauf gestreckt.');
   }
+  let map;
+  try {
+    map = artMapOf(bitmap);
+  } catch (err) {
+    console.error(err);
+    toast(`Farbkarte konnte nicht ausgewertet werden: ${cleanError(err)}`, true);
+    return;
+  } finally {
+    bitmap.close();
+  }
+  setSetting('artMap', map);
+}
+
+/** Farbkarte aus einem Bild, höchstens 500 px lang. */
+function artMapOf(bitmap) {
   const f = Math.min(1, 500 / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * f)), h = Math.max(1, Math.round(bitmap.height * f));
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
@@ -9321,8 +9347,7 @@ async function loadArtMap() {
   ctx.fillRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false; // keine Mischfarben an den Rändern
   ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-  setSetting('artMap', Art.encodeMap(ctx.getImageData(0, 0, w, h).data, w, h));
+  return Art.encodeMap(ctx.getImageData(0, 0, w, h).data, w, h);
 }
 
 function bindArt() {
@@ -9569,7 +9594,9 @@ async function refreshLook() {
     img.src = state.lookUrl;
   } catch (err) {
     look.shown = false;
-    if (!isCancelled(err)) console.error(err);
+    // „Abbrechen“ beendet auch diesen Worker – wie die Filter-Vorschau kurz danach neu rechnen
+    if (isCancelled(err)) setTimeout(() => { if (look === state.look) refreshLook(); }, 300);
+    else console.error(err);
   }
 }
 

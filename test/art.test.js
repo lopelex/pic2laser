@@ -188,3 +188,38 @@ test('Zeichnung: „Eine Linie“ ist ein Zug ohne lange Querstriche', () => {
     assert.ok(longest < 10, `längster Strich ${longest.toFixed(1)} mm`);
   }
 });
+
+/* ---- Punktverteilung, Farbkarte, SVG-Lage ---- */
+
+test('Zeichnung: weit auseinanderliegende Punkte fehlen nirgends', () => {
+  const n = 600, mm = 1 / 6; // 100 × 100 mm
+  for (const dark of [0.2, 0.5]) {
+    const g = new Uint8ClampedArray(n * n).fill(Math.round(255 * (1 - dark)));
+    for (const id of ['shapes', 'tiles', 'dots']) {
+      const s = { artStyle: id, artUse: 'emb', artStrokeMm: 0.4, artStretch: false }, p = Art.paramsOf(id, null, 'emb');
+      const gap = Math.min(p.gapLight, p.gapDark / (1 - g[0] / 255) ** (p.contrast / 2 + 0.25)), want = 100 * 25 / (0.866 * gap * gap);
+      const quarter = [0, 0, 0, 0];
+      for (const q of polysOf(Art.render({ gray: g, w: n, h: n, mmPerPx: mm, s }))) quarter[Math.min(3, Math.floor((q[1] * 4) / n))]++;
+      for (const c of quarter) assert.ok(c > 0.7 * want && c < 1.4 * want, `${id} bei ${dark}: ${quarter} statt je ${want.toFixed(0)}`);
+    }
+  }
+});
+
+test('Farbkarte: auch ein Bild aus lauter verschiedenen Farben ergibt eine Karte', () => {
+  const w = 120, h = 120, px = new Uint8ClampedArray(4 * w * h);
+  for (let i = 0, v = 1; i < px.length; i++) { v = (v * 1103515245 + 12345) % 2147483648; px[i] = i % 4 === 3 ? 255 : v >> 16; }
+  const map = Art.encodeMap(px, w, h);
+  assert.ok(map.colors.length >= 1 && map.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)));
+  assert.equal(Art.decodeMap(map, w, h).length, w * h);
+});
+
+test('SVG-Zeichnung liegt allein und kombiniert an derselben Stelle', () => {
+  const box = (s) => {
+    const v = LW.flatten(render({ artStyle: 'svg', artParams: { svg: { hatch: false, colors: false } }, ...s }).layers[0].d).flat();
+    const x = v.filter((_, i) => !(i & 1)), y = v.filter((_, i) => i & 1);
+    return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+  };
+  const one = box({}), stack = box({ artCombine: 'stack', artExtra: ['hatch', ''] });
+  one.forEach((v, i) => assert.ok(Math.abs(v - stack[i]) < 0.02, `${one} / ${stack}`));
+  assert.ok(Math.abs(one[0] - 0.1 * W) < 0.02, `links bei ${one[0]}`);
+});
