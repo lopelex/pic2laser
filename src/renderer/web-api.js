@@ -347,7 +347,7 @@
   const MIME = {
     svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', bmp: 'image/bmp',
     pes: 'application/octet-stream', dst: 'application/octet-stream', exp: 'application/octet-stream',
-    inf: 'application/octet-stream', jef: 'application/octet-stream', vp3: 'application/octet-stream',
+    inf: 'application/octet-stream', jef: 'application/octet-stream', vp3: 'application/octet-stream', gcode: 'text/plain',
     zip: 'application/zip',
   };
   const safeName = (name) => String(name || 'bild').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) || 'bild';

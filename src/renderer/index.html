@@ -50,6 +50,10 @@
       <span class="menu-title">Leistung…</span>
       <span class="menu-sub" id="perf-summary"></span>
     </button>
+    <button class="menu-item" id="btn-test" role="menuitem" title="Ausrichtungstest und Linienabstandstest für deinen Laser als SVG oder G-Code">
+      <span class="menu-title">Testvorlagen…</span>
+      <span class="menu-sub">Ausrichtung und Linienabstand prüfen</span>
+    </button>
     <button class="menu-item desktop-only" id="btn-web" role="menuitem" title="Pic2Laser im Heimnetz freigeben und vom Handy-Browser aus bedienen">
       <span class="menu-title">Handy-Zugriff…</span>
       <span class="menu-sub" id="web-summary"></span>
@@ -121,6 +125,7 @@
           <button data-value="edges" title="Kanten nachzeichnen – Linienzeichnung als Vektor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c3-8 6-11 8-8s4 1 8-6"/><path d="M4 21h16"/></svg><span>Linien</span></button>
           <button data-value="dither" title="Dithering für Fotos"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></g></svg><span>Foto</span></button>
           <button data-value="sine" title="Sinuswellen-Schattierung: dunkle Stellen als dichte Wellen (Vektorlinien)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/><path d="M2 16c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/></svg><span>Wellen</span></button>
+          <button data-value="art" title="Zeichnung: rund 40 Zeichenstile als Laserlinien – Striche, Schraffur, Spirale, Punkte, Netz, Kacheln"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M12 20c2-2 3 1 5 0s2-1 3-1"/></svg><span>Zeichnung</span></button>
           <button data-value="color" title="Farbflächen: je Farbe eine Ebene (Stickerei, mehrfarbige Gravur)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/></svg><span>Farben</span></button>
           <button data-value="relief" title="3D-Relief aus KI-Tiefenkarte (Graustufen)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6-9 4 5 3-4 7 8z"/></svg><span>Relief</span></button>
         </div>
@@ -290,6 +295,27 @@
           </div>
         </section>
 
+        <section class="group" id="filter-group">
+          <h3>Filter</h3>
+          <div class="filter-view" id="filter-view" hidden>
+            <button type="button" class="filter-canvas" id="btn-filter-compare" title="Gedrückt halten: Bild ohne Filter zeigen" aria-label="Vorschau der Filter – gedrückt halten zeigt das Bild ohne Filter">
+              <canvas id="filter-preview"></canvas>
+              <span class="filter-badge" id="filter-badge">Mit Filtern</span>
+            </button>
+            <div class="filter-view-foot">
+              <span class="hint" id="filter-note">Halten = ohne Filter</span>
+              <button type="button" class="btn btn-small" id="btn-filter-large" title="Ansicht „Angepasst“ öffnen: das ganze Bild nach Filtern und Bildanpassung">Groß ansehen</button>
+            </div>
+          </div>
+          <div class="filter-list" id="filter-list"></div>
+          <div class="row filter-buttons">
+            <button type="button" class="btn btn-small" id="btn-filter-add" aria-expanded="false" aria-controls="filter-gallery" title="Filter auswählen – mit Vorschau am eigenen Bild">+ Filter hinzufügen</button>
+            <button type="button" class="btn btn-small" id="btn-filter-clear" title="Alle Filter aus der Liste nehmen">Alle entfernen</button>
+          </div>
+          <div class="filter-gallery" id="filter-gallery" hidden></div>
+          <p class="hint info">Filter verändern das Bild, bevor es umgewandelt wird. Sie laufen von oben nach unten, erst danach kommt die Bildanpassung. Beim Relief wirken sie auf die Tiefenkarte.</p>
+        </section>
+
         <section class="group">
           <h3>Bildanpassung</h3>
           <label class="slider">
@@ -315,7 +341,7 @@
           <label class="check"><input type="checkbox" data-key="invert" /> Invertieren</label>
         </section>
 
-        <section class="group compact" data-sum="Bereiche" data-mode="vector edges dither sine color">
+        <section class="group compact" data-sum="Bereiche" data-mode="vector edges dither sine art color">
           <h3>Bereiche aufhellen</h3>
           <label class="check" title="Einzelne Stellen mit dem Pinsel im Original aufhellen oder abdunkeln"><input type="checkbox" data-key="lightOn" /> Bereiche aufhellen/abdunkeln</label>
           <div data-show="lightOn">
@@ -364,7 +390,7 @@
           </div>
         </section>
 
-        <section class="group compact" data-sum="Gesichter" data-mode="vector edges dither sine color">
+        <section class="group compact" data-sum="Gesichter" data-mode="vector edges dither sine art color">
           <h3>Gesichter</h3>
           <label class="check" title="Hellt großflächige Schatten auf der Haut auf (unter Nase, Kinn und Augen, an der Wange) – Augen, Brauen, Nasenlöcher und Lippen bleiben dunkel"><input type="checkbox" data-key="faceShadow" /> Schatten im Gesicht aufhellen</label>
           <div data-show="faceShadow">
@@ -517,6 +543,59 @@
         <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen die volle Wellendichte"><input type="checkbox" data-key="sineNormalize" /> Kontrast automatisch strecken</label>
         <label class="check" title="Auch rein weiße Stellen im Motiv bekommen keine Linie. Freigestellter Hintergrund bleibt immer leer."><input type="checkbox" data-key="sineSkipWhite" /> Weiße Flächen auslassen</label>
         <p class="hint info">Jede Zeile des Bildes wird zu einer Sinuswelle, deren Dichte der Helligkeit folgt (Verfahren nach img2laser). Das SVG enthält offene Linien – in LightBurn die Ebene auf <b>Linie</b> stellen. Kontrast und Gamma unter „Bildanpassung“ wirken direkt auf die Wellendichte; mit Freistellen und „Weiße Flächen auslassen“ bleibt der Hintergrund leer.</p>
+      </section>
+
+      <section class="group solo" data-mode="art">
+        <h3>Zeichnung</h3>
+        <label class="field">
+          <span id="art-style-label">Stil</span>
+          <select data-key="artStyle" id="art-style"></select>
+        </label>
+        <p class="hint" id="art-desc"></p>
+        <p class="hint art-note" id="art-note" hidden></p>
+        <label class="field" title="Mehrere Stile in einem Bild: übereinander, nach Helligkeit oder nach den Farben einer Farbkarte">
+          <span>Stile kombinieren</span>
+          <select data-key="artCombine">
+            <option value="one">Nur ein Stil</option>
+            <option value="stack">Übereinander (bis zu drei)</option>
+            <option value="tones">Nach Helligkeit (dunkel, mittel, hell)</option>
+            <option value="map">Nach Farbkarte (bis zu sechs Bereiche)</option>
+          </select>
+        </label>
+        <div data-if="artCombine:map">
+          <div class="row">
+            <button type="button" class="btn btn-small" id="btn-art-map" title="Bild in der Form des Originals laden, in dem jeder Bereich eine eigene Farbe hat">Farbkarte laden…</button>
+            <button type="button" class="btn btn-small" id="btn-art-map-clear" title="Farbkarte entfernen">Entfernen</button>
+          </div>
+          <p class="hint" id="art-map-info"></p>
+        </div>
+        <div id="art-slots"></div>
+        <div id="art-params"></div>
+        <label class="slider" id="art-layers" data-if="artCombine:one" title="Linien nach der Helligkeit darunter auf mehrere Ebenen verteilen – jede bekommt eine eigene Farbe im SVG und im G-Code eine eigene Leistung">
+          <span>Ebenen nach Helligkeit <output data-for="artLayers"></output></span>
+          <input type="range" data-key="artLayers" min="1" max="6" step="1" />
+        </label>
+        <label class="slider" title="Strichbreite für Vorschau und Rasterexporte. Die Stile rechnen damit auch die Deckung aus: am besten die Breite deines Laserpunkts eintragen.">
+          <span>Strichbreite <output data-for="artStrokeMm"></output></span>
+          <input type="range" data-key="artStrokeMm" min="0.05" max="1" step="0.01" />
+        </label>
+        <label class="slider" title="Stellen, die heller sind, bekommen keine Linien">
+          <span>Weiß lassen <output data-for="artBlank"></output></span>
+          <input type="range" data-key="artBlank" min="0" max="0.5" step="0.01" />
+        </label>
+        <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen den vollen Umfang des Stils"><input type="checkbox" data-key="artStretch" /> Kontrast automatisch strecken</label>
+        <div class="row two">
+          <label class="field" title="Gleicher Wert = gleiche Zeichnung">
+            <span>Zufallswert</span>
+            <input type="number" data-key="artSeed" min="1" max="99999" step="1" />
+          </label>
+          <label class="field">
+            <span>Auflösung (DPI)</span>
+            <input type="number" data-key="dpi" min="50" max="1200" step="1" />
+          </label>
+        </div>
+        <button type="button" class="btn btn-small" id="btn-art-seed" title="Andere Zufallsverteilung der Striche und Punkte">Neu würfeln</button>
+        <p class="hint info">Jeder Stil hat eigene Regler, alle Maße sind mm in der Ausgabe. Das SVG enthält offene Linien – in LightBurn die Ebenen auf <b>Linie</b> stellen. Kontrast, Gamma und Freistellen unter „Vorbereitung“ wirken direkt auf die Zeichnung; die Ansicht <b>Angepasst</b> zeigt das Bild, nach dem gezeichnet wird. Für eine <b>Farbkarte</b> das Bild in einem Malprogramm kopieren und die Bereiche mit bis zu sechs kräftigen Farben übermalen. Stickdateien gibt es in diesem Modus nicht.</p>
       </section>
 
       <section class="group solo" data-mode="color">
@@ -791,7 +870,7 @@
           </div>
         </section>
 
-        <section class="group compact" data-sum="Motivkontur" data-mode="vector edges dither sine color">
+        <section class="group compact" data-sum="Motivkontur" data-mode="vector edges dither sine art color">
           <h3>Motivkontur</h3>
           <label class="check"><input type="checkbox" data-key="subjectLine" /> Motivkontur: dünne Linie zum Hintergrund</label>
           <div data-show="subjectLine">
@@ -875,12 +954,66 @@
             <label class="check"><input type="checkbox" data-key="fmtPng" /> PNG</label>
             <label class="check"><input type="checkbox" data-key="fmtJpg" /> JPG</label>
             <label class="check"><input type="checkbox" data-key="fmtBmp" /> BMP</label>
+            <label class="check" title="G-Code für GRBL-Laser (LaserGRBL, UGS, LightBurn …) mit Leistung und Tempo aus „G-Code“ – in allen Modi"><input type="checkbox" data-key="fmtGcode" /> G-Code (GRBL)</label>
             <label class="check" title="Stickdatei für Brother-, Babylock- und Bernette-Maschinen (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtPes" /> PES (Sticken)</label>
             <label class="check" title="Stickdatei im Tajima-Format, liest fast jede Stickmaschine – ohne Farben (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtDst" /> DST (Sticken)</label>
             <label class="check" title="Stickdatei im Melco-Format – direkt für Melco DesignShop und Melco-Maschinen. Dazu eine INF-Datei mit den Farben (DesignShop ab Version 12). Modi Fläche, Linien, Wellen, Farben"><input type="checkbox" data-key="fmtExp" /> EXP (Sticken)</label>
             <label class="check" title="Stickdatei für Janome- und Elna-Maschinen, mit den nächstliegenden Janome-Garnen (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtJef" /> JEF (Sticken)</label>
             <label class="check" title="Stickdatei für Husqvarna-Viking- und Pfaff-Maschinen, mit den genauen Farben (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtVp3" /> VP3 (Sticken)</label>
           </div>
+        </section>
+
+        <section class="group" id="gcode-group" data-show="fmtGcode">
+          <h3>G-Code</h3>
+          <div class="row two">
+            <label class="field"><span>Leistung (%)</span><input type="number" data-key="gcPower" min="0" max="100" step="1" /></label>
+            <label class="field"><span>Tempo (mm/min)</span><input type="number" data-key="gcSpeed" min="1" max="100000" step="10" /></label>
+            <label class="field"><span>Durchgänge</span><input type="number" data-key="gcPasses" min="1" max="50" step="1" /></label>
+          </div>
+          <div class="gc-layers" id="gc-layers" hidden></div>
+          <button type="button" class="btn btn-small" id="btn-gc-layers-reset" hidden title="Alle Ebenen wieder aus Leistung, Tempo und Durchgängen oben ableiten">Ebenen zurücksetzen</button>
+          <div class="row two" id="gc-cut" title="Die rote Umrisslinie wird zuletzt gefahren, damit das Werkstück bis dahin fest liegt">
+            <label class="field"><span>Schneiden (%)</span><input type="number" data-key="gcCutPower" min="0" max="100" step="1" /></label>
+            <label class="field"><span>Tempo (mm/min)</span><input type="number" data-key="gcCutSpeed" min="1" max="100000" step="10" /></label>
+            <label class="field"><span>Durchgänge</span><input type="number" data-key="gcCutPasses" min="0" max="50" step="1" /></label>
+          </div>
+          <div class="row two">
+            <label class="field" title="M4 senkt die Leistung beim Bremsen in Ecken (empfohlen, Diodenlaser). M3 hält sie gleich.">
+              <span>Lasermodus</span>
+              <select data-key="gcMode"><option value="M4">M4 dynamisch</option><option value="M3">M3 konstant</option></select>
+            </label>
+            <label class="field" title="S-Wert bei voller Leistung – muss zur GRBL-Einstellung $30 deiner Maschine passen">
+              <span>S bei 100 %</span>
+              <input type="number" data-key="gcSmax" min="1" max="100000" step="1" />
+            </label>
+          </div>
+          <div class="row two">
+            <label class="field">
+              <span>Nullpunkt</span>
+              <select data-key="gcOrigin"><option value="bl">Unten links</option><option value="center">Mitte</option><option value="tl">Oben links</option></select>
+            </label>
+            <label class="field" title="Tempo der Leerwege deiner Maschine – nur für die Zeitschätzung">
+              <span>Eilgang (mm/min)</span>
+              <input type="number" data-key="gcTravel" min="100" max="100000" step="100" />
+            </label>
+          </div>
+          <div class="row two">
+            <label class="field" title="Gefüllte Flächen (Modi Fläche, Linien, Farben)">
+              <span>Flächen</span>
+              <select data-key="gcFill"><option value="fill">Füllen</option><option value="line">Nur Kontur</option><option value="both">Füllen + Kontur</option></select>
+            </label>
+            <label class="field" title="Zeilenabstand beim Füllen von Flächen. Rasterbilder (Foto, Relief) fahren jede Bildzeile, dort bestimmt DPI den Abstand.">
+              <span>Zeilenabstand (mm)</span>
+              <input type="number" data-key="gcInterval" min="0.02" max="5" step="0.01" />
+            </label>
+          </div>
+          <label class="slider" title="Der Kopf fährt an beiden Enden einer Zeile so weit weiter, damit er beim Brennen schon volles Tempo hat – sonst werden die Ränder dunkler">
+            <span>Überlauf <output data-for="gcOverscan"></output></span>
+            <input type="range" data-key="gcOverscan" min="0" max="20" step="0.5" />
+          </label>
+          <label class="check" title="Schneller. Aus: alle Zeilen in dieselbe Richtung, falls hin und zurück versetzt brennen"><input type="checkbox" data-key="gcBidi" /> Zeilen hin und zurück</label>
+          <p class="hint" id="gc-info"></p>
+          <p class="hint info">Der G-Code enthält das ganze Ergebnis: Linien fährt der Laser nach, Flächen und Bilder Zeile für Zeile, Leerwege ohne Leistung. Leistung und Tempo hängen vom Laser und Material ab – <b>erst an einem Reststück testen</b> (Zahnrad oben rechts → Testvorlagen). Voraussetzung ist GRBL im Lasermodus ($32=1). In der Ebenenliste hat jede Ebene eigene Werte; 0 Durchgänge lassen sie aus. LightBurn bekommt über „An LightBurn senden“ weiterhin das SVG.</p>
         </section>
 
         <section class="group" id="emb-group" data-mode="vector edges sine color">
@@ -925,7 +1058,9 @@
         <div class="segmented small" id="view-mode">
           <button data-value="split" class="active">Geteilt</button>
           <button data-value="original">Original</button>
+          <button data-value="filtered" title="Das Bild nach Freistellen und Bildanpassung – danach wird umgewandelt">Angepasst</button>
           <button data-value="result">Ergebnis</button>
+          <button data-value="overlay" title="Ergebnis über dem Original">Überlagert</button>
         </div>
         <div class="zoom">
           <button class="btn btn-small" id="zoom-out" title="Verkleinern">−</button>
@@ -968,6 +1103,10 @@
           </div>
           <div class="pane-scroll"><img id="img-original" alt="" /><div class="marker-layer" id="marker-layer"></div></div>
         </div>
+        <div class="pane" id="pane-look">
+          <div class="pane-label">Angepasst</div>
+          <div class="pane-scroll"><img id="img-look" alt="" draggable="false" /></div>
+        </div>
         <div class="pane checker" id="pane-result">
           <div class="pane-label">Ergebnis</div>
           <div class="pane-info" id="result-info" hidden></div>
@@ -991,7 +1130,7 @@
             <button type="button" class="btn btn-small" id="btn-erase-clear-quick" title="Alle Radierstriche entfernen">Alle löschen</button>
             <span class="scale-now" id="erase-now"></span>
           </div>
-          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
+          <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="under-layer" id="under-layer" hidden></div><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
           <div class="busy" id="busy"><div class="spinner"></div></div>
         </div>
 
@@ -1097,6 +1236,74 @@
     <div class="dialog-foot">
       <span></span>
       <button class="btn" data-close>Schließen</button>
+    </div>
+  </dialog>
+
+  <!-- Testvorlagen für den Laser -->
+  <dialog class="dialog" id="test-dialog" aria-labelledby="test-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="test-title">Testvorlagen</h2>
+        <p class="dialog-sub">Laser und Material einstellen, bevor das Bild drankommt</p>
+      </div>
+      <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="segmented" id="test-kind" role="group" aria-label="Art der Vorlage">
+        <button type="button" data-value="align">Ausrichtung</button>
+        <button type="button" data-value="spacing">Linienabstand</button>
+      </div>
+      <div class="test-grid">
+        <div>
+          <div data-test-kind="align">
+            <p class="hint">Marken an Ecken, Seitenmitten und Mitte: zeigt, ob das Werkstück richtig liegt und die Maße stimmen.</p>
+            <label class="field"><span>Beschriftung</span><input type="text" data-test="title" maxlength="80" /></label>
+            <div class="row two">
+              <label class="field"><span>Breite (mm)</span><input type="number" data-test="w" min="10" max="2000" step="1" /></label>
+              <label class="field"><span>Höhe (mm)</span><input type="number" data-test="h" min="10" max="2000" step="1" /></label>
+            </div>
+            <div class="row two">
+              <label class="field"><span>Schrifthöhe (mm)</span><input type="number" data-test="text" min="1" max="50" step="0.5" /></label>
+              <label class="field"><span>Marken (mm)</span><input type="number" data-test="mark" min="1" max="100" step="0.5" /></label>
+            </div>
+            <label class="check"><input type="checkbox" data-test="border" /> Rahmen zeichnen</label>
+          </div>
+          <div data-test-kind="spacing">
+            <p class="hint">Felder mit wachsendem Linienabstand: das hellste Feld, das noch gleichmäßig dunkel aussieht, zeigt den passenden Abstand für dein Material.</p>
+            <label class="field"><span>Beschriftung</span><input type="text" data-test="title2" maxlength="80" /></label>
+            <div class="row two">
+              <label class="field"><span>Engster Abstand (mm)</span><input type="number" data-test="from" min="0.02" max="5" step="0.01" /></label>
+              <label class="field"><span>Weitester Abstand (mm)</span><input type="number" data-test="to" min="0.02" max="5" step="0.01" /></label>
+            </div>
+            <div class="row two">
+              <label class="field"><span>Felder</span><input type="number" data-test="count" min="1" max="40" step="1" /></label>
+              <label class="field"><span>Je Reihe</span><input type="number" data-test="cols" min="1" max="20" step="1" /></label>
+              <label class="field"><span>Größe (mm)</span><input type="number" data-test="size" min="2" max="100" step="1" /></label>
+            </div>
+            <div class="row two">
+              <label class="field"><span>Lücke ↔ (mm)</span><input type="number" data-test="gapX" min="0" max="50" step="0.5" /></label>
+              <label class="field"><span>Lücke ↕ (mm)</span><input type="number" data-test="gapY" min="0" max="50" step="0.5" /></label>
+              <label class="field" title="0 = ohne Zahlen"><span>Zahlen (mm)</span><input type="number" data-test="label" min="0" max="20" step="0.1" /></label>
+            </div>
+          </div>
+          <div class="row two">
+            <label class="field"><span>Leistung (%)</span><input type="number" data-test="power" min="0" max="100" step="1" /></label>
+            <label class="field"><span>Tempo (mm/min)</span><input type="number" data-test="speed" min="1" max="100000" step="10" /></label>
+          </div>
+          <p class="hint">Leistung und Tempo gelten nur für den G-Code. Lasermodus, S-Wert und Nullpunkt kommen aus den G-Code-Einstellungen links unter „Ausgabe“.</p>
+        </div>
+        <div>
+          <img id="test-preview" alt="Vorschau der Testvorlage" />
+          <p class="hint" id="test-info"></p>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-ghost" id="btn-test-reset" title="Vorgaben wiederherstellen">Zurücksetzen</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="btn-test-lightburn">An LightBurn</button>
+      <button type="button" class="btn" id="btn-test-svg">SVG speichern</button>
+      <button type="button" class="btn btn-primary" id="btn-test-gcode">G-Code speichern</button>
     </div>
   </dialog>
 
@@ -1291,6 +1498,12 @@
   <script src="colors.js"></script>
   <script src="encoders.js"></script>
   <script src="embroidery.js"></script>
+  <script src="filters.js"></script>
+  <script src="linework.js"></script>
+  <script src="art.js"></script>
+  <script src="gcode.js"></script>
+  <script src="svg-geo.js"></script>
+  <script src="testsheet.js"></script>
   <script src="tour.js"></script>
   <script src="manual.js"></script>
   <script src="app.js"></script>

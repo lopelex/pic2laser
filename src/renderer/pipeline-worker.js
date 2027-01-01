@@ -1,12 +1,13 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective, Light */
+/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective, Light, Linework, Art, Gcode, Filters */
 
 /**
  * Web Worker für die rechenintensive Bildverarbeitung, damit die Oberfläche
  * während der Berechnung bedienbar bleibt.
  */
-importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'wasm/colors-wasm.js', 'colors.js', 'perspective.js', 'light.js');
+importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'wasm/colors-wasm.js', 'colors.js', 'perspective.js', 'light.js',
+  'linework.js', 'vendor/delaunator.js', 'art.js', 'gcode.js', 'filters.js');
 
 /** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
 function bitmapData(bitmap, maxSide = 0) {
@@ -17,6 +18,13 @@ function bitmapData(bitmap, maxSide = 0) {
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
   return { data: ctx.getImageData(0, 0, w, h).data, w, h };
+}
+
+/** RGBA-Pixel als ImageBitmap. */
+function pixelsBitmap(data, w, h) {
+  const canvas = new OffscreenCanvas(w, h);
+  canvas.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+  return canvas.transferToImageBitmap();
 }
 
 const handlers = {
@@ -45,9 +53,10 @@ const handlers = {
 
   /**
    * Komplette Rasterverarbeitung eines Durchlaufs.
-   * payload: { source, mask (Freistellen), lineMask (nur für die Motivkontur), s: Einstellungen }
+   * payload: { source, mask (Freistellen), lineMask (nur für die Motivkontur), s: Einstellungen,
+   *            shapes (Formen einer SVG-Datei für den Stil „SVG-Zeichnung“) }
    */
-  async render({ source, mask, lineMask, textSource, s }) {
+  async render({ source, mask, lineMask, textSource, s, shapes = null }) {
     if (s.mode === 'color') return renderColor({ source, mask, lineMask, textSource, s });
     let { w, h, bits, gray8, alpha8, alpha } = Processing.process(source, s, mask, textSource);
     if (textSource) textSource.close();
@@ -84,13 +93,30 @@ const handlers = {
       bits = Sine.rasterize(strokePath, w, h, s.sineStrokeMm / mmPerPx);
       gray8 = null;
     }
-    // Motivkontur. Wellen: der Ring geht zusätzlich einzeln zurück – er wird als gefüllte Fläche
+    // Zeichnung: Linien in einem der Zeichenstile, auf eine oder mehrere Ebenen verteilt
+    let artLayers = null, artNote = '';
+    if (s.mode === 'art') {
+      const mmPerPx = s.widthMm / w;
+      // freigestellter Hintergrund und radierte Stellen bleiben leer
+      let blocked = null;
+      if (alpha || erased) {
+        blocked = new Uint8Array(w * h);
+        for (let i = 0; i < blocked.length; i++) blocked[i] = (alpha && alpha[i] < 0.5) || (erased && erased[i]) ? 1 : 0;
+      }
+      const res = Art.render({ gray: gray8, w, h, blocked, mmPerPx, s, svg: shapes });
+      artLayers = res.layers;
+      artNote = res.note;
+      bits = Sine.rasterize(artLayers.map((l) => l.d).join(''), w, h, s.artStrokeMm / mmPerPx);
+      gray8 = null;
+    }
+    const drawn = s.mode === 'sine' || s.mode === 'art'; // Ergebnis besteht schon aus Linien
+    // Motivkontur. Wellen und Zeichnung: der Ring geht zusätzlich einzeln zurück – er wird als gefüllte Fläche
     // vektorisiert (die Wellen selbst sind Linien ohne Füllung)
     const contourMask = lineMask || mask;
     let contourBits = null;
     if (s.subjectLine && bits && contourMask) {
       const widthPx = s.subjectLineMm / (s.widthMm / w);
-      if (s.mode === 'sine') {
+      if (drawn) {
         contourBits = Processing.addSubjectLine(new Uint8Array(w * h), contourMask, w, h, widthPx, lineAlpha);
         for (let i = 0; i < bits.length; i++) if (contourBits[i]) bits[i] = 1;
       } else {
@@ -110,12 +136,12 @@ const handlers = {
     if (lineMask) lineMask.close();
     const r = { w, h, bits, gray8, alpha8 };
     // trace: Binärbild soll vektorisiert werden (die Bits gehen direkt an Potrace, kein PNG nötig)
-    const out = { w, h, bits, gray8, alpha8: alpha8 || null, trace: false, imagePng: null, imageB64: null, sil: null, strokePath, contourBits };
+    const out = { w, h, bits, gray8, alpha8: alpha8 || null, trace: false, imagePng: null, imageB64: null, sil: null, strokePath, contourBits, artLayers, artNote };
 
     let png = null;
     if (!(s.outline && s.outlineOnly)) {
-      if (s.mode === 'sine') {
-        // fertig: die Wellen sind schon Vektorpfade
+      if (drawn) {
+        // fertig: Wellen und Zeichnung sind schon Vektorpfade
       } else if (s.mode === 'dither' || s.mode === 'relief') {
         png = Encoders.canvasBytes(Processing.resultCanvas(r, s.mode === 'relief' ? !!alpha8 : s.transparent), 'image/png');
       } else {
@@ -198,6 +224,42 @@ const handlers = {
     }
     const transfer = [out.bits, out.gray8, out.alpha8, out.imagePng].filter(Boolean).map((x) => x.buffer);
     return { result: out, transfer };
+  },
+
+  /** G-Code aus dem fertigen Ergebnis-SVG (siehe gcode.js). */
+  async gcode(p) {
+    return { result: await Gcode.fromSvg(p), transfer: [] };
+  },
+
+  /** Ansicht „Angepasst“: das Bild, wie es nach Freistellen und Bildanpassung in die Umwandlung geht (PNG-Bytes). */
+  async filtered({ source, mask, s }) {
+    let canvas;
+    if (s.mode === 'color') {
+      const { w, h, rgba, opaque } = Processing.processColor(source, s, mask);
+      for (let i = 0; i < opaque.length; i++) if (!opaque[i]) rgba[4 * i + 3] = 0;
+      canvas = Processing.rgbaToCanvas(rgba, w, h, true);
+    } else {
+      const { w, h, gray8 } = Processing.process(source, { ...s, grayOnly: true }, mask);
+      canvas = Processing.grayToCanvas(gray8, w, h);
+    }
+    source.close();
+    if (mask) mask.close();
+    const bytes = await Encoders.canvasBytes(canvas, 'image/png');
+    return { result: bytes, transfer: [bytes.buffer] };
+  },
+
+  /** Filter auf das ganze Bild anwenden (ImageBitmap). */
+  async filter({ source, filters }) {
+    const { data, w, h } = bitmapData(source);
+    const bitmap = pixelsBitmap(Filters.apply(data, w, h, filters), w, h);
+    return { result: bitmap, transfer: [bitmap] };
+  },
+
+  /** Kleine Bilder der Filterauswahl: was jeder Filter (lists: je eine Filterliste) aus dem Bild macht. */
+  async filterThumbs({ source, lists }) {
+    const { data, w, h } = bitmapData(source, 300);
+    const out = lists.map((list) => pixelsBitmap(Filters.apply(data.slice(), w, h, list), w, h));
+    return { result: out, transfer: out };
   },
 
   /** Vorschau des freigestellten Originals mit Klickpunkten (PNG-Bytes). */

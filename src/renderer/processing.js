@@ -9,7 +9,7 @@ const Processing = (() => {
   /** Zielgröße des Arbeitsbildes in Pixeln. */
   function targetSize(srcW, srcH, s) {
     let w;
-    if (s.mode === 'dither' || s.mode === 'relief' || s.mode === 'sine') {
+    if (s.mode === 'dither' || s.mode === 'relief' || s.mode === 'sine' || s.mode === 'art') {
       w = Math.round((s.widthMm / 25.4) * s.dpi);
     } else {
       const longSide = Math.max(srcW, srcH);
@@ -702,8 +702,8 @@ const Processing = (() => {
       if (textGray && textGray !== gray) whiten(textGray, alpha);
     }
 
-    // Wellen: Graustufen werden im Worker zu Sinuswellen (Sine, WebAssembly)
-    if (s.mode === 'sine') return { w, h, bits: null, gray8: new Uint8ClampedArray(gray), alpha8: null, alpha };
+    // Wellen und Zeichnung: Graustufen werden im Worker zu Linien (Sine, Art); grayOnly: Ansicht „Angepasst“
+    if (s.mode === 'sine' || s.mode === 'art' || s.grayOnly) return { w, h, bits: null, gray8: new Uint8ClampedArray(gray), alpha8: null, alpha };
 
     // Relief: Graustufen bleiben erhalten (Laserleistung = Tiefe)
     if (s.mode === 'relief') {
