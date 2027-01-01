@@ -143,6 +143,8 @@ geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden d
 
 - **Geteilt | Original | Ergebnis:** beide Bilder nebeneinander oder eines groß.
 - **Angepasst:** das Bild nach Freistellen, Filtern, Bildanpassung und Gesichtern – genau das, was der Modus umwandelt.
+  Immer in Farbe, auch wenn die meisten Modi nur die Helligkeit auswerten. *Linien (KI)*: das Bild, das die KI bekommt,
+  ohne Bildanpassung (die wirkt dort erst auf die Linien). *Relief*: die Tiefenkarte, sie ist immer grau.
   Hilft beim Einstellen von Kontrast und Gamma.
 - **Überlagert:** das Ergebnis deckungsgleich über dem blassen Original, zum Vergleichen von Form und Lage.
 - **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt, zwei Finger
@@ -636,9 +638,12 @@ Mit dem Häkchen erscheint unter den Exportformaten der Abschnitt **G-Code**:
 - **Leistung** (%), **Tempo** (mm/min), **Durchgänge:** Grundwerte für alles außer der Umrisslinie.
 - **Ebenenliste** (ab zwei Ebenen): eigene Werte je Ebene. Die Ebenen *Ton 1*, *Ton 2* … der Zeichnung sind von selbst abgestuft, die
   hellste bekommt die halbe Leistung. 0 Durchgänge lassen eine Ebene aus, ein leeres Feld stellt die Vorgabe wieder her.
+  Im Modus *Farben* stehen weiße und fast weiße Flächen von selbst auf 0 Durchgänge, *Grau 60 %* bekommt 60 % der
+  Leistung. Eigene Werte gelten für die Ebene mit diesem Namen – entsteht durch andere Farben oder Stile eine neue Ebene,
+  beginnt sie mit den Grundwerten. **Nach Änderungen am Bild die Ebenenliste deshalb noch einmal prüfen.**
 - **Schneiden:** Leistung, Tempo und Durchgänge der Umrisslinie. Sie wird zuletzt gefahren.
 - **Lasermodus:** *M4* senkt die Leistung beim Bremsen in Ecken (empfohlen), *M3* hält sie gleich.
-- **S bei 100 %:** muss zur GRBL-Einstellung `$30` passen (oft 1000). Der Lasermodus `$32=1` muss an sein.
+- **S bei 100 %:** muss zur GRBL-Einstellung `$30` passen (oft 1000, bei manchen Lasern 255). Der Lasermodus `$32=1` muss an sein.
 - **Nullpunkt:** unten links, Mitte oder oben links.
 - **Flächen:** zeilenweise füllen, nur die Kontur fahren oder beides, mit **Zeilenabstand**. Foto und Relief fahren jede
   Bildzeile, dort bestimmt die DPI-Zahl den Abstand; beim Relief folgt die Leistung der Helligkeit.

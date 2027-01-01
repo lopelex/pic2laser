@@ -77,7 +77,8 @@ const SvgGeo = (() => {
 
   /**
    * bytes: SVG-Datei, aspect: Breite/Höhe des gerasterten Bildes (gleiche Lage wie dort).
-   * Ergebnis: { shapes: [{ polys (Anteile 0…1 an Breite/Höhe), fill, stroke, cover: deckende Füllung, auch weiß }], hasText }
+   * Ergebnis: { shapes: [{ polys (Anteile 0…1 an Breite/Höhe), fill, stroke, cover: deckende Füllung, auch weiß,
+   * nonzero: Füllregel }], hasText }
    */
   function extract(bytes, aspect) {
     const doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'image/svg+xml');
@@ -87,7 +88,7 @@ const SvgGeo = (() => {
     for (const el of [src, ...src.querySelectorAll('*')]) for (const at of [...el.attributes]) if (/^on/i.test(at.name)) el.removeAttribute(at.name);
     const W = aspect >= 1 ? SIZE : SIZE * aspect, H = aspect >= 1 ? SIZE / aspect : SIZE;
     const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;color:#000';
+    host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;color:#000';
     const root = host.attachShadow({ mode: 'closed' });
     document.body.append(host);
     try {
@@ -99,28 +100,37 @@ const SvgGeo = (() => {
       src.setAttribute('width', W);
       src.setAttribute('height', H);
       src.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      src.removeAttribute('style');
-      src.style.cssText = 'display:block;position:absolute;left:0;top:0;max-width:none;max-height:none';
       const svg = document.importNode(src, true);
+      // Nur die Lage festlegen; Füllung, Linie usw. aus dem style der Datei gelten weiter (sie vererben sich)
+      const layout = { display: 'block', position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', width: `${W}px`, height: `${H}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', 'box-sizing': 'content-box', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', zoom: '1' };
+      for (const [k, v] of Object.entries(layout)) svg.style.setProperty(k, v, 'important');
       root.append(svg);
       expandUses(svg);
       const o = svg.getBoundingClientRect(), shapes = [];
       const sx = 1 / (o.width || W), sy = 1 / (o.height || H);
+      // Deckkraft samt aller Gruppen darum; 0, sobald eine davon ausgeblendet ist (beides vererbt sich nicht)
+      const shown = new Map();
+      const opacityOf = (el) => {
+        if (!shown.has(el)) {
+          const c = getComputedStyle(el), own = c.display === 'none' ? 0 : Number(c.opacity);
+          shown.set(el, own > 0 && el !== svg ? own * opacityOf(el.parentElement) : own);
+        }
+        return shown.get(el);
+      };
       for (const el of svg.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon')) {
         if (shapes.length >= MAX_SHAPES) break;
         if (el.closest('defs, symbol, clipPath, mask, pattern, marker')) continue;
-        const cs = getComputedStyle(el);
-        // visibility kommt vom versteckten Träger: nur ein eigenes „hidden“ in der Datei zählt
-        if (cs.display === 'none' || Number(cs.opacity) <= 0.01 || el.closest('[visibility="hidden"], [display="none"]')) continue;
+        const cs = getComputedStyle(el), opacity = opacityOf(el);
+        if (opacity <= 0.01 || cs.visibility !== 'visible') continue;
         const fill = el.tagName.toLowerCase() === 'line' ? null : colorOf(cs.fill, Number(cs.fillOpacity));
         let stroke = parseFloat(cs.strokeWidth) > 0 ? colorOf(cs.stroke, Number(cs.strokeOpacity)) : null;
         if (stroke === WHITE) stroke = null;
         if (!fill && !stroke) continue;
-        const cover = !!fill && Number(cs.fillOpacity) * Number(cs.opacity) > 0.95;
+        const cover = !!fill && Number(cs.fillOpacity) * opacity > 0.95;
         const m = el.getScreenCTM();
         if (!m) continue;
         const polys = Linework.flatten(pathOf(el), [m.a * sx, m.b * sy, m.c * sx, m.d * sy, (m.e - o.left) * sx, (m.f - o.top) * sy], 0.15 / SIZE);
-        if (polys.length) shapes.push({ polys, fill: fill === WHITE ? null : fill, stroke, cover });
+        if (polys.length) shapes.push({ polys, fill: fill === WHITE ? null : fill, stroke, cover, nonzero: cs.fillRule !== 'evenodd' });
       }
       return { shapes, hasText: !!svg.querySelector('text') };
     } finally {

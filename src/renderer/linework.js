@@ -236,10 +236,10 @@ const Linework = (() => {
   }
 
   /**
-   * Flächen (Linienzüge, gerade-ungerade gefüllt) mit parallelen Linien füllen.
+   * Flächen (Linienzüge) mit parallelen Linien füllen: gerade-ungerade oder mit nonzero nach Umlaufsinn (Vorgabe in SVG).
    * angle in Grad, gap = Linienabstand; serpentine: jede zweite Linie rückwärts (kurze Wege).
    */
-  function hatch(polys, angle, gap, phase = 0.5) {
+  function hatch(polys, angle, gap, phase = 0.5, nonzero = false) {
     if (!(gap > 0)) return [];
     const a = (angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     // Kanten im gedrehten Koordinatensystem (Linien waagerecht), nach Anfangszeile einsortiert
@@ -253,7 +253,7 @@ const Linework = (() => {
         const u0 = c * p[i] + s * p[i + 1], v0 = -s * p[i] + c * p[i + 1];
         const u1 = c * p[j] + s * p[j + 1], v1 = -s * p[j] + c * p[j + 1];
         if (v0 === v1) continue;
-        edges.push(v0 < v1 ? [v0, v1, u0, u1] : [v1, v0, u1, u0]);
+        edges.push(v0 < v1 ? [v0, v1, u0, u1, 1] : [v1, v0, u1, u0, -1]);
         lo = Math.min(lo, v0, v1); hi = Math.max(hi, v0, v1);
       }
     }
@@ -266,7 +266,16 @@ const Linework = (() => {
       const v = (k + phase) * gap;
       while (next < edges.length && edges[next][0] <= v) active.push(edges[next++]);
       active = active.filter((e) => e[1] > v);
-      const xs = active.map((e) => e[2] + ((v - e[0]) / (e[1] - e[0])) * (e[3] - e[2])).sort((p, q) => p - q);
+      const at = (e) => e[2] + ((v - e[0]) / (e[1] - e[0])) * (e[3] - e[2]);
+      let xs;
+      if (nonzero) {
+        xs = [];
+        let wind = 0;
+        for (const [x, d] of active.map((e) => [at(e), e[4]]).sort((p, q) => p[0] - q[0])) {
+          if (!wind || !(wind + d)) xs.push(x); // Anfang bzw. Ende der Füllung
+          wind += d;
+        }
+      } else xs = active.map(at).sort((p, q) => p - q);
       const row = [];
       for (let i = 0; i + 1 < xs.length; i += 2) {
         if (xs[i + 1] - xs[i] < 1e-6) continue;

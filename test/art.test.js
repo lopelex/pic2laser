@@ -94,6 +94,22 @@ test('Zeichnung: SVG-Formen je Farbe eine Ebene, Verdecktes fehlt', () => {
   assert.deepEqual(LW.flatten(r.layers[1].d), [[24, 128, 216, 128]]);
 });
 
+test('Zeichnung: SVG-Füllregel – überlappende Teilpfade sind mit nonzero gefüllt', () => {
+  const polys = [[0.1, 0.1, 0.6, 0.1, 0.6, 0.6, 0.1, 0.6], [0.3, 0.3, 0.9, 0.3, 0.9, 0.9, 0.3, 0.9]];
+  const inOverlap = (nonzero) => {
+    const r = render({ artStyle: 'svg', artParams: { svg: { outline: false } } }, { svg: [{ polys, fill: '#000000', stroke: null, cover: true, nonzero }] });
+    return LW.clip(LW.flatten(r.layers[0].d), (x, y) => x > 0.35 * W && x < 0.55 * W && y > 0.35 * H && y < 0.55 * H, 0.5).length;
+  };
+  assert.ok(inOverlap(true) > 5);
+  assert.equal(inOverlap(false), 0);
+});
+
+test('Zeichnung: einzelne Punkte sind lang genug für den Motor', () => {
+  const r = render({ artStyle: 'dots', artParams: { dots: { dot: 'spot' } } }), mm = LW.flatten(r.layers[0].d).map((q) => LW.polyLength(q) * 0.25).sort((a, b) => a - b);
+  assert.ok(mm.length > 100);
+  assert.ok(Math.abs(mm[mm.length >> 1] - 0.1) < 0.01, `${mm[mm.length >> 1]} mm`);
+});
+
 test('Zeichnung: unbekannte oder kaputte Einstellungen fallen auf die Vorgaben zurück', () => {
   const p = Art.paramsOf('hatch', { hatch: { gap: 'x', unbekannt: 5 } }), d = Art.paramsOf('hatch', null);
   assert.deepEqual(p, d);

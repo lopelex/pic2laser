@@ -231,15 +231,19 @@ const handlers = {
     return { result: await Gcode.fromSvg(p), transfer: [] };
   },
 
-  /** Ansicht „Angepasst“: das Bild, wie es nach Freistellen und Bildanpassung in die Umwandlung geht (PNG-Bytes). */
+  /**
+   * Ansicht „Angepasst“: das Bild nach Freistellen und Bildanpassung (PNG-Bytes), immer in Farbe – auch wenn der
+   * Modus danach nur die Helligkeit auswertet. Nur die Tiefenkarte (Relief) hat keine Farbe.
+   */
   async filtered({ source, mask, s }) {
     let canvas;
-    if (s.mode === 'color') {
-      const { w, h, rgba, opaque } = Processing.processColor(source, s, mask);
+    if (s.mode !== 'relief') {
+      // „Schrift & Logos“ vereinheitlicht nur im Modus Farben die Farben der Buchstaben
+      const { w, h, rgba, opaque } = Processing.processColor(source, { ...s, textClean: s.textClean && s.mode === 'color' }, mask);
       for (let i = 0; i < opaque.length; i++) if (!opaque[i]) rgba[4 * i + 3] = 0;
       canvas = Processing.rgbaToCanvas(rgba, w, h, true);
     } else {
-      const { w, h, gray8 } = Processing.process(source, { ...s, grayOnly: true }, mask);
+      const { w, h, gray8 } = Processing.process(source, s, mask);
       canvas = Processing.grayToCanvas(gray8, w, h);
     }
     source.close();

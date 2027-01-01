@@ -18,7 +18,8 @@ Alle KI-Funktionen laufen lokal und offline.
   (oder Leertaste) übernimmt das Bild in voller Kameraauflösung verlustfrei als PNG als Originalbild.
   Bei mehreren Kameras lässt sich die Kamera wählen, die Auswahl bleibt gespeichert.
 - **Vorschau:** Original und Ergebnis nebeneinander oder einzeln, aktualisiert sich bei jeder
-  Änderung automatisch. *Angepasst* zeigt das Bild nach Freistellen, Filtern, Bildanpassung und Gesichtern (gerechnet nur, solange
+  Änderung automatisch. *Angepasst* zeigt das Bild nach Freistellen, Filtern, Bildanpassung und Gesichtern in Farbe (Relief: die
+  graue Tiefenkarte; Linien (KI): das Bild vor der KI, ohne Bildanpassung; gerechnet nur, solange
   die Ansicht offen ist), *Überlagert* das Ergebnis über dem blassen Original (Multiplizieren, Rand der Umrisslinie
   eingerechnet; statt der Stichvorschau liegen dort die Flächen).
 - **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
@@ -564,7 +565,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - **Rasterbilder** in ihrer eigenen Auflösung, Leistung nach Dunkelheit in 64 Stufen.
   - **Überlauf** vor und nach jeder Zeile ohne Leistung; Lücken über 10 mm (bzw. vierfacher Überlauf) im Eilgang.
   - **Ebenen** in der Reihenfolge des SVG mit eigener Leistung, Tempo und Durchgängen (`gcLayers`, je Bild). Ebenen
-    „Ton i/n“ sind von 100 % bis 50 % der Grundleistung abgestuft. Die Umrisslinie kommt zuletzt.
+    „Ton i/n“ sind von 100 % bis 50 % der Grundleistung abgestuft, Graustufen-Ebenen nach ihrem Anteil; Farbflächen mit
+    weniger als 10 % Dunkelheit haben 0 Durchgänge. Die Umrisslinie kommt zuletzt. Eigene Werte hängen am Namen der
+    Ebene (`slot`), nicht an ihrer Nummer.
+  - Fehlen geladenen Presets oder Historie-Einträgen die `gc…`-Werte, gelten die aktuellen weiter (`keepGcode`).
   - Angezeigt werden geschätzte Laserzeit (ohne Beschleunigung), gebrannte Länge, Zeilenzahl und Fahrbereich, mit Hinweis,
     wenn der Überlauf links über den Nullpunkt hinausfährt.
   - „An LightBurn“ sendet keinen G-Code, sondern das SVG.

@@ -702,8 +702,8 @@ const Processing = (() => {
       if (textGray && textGray !== gray) whiten(textGray, alpha);
     }
 
-    // Wellen und Zeichnung: Graustufen werden im Worker zu Linien (Sine, Art); grayOnly: Ansicht „Angepasst“
-    if (s.mode === 'sine' || s.mode === 'art' || s.grayOnly) return { w, h, bits: null, gray8: new Uint8ClampedArray(gray), alpha8: null, alpha };
+    // Wellen und Zeichnung: Graustufen werden im Worker zu Linien (Sine, Art)
+    if (s.mode === 'sine' || s.mode === 'art') return { w, h, bits: null, gray8: new Uint8ClampedArray(gray), alpha8: null, alpha };
 
     // Relief: Graustufen bleiben erhalten (Laserleistung = Tiefe)
     if (s.mode === 'relief') {

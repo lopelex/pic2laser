@@ -158,19 +158,41 @@ const Gcode = (() => {
     const out = groups.filter((g) => g.color);
     if (loose) out.unshift({ key: 'inhalt', label: out.length ? 'Fläche' : 'Gravur', color: '#000000' });
     if (outline) out.push({ key: 'umriss', label: 'Umrisslinie', color: '#ff0000' });
+    // slot: Name, unter dem eigene Werte gespeichert sind. Die Nummer der Ebene (key) taugt dafür nicht – nach einer
+    // Änderung an Stil, Farben oder Ebenenzahl steht an derselben Stelle etwas anderes.
+    const seen = new Map();
+    for (const l of out) {
+      const n = (seen.get(l.label) || 0) + 1;
+      seen.set(l.label, n);
+      l.slot = n > 1 ? `${l.label} (${n})` : l.label;
+    }
     return out;
+  }
+
+  /** Dunkelheit einer Farbe (#rgb oder #rrggbb): 0 = weiß, 1 = schwarz. */
+  function darknessOf(hex) {
+    let h = String(hex || '#000000').slice(1);
+    if (h.length === 3) h = [...h].map((c) => c + c).join('');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return 1 - (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   }
 
   /**
    * Leistung, Tempo und Durchgänge einer Ebene: von Hand gesetzt, sonst die Grundwerte. Tonebenen der
-   * Zeichnung (Ton 1 = dunkel …) bekommen von sich aus bis zur halben Leistung abgestuft.
+   * Zeichnung (Ton 1 = dunkel …) bekommen von sich aus bis zur halben Leistung abgestuft, Graustufen-Ebenen
+   * („Grau 60 %“) ihren Anteil. Weiße und fast weiße Farbflächen bleiben aus (0 Durchgänge).
    */
   function layerSettings(layer, s) {
-    const own = (s.gcLayers && s.gcLayers[layer.key]) || {};
+    const own = (s.gcLayers && s.gcLayers[layer.slot || layer.label]) || {};
     let power = Number(s.gcPower), speed = Number(s.gcSpeed), passes = Number(s.gcPasses);
     if (layer.key === 'umriss') { power = Number(s.gcCutPower); speed = Number(s.gcCutSpeed); passes = Number(s.gcCutPasses); }
     const tone = /^Ton (\d+)\/(\d+)/.exec(layer.label || '');
     if (tone && Number(tone[2]) > 1) power = Math.round(power * (1 - (0.5 * (Number(tone[1]) - 1)) / (Number(tone[2]) - 1)));
+    if (/^(farbe|ebene-aktuell|ebene-historie)-\d/.test(layer.key)) { // Farbflächen, auch aus vereinigten Ergebnissen
+      const gray = /\bGrau (\d+) %/.exec(layer.label || '');
+      if (gray) power = Math.round((power * Number(gray[1])) / 100);
+      if (darknessOf(layer.color) < 0.1) passes = 0;
+    }
     return { power: own.power ?? power, speed: own.speed ?? speed, passes: own.passes ?? passes };
   }
 

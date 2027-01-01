@@ -103,7 +103,7 @@ test('G-Code: aus dem Ergebnis-SVG mit Ebenen, Fläche und Umrisslinie', async (
   assert.deepEqual(Gcode.layersOf(svg).map((l) => [l.key, l.label, l.color]), [
     ['inhalt', 'Fläche', '#000000'], ['zeichnung-1', 'Ton 1/2 dunkel', '#000000'], ['zeichnung-2', 'Ton 2/2 hell', '#0000ff'], ['umriss', 'Umrisslinie', '#ff0000'],
   ]);
-  const s = { gcMode: 'M4', gcSmax: 1000, gcPower: 40, gcSpeed: 2000, gcPasses: 1, gcTravel: 6000, gcFill: 'fill', gcInterval: 0.1, gcBidi: true, gcOverscan: 0, gcOrigin: 'bl', gcCutPower: 100, gcCutSpeed: 300, gcCutPasses: 2, gcLayers: { inhalt: { power: 70 } } };
+  const s = { gcMode: 'M4', gcSmax: 1000, gcPower: 40, gcSpeed: 2000, gcPasses: 1, gcTravel: 6000, gcFill: 'fill', gcInterval: 0.1, gcBidi: true, gcOverscan: 0, gcOrigin: 'bl', gcCutPower: 100, gcCutSpeed: 300, gcCutPasses: 2, gcLayers: { Fläche: { power: 70 } } };
   const m = burned(run((await Gcode.fromSvg({ svg, mmPerPx: 0.5, s, name: 'Test' })).text));
   const at = (p) => m.filter((q) => q.s === p);
   // Seite 60 × 35 mm (5 mm Rand); Ton 1 oben, Ton 2 unten
@@ -114,6 +114,28 @@ test('G-Code: aus dem Ergebnis-SVG mit Ebenen, Fläche und Umrisslinie', async (
   assert.ok(Math.abs(len(cut) - 2 * 190) < 1e-6, 'Umriss zweimal');
   assert.equal(m[m.length - 1].s, 1000, 'Schneiden zuletzt');
   assert.ok(cut.every((q) => q.f === 300));
+});
+
+test('G-Code: eigene Werte hängen am Namen der Ebene, nicht an ihrer Nummer', () => {
+  const doc = (labels) => Encoders.svgDocument({ w: 10, h: 10, widthMm: 10, layers: labels.map((label, i) => ({ id: `zeichnung-${i + 1}`, label, color: '#000000', items: [{ kind: 'stroke', d: 'M0 0L9 0', width: 1 }] })) });
+  const s = { gcPower: 30, gcSpeed: 1000, gcPasses: 1, gcLayers: { 'Ton 1/4 dunkel': { passes: 0 } } };
+  const passes = (labels) => Gcode.layersOf(doc(labels)).map((l) => Gcode.layerSettings(l, s).passes);
+  assert.deepEqual(passes(['Ton 1/4 dunkel', 'Ton 2/4']), [0, 1]);
+  assert.deepEqual(passes(['Schraffur in Lagen']), [1], 'eine Ebene: alter Wert gilt nicht mehr');
+  assert.deepEqual(Gcode.layersOf(doc(['Spirale', 'Spirale'])).map((l) => l.slot), ['Spirale', 'Spirale (2)']);
+});
+
+test('G-Code: Farbflächen – Weiß bleibt aus, Graustufen nach ihrem Anteil', () => {
+  const s = { gcPower: 50, gcSpeed: 1000, gcPasses: 1, gcLayers: {} };
+  const of = (label, color, key = 'farbe-1') => { const v = Gcode.layerSettings({ key, label, slot: label, color }, s); return [v.power, v.passes]; };
+  assert.deepEqual(of('1 Weiß (#ffffff)', '#ffffff'), [50, 0]);
+  assert.deepEqual(of('1 Rosa (#fae8e4)', '#fae8e4'), [50, 0]);
+  assert.deepEqual(of('1 Gelb (#ffd400)', '#ffd400'), [50, 1]);
+  assert.deepEqual(of('2 Grau 60 % (#666666)', '#666666'), [30, 1]);
+  assert.deepEqual(of('Logo: 1 Weiß (#ffffff)', '#ffffff', 'ebene-historie-1'), [50, 0], 'vereinigtes Ergebnis');
+  assert.deepEqual(of('Kreise', '#ffffff', 'zeichnung-1'), [50, 1], 'nur Farbflächen');
+  s.gcLayers = { '1 Weiß (#ffffff)': { passes: 2 } };
+  assert.deepEqual(of('1 Weiß (#ffffff)', '#ffffff'), [50, 2], 'von Hand einschaltbar');
 });
 
 test('Testvorlagen: Maße stimmen, alles liegt im Blatt', () => {

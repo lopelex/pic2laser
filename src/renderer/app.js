@@ -55,7 +55,7 @@ const DEFAULTS = Object.freeze({
   gcCutPower: 100, // Umrisslinie (Schneiden)
   gcCutSpeed: 300,
   gcCutPasses: 1,
-  gcLayers: {}, // je Bild: { [Ebene]: { power, speed, passes } } – von Hand gesetzt
+  gcLayers: {}, // je Bild: { [Name der Ebene]: { power, speed, passes } } – von Hand gesetzt (siehe slot in gcode.js)
   // Stickdatei (PES/DST/EXP/JEF/VP3): Füllstich und Umrisslinie
   embFabric: 'woven', // Stoffart: Grundwerte der Automatik je Farbe
   embTrimMm: 3, // längere Sprünge mit Fadenschnitt
@@ -319,6 +319,16 @@ const embFormats = (s) => embModeOk(s) && anyEmbFormat(s);
 function withDefaults(settings = {}) {
   const restoreOn = settings.restoreOn ?? !!(settings.restoreDenoise || settings.restoreScratches || settings.restoreFaces);
   return { ...DEFAULTS, ...settings, restoreOn };
+}
+
+/**
+ * G-Code-Werte (S-Wert, Leistung, Tempo, Nullpunkt …), die geladenen Einstellungen fehlen – etwa aus Versionen ohne
+ * G-Code –, aus den aktuellen übernehmen. Die Standardwerte könnten die Maschine mit voller Leistung fahren lassen.
+ */
+function keepGcode(settings, cur) {
+  const out = { ...settings };
+  for (const k of Object.keys(DEFAULTS)) if (k.startsWith('gc') && k !== 'gcLayers' && !(k in out)) out[k] = cur[k];
+  return out;
 }
 
 function loadSettings() {
@@ -908,8 +918,10 @@ function bindControls() {
     e.preventDefault();
     if (!state.source) return;
     const s = state.settings;
-    const { w, h } = Processing.targetSize(state.source.bitmap.width, state.source.bitmap.height, s);
-    let gray = Processing.toGray(state.source.bitmap, w, h, s);
+    // wie in der Umwandlung: das gefilterte bzw. aufgehellte Bild, nicht das Original
+    const bmp = state.lastLitBase || state.lastViewBase || state.source.bitmap;
+    const { w, h } = Processing.targetSize(bmp.width, bmp.height, s);
+    let gray = Processing.toGray(bmp, w, h, s);
     gray = Processing.sharpen(gray, w, h, s.sharpen);
     gray = Processing.adjust(gray, s);
     setSetting('threshold', Processing.otsu(gray));
@@ -1555,7 +1567,7 @@ function applyPreset(key) {
   }
   for (const k of ERASE_TOOL_KEYS) if (!(k in preset.settings)) keep[k] = cur[k];
   state.settings = {
-    ...withDefaults({ ...keep, ...preset.settings }),
+    ...withDefaults(keepGcode({ ...keep, ...preset.settings }, cur)),
     bgSeeds: cur.bgSeeds,
     samPoints: cur.samPoints,
     colorEdits: cur.colorEdits,
@@ -1848,7 +1860,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.scaleHover = null;
 
   if (settings) {
-    state.settings = withDefaults(settings);
+    state.settings = withDefaults(keepGcode(settings, state.settings));
   } else {
     state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, gcLayers: {}, artMap: null, perspPoints: null, lightStrokes: [], eraseStrokes: [], scaleLine: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel-, Radierstriche und Maßstab gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
@@ -2737,7 +2749,10 @@ async function runProcess() {
     let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits, artLayers, artNote } =
       await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit), svgShapes(s)));
     if (stale()) return;
-    setLook(source, mask, s); // Ansicht „Angepasst“
+    // Ansicht „Angepasst“. KI-Linien: source ist schon die Strichzeichnung, auf die auch die Bildanpassung wirkt –
+    // gezeigt wird das Bild, das die KI bekommt
+    if (s.mode === 'edges' && s.edgeMethod === 'ai') setLook(lit, mask, { ...s, brightness: 0, contrast: 0, gamma: 1, blur: 0, sharpen: 0, invert: false, faceBoost: false });
+    else setLook(source, mask, s);
     const widthMm = Math.max(0.1, s.widthMm);
     const heightMm = (widthMm * h) / w;
     const mmPerPx = widthMm / w;
@@ -8889,7 +8904,9 @@ async function refreshFilterPreview() {
       }
     } while (v.again);
   } catch (err) {
-    if (!isCancelled(err)) console.error(err);
+    // „Abbrechen“ beendet auch diesen Worker. Die Vorschau ist klein und gehört nicht zur Berechnung: kurz danach neu holen
+    if (isCancelled(err)) setTimeout(refreshFilterPreview, 300);
+    else console.error(err);
   } finally {
     v.busy = false;
   }
@@ -9273,7 +9290,8 @@ function syncGcodeUi() {
   if (!s.fmtGcode) return;
   const r = state.result, all = gcodeLayers(r), layers = all.filter((l) => l.key !== 'umriss'), box = $('#gc-layers');
   $('#gc-cut').hidden = !(s.outline || all.length > layers.length);
-  const many = layers.length > 1;
+  // eine einzelne Ebene nur zeigen, wenn sie eigene Werte hat – sonst gelten einfach die Felder darüber
+  const own = layers.some((l) => s.gcLayers[l.slot]), many = layers.length > 1 || own;
   box.hidden = !many;
   const key = many ? JSON.stringify(layers) : '';
   if (box.dataset.for !== key) {
@@ -9300,12 +9318,12 @@ function syncGcodeUi() {
           Object.assign(input, { min, max, step: 1, title: `${l.label}: ${title}`, ariaLabel: `${l.label}: ${title}` });
           input.dataset.gc = k;
           input.addEventListener('change', () => {
-            const v = Number(input.value), cur = { ...(state.settings.gcLayers[l.key] || {}) };
+            const v = Number(input.value), cur = { ...(state.settings.gcLayers[l.slot] || {}) };
             // leeres Feld: wieder die Vorgabe
             if (input.value.trim() === '' || !Number.isFinite(v)) delete cur[k];
             else cur[k] = Math.min(max, Math.max(min, k === 'passes' ? Math.round(v) : v));
             const next = { ...state.settings.gcLayers };
-            if (Object.keys(cur).length) next[l.key] = cur; else delete next[l.key];
+            if (Object.keys(cur).length) next[l.slot] = cur; else delete next[l.slot];
             setSetting('gcLayers', next);
           });
           row.append(input);
@@ -9315,14 +9333,14 @@ function syncGcodeUi() {
     }
   }
   for (const row of box.querySelectorAll('[data-key]')) {
-    const l = layers.find((x) => x.key === row.dataset.key), v = Gcode.layerSettings(l, s), own = s.gcLayers[l.key] || {};
+    const l = layers.find((x) => x.key === row.dataset.key), v = Gcode.layerSettings(l, s), own = s.gcLayers[l.slot] || {};
     for (const input of row.querySelectorAll('input')) {
       const k = input.dataset.gc;
       if (document.activeElement !== input) input.value = v[k];
       input.classList.toggle('manual', k in own);
     }
   }
-  $('#btn-gc-layers-reset').hidden = !many || !Object.keys(s.gcLayers).length;
+  $('#btn-gc-layers-reset').hidden = !own;
   const done = r && r.gcodeCache && r.gcodeCache.done, info = $('#gc-info');
   if (!done) { info.textContent = !r ? '' : r.gcodeCache ? 'G-Code wird berechnet …' : 'Laserzeit und Fahrbereich stehen hier, sobald der G-Code berechnet ist.'; return; }
   const { seconds, burnMm, lines, bounds } = done.stats;

@@ -792,6 +792,8 @@ const Art = (() => {
 
   const sizeOf = (p, g, ctx) => (p.fit ? g * p.size : p.fixed / ctx.mm);
 
+  const SPOT_MM = 0.1; // „einzelner Punkt“: etwa eine Strahlbreite, kürzere Wege macht der Motor nicht mit
+
   function pointMarks(ctx, p, kind) {
     const P = points(ctx, p), out = [];
     const turn = kind === 'dots' ? null : turner(ctx, p.turn, p.angle);
@@ -799,7 +801,7 @@ const Art = (() => {
     for (let i = 0; i < P.n; i++) {
       const x = P.X[i], y = P.Y[i], s = sizeOf(p, P.gap[i], ctx);
       if (kind === 'dots') {
-        if (p.dot === 'spot') out.push([x, y, x + 0.02, y]);
+        if (p.dot === 'spot') out.push([x - SPOT_MM / 2 / ctx.mm, y, x + SPOT_MM / 2 / ctx.mm, y]);
         else out.push(shape('circle', x, y, Math.max(0.2, s / 2)));
       } else if (kind === 'dashes') {
         const a = turn(x, y), c = (s / 2) * Math.cos(a), q = (s / 2) * Math.sin(a);
@@ -1220,7 +1222,7 @@ const Art = (() => {
     list.forEach((s, i) => {
       // Umrisse ohne Füllung stehen nicht in top: über ihre eigenen Pixel lässt sich nichts sagen → immer prüfen
       if (!s.cover) { covered[i] = 1; return; }
-      for (const r of LW.hatch(s.polys, 0, 1)) {
+      for (const r of LW.hatch(s.polys, 0, 1, 0.5, s.nonzero)) {
         const y = Math.floor(r[1]);
         if (y < 0 || y >= h) continue;
         for (let x = Math.max(0, Math.round(Math.min(r[0], r[2]))), e = Math.min(w, Math.round(Math.max(r[0], r[2]))); x < e; x++) {
@@ -1237,7 +1239,7 @@ const Art = (() => {
       const show = (polys, keep) => (covered[i] ? LW.clip(polys, keep, 0.5) : polys);
       if (s.stroke || (p.outline && s.fill)) for (const q of show(s.polys, edge)) push(q.slice(), s.stroke || s.fill);
       if (p.hatch && s.fill) {
-        for (const a of p.cross ? [p.angle, p.angle + 90] : [p.angle]) for (const q of show(LW.hatch(s.polys, a, Math.max(0.3, p.gap / ctx.mm)), (x, y) => at(x, y) <= i)) push(q, s.fill);
+        for (const a of p.cross ? [p.angle, p.angle + 90] : [p.angle]) for (const q of show(LW.hatch(s.polys, a, Math.max(0.3, p.gap / ctx.mm), 0.5, s.nonzero), (x, y) => at(x, y) <= i)) push(q, s.fill);
       }
     });
     out.colors = p.colors ? colors : null;
