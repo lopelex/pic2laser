@@ -652,6 +652,8 @@ const Embroidery = (() => {
     };
     return {
       ops,
+      /** Faden wird beim nächsten Stich neu vernäht (nach Sprung, Farbwechsel oder am Anfang). */
+      get tied() { return tie; },
       get pos() { return px === null ? null : { x: px, y: py }; },
       lineTo,
       /** Zum Anfang des nächsten Abschnitts: innerhalb der Fläche mitsticken, sonst springen. */
@@ -847,9 +849,10 @@ const Embroidery = (() => {
   }
 
   /**
-   * Offene Linien (Modus Wellen) im Steppstich bzw. Dreifachstich: Einstieg am näheren Ende jeder Linie,
+   * Offene Linien (Modus Zeichnung) im Steppstich bzw. Dreifachstich: Einstieg am näheren Ende jeder Linie,
    * die Stiche folgen der Linie mit höchstens o.tol Abweichung, sind nicht länger als o.runLen und nicht
    * kürzer als o.minLen (zu kurze Stiche reißen den Faden bzw. stechen an derselben Stelle ein).
+   * o.join > 0 (Modus Zeichnung): Lücken bis zu dieser Weite werden überstickt, statt abzusetzen.
    */
   function lineLayer(pen, lines, o, triple = false) {
     const items = lines.map((r) => {
@@ -865,7 +868,9 @@ const Embroidery = (() => {
       const n = c.it.s.length / 2;
       const at = (k) => (c.e.rev ? n - 1 - k : k);
       const px = (k) => c.it.s[2 * at(k)], py = (k) => c.it.s[2 * at(k) + 1];
-      pen.moveTo(px(0), py(0), null);
+      const gap = pen.pos ? Math.hypot(px(0) - pen.pos.x, py(0) - pen.pos.y) : Infinity;
+      if (o.join > 0 && gap <= o.join && !pen.tied) pen.lineTo(px(0), py(0), o.runLen);
+      else pen.moveTo(px(0), py(0), null);
       let lx = px(0), ly = py(0);
       for (let k = 1; k < n; k++) {
         const x = px(k), y = py(k);
@@ -2317,9 +2322,10 @@ const Embroidery = (() => {
   /**
    * Automatische Stickparameter einer Ebene aus Form und Stoff.
    * prevAngle: Winkel der Fläche darunter (benachbarte Farben sollen sich im Winkel absetzen).
+   * join: nur offene Linien (kind 'line') der Zeichnung – Lücken bis zu dieser Weite (mm) übersticken.
    * Ergebnis: { params: { type, angle, spacing, len, underlay, pull }, why: [Begründungen] }
    */
-  function autoParams(an, fabric, prevAngle, kind) {
+  function autoParams(an, fabric, prevAngle, kind, join = 0) {
     const f = FABRICS[fabric] || FABRICS.woven;
     const pitch = Math.round(Math.min(0.8, Math.max(0.3, f.spacing * 1.8)) * 20) / 20;
     if (kind === 'run') return { params: { type: 'run', len: 2.5, satinW: 1.5, pull: f.pull, satinPitch: pitch, satinUnder: 'auto' }, why: ['Umrisslinie als Steppstich – als Satinstich kräftiger, mit Stichen quer zur Linie'] };
@@ -2333,9 +2339,20 @@ const Embroidery = (() => {
         ],
       };
     }
+    if (kind === 'line' && join > 0) {
+      return {
+        params: { type: 'run', len: 2.5, min: 0.6, tol: 0.12, join },
+        why: [
+          'Linien der Zeichnung als Steppstich: die Stiche folgen der Linie mit höchstens 0,12 mm Abweichung',
+          'Stiche 0,6–2,5 mm – kürzere fasst die Maschine schlecht, längere glätten die Kurven',
+          `Lücken bis ${mm(join)} werden überstickt, statt abzusetzen – weniger Knoten und lose Fäden`,
+          'Zu dünn? Dreifachstich (Bohnenstich) macht kräftigere Linien, mit dreimal so vielen Stichen',
+        ],
+      };
+    }
     if (kind === 'line') {
       return {
-        params: { type: 'run', len: 2, min: 0.5, tol: 0.1 },
+        params: { type: 'run', len: 2, min: 0.5, tol: 0.1, join: 0 },
         why: [
           'Wellen als Steppstich: die Stiche folgen der Linie mit höchstens 0,1 mm Abweichung',
           'Stiche 0,5–2 mm – kürzere fasst die Maschine schlecht, längere glätten die Wellen',
@@ -2409,6 +2426,7 @@ const Embroidery = (() => {
       maxLen: Math.max(len, 3),
       minLen: clamp(p.min, 0.1, 3, 0.5),
       tol: clamp(p.tol, 0.02, 1, 0.1),
+      join: clamp(p.join, 0, 5, 0), // offene Linien: Lücken bis zu dieser Weite übersticken
       border: clamp(p.border, 0, 10, 0), // Satinkante (mm), 0 = keine
       satinMax: clamp(p.satinMax, 0, 10, 0), // schmale Teilflächen bis zu dieser Breite als Satinsäule
       satinUnder: ['auto', 'none', 'center', 'edge', 'zigzag', 'edgezig'].includes(p.satinUnder) ? p.satinUnder : 'auto',

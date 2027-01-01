@@ -45,18 +45,18 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   (Strg/Cmd + Ziehen zieht die Datei heraus)
 - **Presets**: mitgelieferte Vorlagen (Logo, Foto, Porträt-Strichzeichnung, Sticker mit Schnittkontur,
   Holz-Relief, Graustufen-Gravur für LightBurn, Pixel-Logo und Mosaik, Linolschnitt, Comic-Raster, Pop-Art, Skizze mit Schatten, vergilbtes oder dunkles Foto, Stickerei auf T-Shirt, Polo, Fleece, Handtuch, Jeans und Leder, Pixel-Stickerei …) und eigene Presets speichern/überschreiben/löschen (`<userData>/presets.json`)
-- **Sieben Modi**
+- **Sechs Modi**
   - *Fläche*: Schwellwert + Potrace → echte Vektorpfade (Logos, Schrift, Silhouetten)
   - *Linien*: KI-Strichzeichnung (Modelle: Feine Linien, Kräftige Konturen, Zarte Skizze, Tusche-Porträt,
     Feine Kanten) oder klassische Kantenerkennung (Canny) → Strichzeichnung als Vektor
   - *Foto*: Dithering mit Floyd-Steinberg, Atkinson, Jarvis, Stucki, Bayer, Schwellwert
-  - *Wellen*: Sinuswellen-Schattierung (nach [img2laser](https://github.com/0not/img2laser)) – dunkle Stellen als
-    dichte Wellen, als offene Vektorlinien; waagrecht oder senkrecht, weiße Flächen optional ausgespart.
-    Gerechnet in WebAssembly (Rust, `wasm/sine`)
-  - *Zeichnung*: 42 Zeichenstile als offene Vektorlinien – Kritzelstriche, Schraffur, Fingerabdruck, Spiralen,
+  - *Zeichnung*: 43 Zeichenstile als offene Vektorlinien – Kritzelstriche, Schraffur, Fingerabdruck, Spiralen,
     Halbtonraster, Stippling, Dreiecksnetz, Einlinien-Bild, Kacheln … – mit eigenen Reglern in mm. Stile lassen sich
     übereinander, nach Helligkeit oder nach einer Farbkarte kombinieren, Linien nach Helligkeit auf bis zu sechs
-    Ebenen verteilen. *SVG-Zeichnung* übernimmt die Pfade einer SVG-Datei ohne Umweg über Pixel
+    Ebenen verteilen. *SVG-Zeichnung* übernimmt die Pfade einer SVG-Datei ohne Umweg über Pixel.
+    *Wellen (klassisch)* ist die Sinuswellen-Schattierung nach [img2laser](https://github.com/0not/img2laser), gerechnet in
+    WebAssembly (Rust, `wasm/sine`). Jede Zeichnung lässt sich auch **sticken**: gröbere Grundwerte für Garn, Steppstich,
+    je Ebene eine Garnfarbe
   - *Farben*: Bild in wenige Farbflächen zerlegt (Auto oder 2–16 Farben, Bildfarben, Graustufen oder Brother-Garne),
     je Farbe eine SVG-Ebene – für mehrfarbige Gravur und als Vorlage für Stickprogramme (Ink/Stitch, Hatch …);
     Farben ausblenden, umfärben (Farbwähler mit Pipette und Lupe fürs Original), zusammenführen; optional *Pixel-Look* (Raster aus gleich großen Feldern, mit oder ohne Fuge)
@@ -78,7 +78,7 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   Knopf **Entzerren** mit Lupe und Ziehpunkten anpassbar
 - **KI-Vergrößerung 4×** für kleine oder unscharfe Bilder
 - **Gesichtszüge hervorheben**: erkennt Gesichter und betont Augen, Brauen, Nase und Mund
-  (Linien: Gesicht zusätzlich hochaufgelöst nachgezeichnet; Fläche/Foto/Wellen: lokaler Kontrast; Farben: auf der Helligkeit).
+  (Linien: Gesicht zusätzlich hochaufgelöst nachgezeichnet; Fläche/Foto/Zeichnung: lokaler Kontrast; Farben: auf der Helligkeit).
   Mund, Nase, Kinn und Wangen werden aus dem Gesichtsrahmen geschätzt oder genau per Face Parsing gefunden
 - **Schatten im Gesicht aufhellen**: hellt Schlagschatten auf der Haut (unter Nase und Kinn) auf, Augen,
   Brauen, Nasenlöcher und Haare bleiben dunkel
@@ -90,7 +90,7 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   Kanten ein (Kante zu Kante wie ein Messschieber), Kreise werden ringsum an den Rand angepasst
 - **Ergebnis radieren**: störende Reste wie schwarze Kanten direkt in der Ergebnis-Vorschau wegradieren
   (wirkt auf SVG, Rasterbilder und Stickdateien, Rückgängig mit Strg/Cmd+Z)
-- **Motivkontur**: dünne Linie dort, wo Motiv und Hintergrund ineinander verschwimmen (auch in Wellen und Farben – dort als eigene schwarze Ebene)
+- **Motivkontur**: dünne Linie dort, wo Motiv und Hintergrund ineinander verschwimmen (auch in Zeichnung und Farben – dort als eigene schwarze Ebene)
 - **Schrift & Logos**: erkennt Schriftzüge und angrenzende Logo-Elemente und stellt sie scharf und gefüllt dar,
   statt sie zu rastern oder nachzuzeichnen (Bereiche werden im Original blau markiert). Drei Erkennungsmodelle
   (PP-OCRv4, PP-OCRv5 mobil/Server) und erweiterte Regler für die Erkennung
@@ -229,7 +229,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/ai.js` – Vor-/Nachverarbeitung für alle KI-Modelle
 - `src/renderer/segmentation.js` – Freistellen (Masken, Farbmaske, Klickpunkte)
 - `src/renderer/restore.js` – Altes Foto restaurieren (Entrauschen, Kratzer, Gesichter)
-- `src/renderer/sine.js` – Modus Wellen: lädt das WebAssembly-Modul und rechnet Einstellungen in Pixel um
+- `src/renderer/sine.js` – Stil „Wellen (klassisch)“ (intern Modus `sine`): lädt das WebAssembly-Modul und rechnet Einstellungen in Pixel um
 - `wasm/sine/` – Rust-Quelltext der Sinuswellen (→ `src/renderer/wasm/sine-wasm.js`, eingebettet als Base64)
 - `wasm/colors/` – Rust-Quelltext der Farbtrennung im Modus Farben (→ `src/renderer/wasm/colors-wasm.js`)
 - `src/renderer/filters.js` – Filter vor der Umwandlung
@@ -282,7 +282,7 @@ gebraucht und nicht mitgeliefert. Wer Pic2Laser (oder eine geänderte Fassung) w
 auch den Quellcode unter der GPL bereitstellen.
 
 Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, GPL-kompatiblen Lizenzen
-(MIT, BSD, ISC, Apache-2.0). Der Modus Wellen ist eine Portierung von
+(MIT, BSD, ISC, Apache-2.0). Der Stil „Wellen (klassisch)“ ist eine Portierung von
 [img2laser](https://github.com/0not/img2laser) (© 2023 Kyle Larsen, MIT, Lizenztext in
 `wasm/sine/LICENSE-img2laser`). Die QR-Codes im Dialog „Handy-Zugriff“ erzeugt
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (© 2009 Kazuhiko Arase, MIT,

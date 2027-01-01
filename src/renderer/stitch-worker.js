@@ -7,7 +7,7 @@
  * Embroidery.plan. Die Oberfläche bleibt bedienbar, auch wenn große Motive Sekunden brauchen.
  *
  * Nachricht: { id, geoId, geo?, target, fabric, manual, trimMm, patch? } – id kommt in jeder Antwort zurück
- *  - geo ({ layers: [{ d, kind, pad, hex, name, own }], mmPerPx }) nur beim ersten Auftrag je geoId
+ *  - geo ({ layers: [{ d, kind, pad, hex, name, own, join }], mmPerPx }) nur beim ersten Auftrag je geoId
  *    (und nach einem Neustart des Workers) – danach liegt die Geometrie hier im Zwischenspeicher
  *  - target: Motivbreite in mm (0 = Bildgröße), manual: von Hand gesetzte Werte je Ebene (mit Aufnäher-Rand
  *    einer mehr), patch: { hex } = Aufnäher-Rand um das ganze Motiv als letzte Ebene
@@ -75,7 +75,7 @@ function plan({ id, geoId, geo, target, fabric, manual, trimMm, patch }) {
   let prevAngle = null;
   const autos = [];
   const layers = g.layers.map((l, i) => {
-    const auto = Embroidery.autoParams(sc.an[i], fabric, prevAngle, l.kind);
+    const auto = Embroidery.autoParams(sc.an[i], fabric, prevAngle, l.kind, l.join);
     autos.push(auto);
     const p = { ...auto.params, ...((manual && manual[i]) || {}) };
     if (p.type === 'fill' || p.type === 'mirror') prevAngle = Number(p.angle);

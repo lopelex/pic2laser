@@ -118,3 +118,108 @@ test('Zeichnung: unbekannte oder kaputte Einstellungen fallen auf die Vorgaben z
     if (q.if) assert.ok(st.params.some((x) => x.key === q.if[0]), `${st.id}.${q.key}: Bedingung`);
   }
 });
+
+/* ---- Sticken ---- */
+
+const Embroidery = require('../src/renderer/embroidery.js');
+const MM = 0.25;
+/** Stickmuster einer Zeichnung, wie es stitch-worker.js plant. */
+const stitch = (r, over = {}) => Embroidery.plan(r.layers.map((l) => {
+  const auto = Embroidery.autoParams(null, 'woven', null, 'line', 2.5);
+  return { rings: Embroidery.scaleRings(Embroidery.pathToRings(l.d, 0.3 / MM, true), MM), hex: l.thread, kind: 'line', name: l.label, p: { ...auto.params, ...over } };
+}), { trimMm: 3 });
+const jumps = (pat) => pat.ops.filter((o) => o.c === Embroidery.CMD.JUMP).length;
+
+test('Zeichnung: Grundwerte für Garn sind gröber, gültig und getrennt gespeichert', () => {
+  const polyLen = (r) => polysOf(r).reduce((s, p) => s + LW.polyLength(p), 0);
+  for (const st of Art.STYLES) {
+    for (const q of st.params) {
+      const def = Art.defOf(st.id, q, 'emb');
+      if (q.type === 'num') assert.ok(def >= q.min && def <= q.max, `${st.id}.${q.key}`);
+      assert.equal(Art.defOf(st.id, q, 'laser'), q.def);
+    }
+    assert.deepEqual(Object.keys(Art.paramsOf(st.id, null, 'emb')), st.params.map((q) => q.key));
+  }
+  for (const id of ['rows', 'spiral', 'oneline', 'hatch']) assert.ok(polyLen(render({ artStyle: id, artUse: 'emb' })) < 0.7 * polyLen(drawn(id)), id);
+  const all = { rows: { gap: 0.5 }, 'rows:garn': { gap: 2 } };
+  assert.equal(Art.paramsOf('rows', all).gap, 0.5);
+  assert.equal(Art.paramsOf('rows', all, 'emb').gap, 2);
+  // höchstens etwa eine Welle je mm, sonst sticht die Maschine nur noch Zickzack
+  for (const id of ['rows', 'loops', 'zigzag', 'spiral', 'loopspiral', 'zigzagspiral']) assert.ok(Art.paramsOf(id, null, 'emb').density <= 1 && Art.paramsOf(id, null, 'emb').gap >= 1.4, id);
+});
+
+test('Zeichnung: je Ebene eine Garnfarbe', () => {
+  const threads = (s, more) => render({ artUse: 'emb', ...s }, more).layers.map((l) => l.thread);
+  assert.deepEqual(threads({ artStyle: 'rows' }), ['#000000']);
+  assert.deepEqual(threads({ artStyle: 'rows', artLayers: 3 }), ['#000000', '#585858', '#b0b0b0']);
+  assert.deepEqual(threads({ artStyle: 'hatch', artCombine: 'stack', artExtra: ['rows', ''] }), ['#000000', '#585858']);
+  assert.deepEqual(threads({ artStyle: 'svg' }).sort(), ['#112233', '#aa0000'], 'Farben der SVG-Datei');
+});
+
+test('Zeichnung sticken: durchgehende Linien ohne Absetzen, Stiche in sinnvoller Länge', () => {
+  for (const id of ['rows', 'loops', 'zigzag', 'oneline', 'loopline']) {
+    const pat = stitch(render({ artStyle: id, artUse: 'emb', artStrokeMm: 0.4 }));
+    assert.ok(pat.stats.stitches > 50, `${id}: ${pat.stats.stitches} Stiche`);
+    assert.equal(jumps(pat), 1, `${id}: nur der Anfang`);
+    for (let i = 1; i < pat.ops.length; i++) {
+      const a = pat.ops[i - 1], b = pat.ops[i];
+      if (b.c === Embroidery.CMD.STITCH) assert.ok(Math.hypot(b.x - a.x, b.y - a.y) <= 27, `${id}: Stich ${i}`);
+    }
+  }
+});
+
+test('Zeichnung sticken: „Lücken übersticken“ spart Sprünge, mehrere Ebenen sind mehrere Garne', () => {
+  const r = render({ artStyle: 'hatch', artUse: 'emb', artStrokeMm: 0.4 });
+  assert.ok(jumps(stitch(r)) < 0.7 * jumps(stitch(r, { join: 0 })), `${jumps(stitch(r))} / ${jumps(stitch(r, { join: 0 }))}`);
+  assert.equal(stitch(render({ artStyle: 'rows', artLayers: 3, artUse: 'emb' })).threads.length, 3);
+  // Wellen (klassisch) setzen weiter ab wie bisher
+  assert.equal(Embroidery.autoParams(null, 'woven', null, 'line').params.join, 0);
+});
+
+test('Zeichnung: „Eine Linie“ ist ein Zug ohne lange Querstriche', () => {
+  const w = 300, h = 300, g = new Uint8ClampedArray(w * h).fill(150);
+  for (const [cx, cy, r] of [[50, 60, 40], [240, 50, 35], [60, 240, 45], [250, 230, 30], [150, 150, 20]]) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - cx, y - cy) < r) g[y * w + x] = 20;
+  for (const artSeed of [3, 4]) { // hier blieben Striche von 65 und 82 mm quer durchs Bild stehen
+    const polys = polysOf(Art.render({ gray: g, w, h, mmPerPx: 1 / 3, s: { artStyle: 'oneline', artStrokeMm: 0.15, artSeed, artStretch: false } }));
+    assert.equal(polys.length, 1);
+    const q = polys[0];
+    let longest = 0;
+    for (let i = 2; i < q.length; i += 2) longest = Math.max(longest, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]) / 3);
+    assert.ok(longest < 10, `längster Strich ${longest.toFixed(1)} mm`);
+  }
+});
+
+/* ---- Punktverteilung, Farbkarte, SVG-Lage ---- */
+
+test('Zeichnung: weit auseinanderliegende Punkte fehlen nirgends', () => {
+  const n = 600, mm = 1 / 6; // 100 × 100 mm
+  for (const dark of [0.2, 0.5]) {
+    const g = new Uint8ClampedArray(n * n).fill(Math.round(255 * (1 - dark)));
+    for (const id of ['shapes', 'tiles', 'dots']) {
+      const s = { artStyle: id, artUse: 'emb', artStrokeMm: 0.4, artStretch: false }, p = Art.paramsOf(id, null, 'emb');
+      const gap = Math.min(p.gapLight, p.gapDark / (1 - g[0] / 255) ** (p.contrast / 2 + 0.25)), want = 100 * 25 / (0.866 * gap * gap);
+      const quarter = [0, 0, 0, 0];
+      for (const q of polysOf(Art.render({ gray: g, w: n, h: n, mmPerPx: mm, s }))) quarter[Math.min(3, Math.floor((q[1] * 4) / n))]++;
+      for (const c of quarter) assert.ok(c > 0.7 * want && c < 1.4 * want, `${id} bei ${dark}: ${quarter} statt je ${want.toFixed(0)}`);
+    }
+  }
+});
+
+test('Farbkarte: auch ein Bild aus lauter verschiedenen Farben ergibt eine Karte', () => {
+  const w = 120, h = 120, px = new Uint8ClampedArray(4 * w * h);
+  for (let i = 0, v = 1; i < px.length; i++) { v = (v * 1103515245 + 12345) % 2147483648; px[i] = i % 4 === 3 ? 255 : v >> 16; }
+  const map = Art.encodeMap(px, w, h);
+  assert.ok(map.colors.length >= 1 && map.colors.every((c) => /^#[0-9a-f]{6}$/.test(c)));
+  assert.equal(Art.decodeMap(map, w, h).length, w * h);
+});
+
+test('SVG-Zeichnung liegt allein und kombiniert an derselben Stelle', () => {
+  const box = (s) => {
+    const v = LW.flatten(render({ artStyle: 'svg', artParams: { svg: { hatch: false, colors: false } }, ...s }).layers[0].d).flat();
+    const x = v.filter((_, i) => !(i & 1)), y = v.filter((_, i) => i & 1);
+    return [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+  };
+  const one = box({}), stack = box({ artCombine: 'stack', artExtra: ['hatch', ''] });
+  one.forEach((v, i) => assert.ok(Math.abs(v - stack[i]) < 0.02, `${one} / ${stack}`));
+  assert.ok(Math.abs(one[0] - 0.1 * W) < 0.02, `links bei ${one[0]}`);
+});

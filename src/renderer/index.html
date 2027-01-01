@@ -124,8 +124,7 @@
           <button data-value="vector" class="active" title="Flächen als Vektor (Logos, Schriften, Silhouetten)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8.5 15h-17z" fill="currentColor" stroke="none"/></svg><span>Fläche</span></button>
           <button data-value="edges" title="Kanten nachzeichnen – Linienzeichnung als Vektor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c3-8 6-11 8-8s4 1 8-6"/><path d="M4 21h16"/></svg><span>Linien</span></button>
           <button data-value="dither" title="Dithering für Fotos"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="6" cy="6" r="1.6"/><circle cx="12" cy="6" r="1.6"/><circle cx="18" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/><circle cx="12" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></g></svg><span>Foto</span></button>
-          <button data-value="sine" title="Sinuswellen-Schattierung: dunkle Stellen als dichte Wellen (Vektorlinien)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/><path d="M2 16c2.5-4 5-4 7.5 0s5 4 7.5 0 3.5-3 5-2"/></svg><span>Wellen</span></button>
-          <button data-value="art" title="Zeichnung: rund 40 Zeichenstile als Laserlinien – Striche, Schraffur, Spirale, Punkte, Netz, Kacheln"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M12 20c2-2 3 1 5 0s2-1 3-1"/></svg><span>Zeichnung</span></button>
+          <button data-value="art" title="Zeichnung: über 40 Zeichenstile als Linien – Striche, Schraffur, Wellen, Spirale, Punkte, Netz, Kacheln"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/><path d="M12 20c2-2 3 1 5 0s2-1 3-1"/></svg><span>Zeichnung</span></button>
           <button data-value="color" title="Farbflächen: je Farbe eine Ebene (Stickerei, mehrfarbige Gravur)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/></svg><span>Farben</span></button>
           <button data-value="relief" title="3D-Relief aus KI-Tiefenkarte (Graustufen)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6-9 4 5 3-4 7 8z"/></svg><span>Relief</span></button>
         </div>
@@ -507,95 +506,102 @@
         </div>
       </section>
 
-      <section class="group solo" data-mode="sine">
-        <h3>Wellen</h3>
-        <label class="field">
-          <span>Richtung</span>
-          <select data-key="sineDirection">
-            <option value="h">Waagrecht</option>
-            <option value="v">Senkrecht</option>
-          </select>
-        </label>
-        <label class="slider" title="Abstand der Wellen zueinander – weniger = mehr Zeilen und feinere Auflösung, aber längere Gravur">
-          <span>Linienabstand <output data-for="sineSpacingMm"></output></span>
-          <input type="range" data-key="sineSpacingMm" min="0.3" max="5" step="0.1" />
-        </label>
-        <label class="slider" title="Höhe der Wellen in Prozent des Linienabstands – 100 % = benachbarte Wellen berühren sich">
-          <span>Wellenhöhe <output data-for="sineAmplitude"></output></span>
-          <input type="range" data-key="sineAmplitude" min="0.05" max="0.6" step="0.01" />
-        </label>
-        <label class="slider" title="Wellen je mm an den dunkelsten Stellen">
-          <span>Wellendichte dunkel <output data-for="sineDensity"></output></span>
-          <input type="range" data-key="sineDensity" min="0.2" max="5" step="0.1" />
-        </label>
-        <label class="slider" title="Wellen je mm an den hellsten Stellen – 0 = gerade Linie">
-          <span>Wellendichte hell <output data-for="sineMinDensity"></output></span>
-          <input type="range" data-key="sineMinDensity" min="0" max="2" step="0.1" />
-        </label>
-        <label class="slider" title="Strichbreite für Vorschau und Rasterexporte (PNG/JPG/BMP). Im SVG bestimmt LightBurn die Breite über den Laserpunkt.">
-          <span>Strichbreite <output data-for="sineStrokeMm"></output></span>
-          <input type="range" data-key="sineStrokeMm" min="0.05" max="1" step="0.01" />
-        </label>
-        <label class="field">
-          <span>Auflösung (DPI)</span>
-          <input type="number" data-key="dpi" min="50" max="1200" step="1" />
-        </label>
-        <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen die volle Wellendichte"><input type="checkbox" data-key="sineNormalize" /> Kontrast automatisch strecken</label>
-        <label class="check" title="Auch rein weiße Stellen im Motiv bekommen keine Linie. Freigestellter Hintergrund bleibt immer leer."><input type="checkbox" data-key="sineSkipWhite" /> Weiße Flächen auslassen</label>
-        <p class="hint info">Jede Zeile des Bildes wird zu einer Sinuswelle, deren Dichte der Helligkeit folgt (Verfahren nach img2laser). Das SVG enthält offene Linien – in LightBurn die Ebene auf <b>Linie</b> stellen. Kontrast und Gamma unter „Bildanpassung“ wirken direkt auf die Wellendichte; mit Freistellen und „Weiße Flächen auslassen“ bleibt der Hintergrund leer.</p>
-      </section>
-
-      <section class="group solo" data-mode="art">
+      <section class="group solo" data-mode="art sine">
         <h3>Zeichnung</h3>
         <label class="field">
           <span id="art-style-label">Stil</span>
-          <select data-key="artStyle" id="art-style"></select>
+          <select id="art-style"></select>
         </label>
         <p class="hint" id="art-desc"></p>
         <p class="hint art-note" id="art-note" hidden></p>
-        <label class="field" title="Mehrere Stile in einem Bild: übereinander, nach Helligkeit oder nach den Farben einer Farbkarte">
-          <span>Stile kombinieren</span>
-          <select data-key="artCombine">
-            <option value="one">Nur ein Stil</option>
-            <option value="stack">Übereinander (bis zu drei)</option>
-            <option value="tones">Nach Helligkeit (dunkel, mittel, hell)</option>
-            <option value="map">Nach Farbkarte (bis zu sechs Bereiche)</option>
-          </select>
-        </label>
-        <div data-if="artCombine:map">
-          <div class="row">
-            <button type="button" class="btn btn-small" id="btn-art-map" title="Bild in der Form des Originals laden, in dem jeder Bereich eine eigene Farbe hat">Farbkarte laden…</button>
-            <button type="button" class="btn btn-small" id="btn-art-map-clear" title="Farbkarte entfernen">Entfernen</button>
-          </div>
-          <p class="hint" id="art-map-info"></p>
-        </div>
-        <div id="art-slots"></div>
-        <div id="art-params"></div>
-        <label class="slider" id="art-layers" data-if="artCombine:one" title="Linien nach der Helligkeit darunter auf mehrere Ebenen verteilen – jede bekommt eine eigene Farbe im SVG und im G-Code eine eigene Leistung">
-          <span>Ebenen nach Helligkeit <output data-for="artLayers"></output></span>
-          <input type="range" data-key="artLayers" min="1" max="6" step="1" />
-        </label>
-        <label class="slider" title="Strichbreite für Vorschau und Rasterexporte. Die Stile rechnen damit auch die Deckung aus: am besten die Breite deines Laserpunkts eintragen.">
-          <span>Strichbreite <output data-for="artStrokeMm"></output></span>
-          <input type="range" data-key="artStrokeMm" min="0.05" max="1" step="0.01" />
-        </label>
-        <label class="slider" title="Stellen, die heller sind, bekommen keine Linien">
-          <span>Weiß lassen <output data-for="artBlank"></output></span>
-          <input type="range" data-key="artBlank" min="0" max="0.5" step="0.01" />
-        </label>
-        <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen den vollen Umfang des Stils"><input type="checkbox" data-key="artStretch" /> Kontrast automatisch strecken</label>
-        <div class="row two">
-          <label class="field" title="Gleicher Wert = gleiche Zeichnung">
-            <span>Zufallswert</span>
-            <input type="number" data-key="artSeed" min="1" max="99999" step="1" />
+        <div data-mode="sine">
+          <label class="field">
+            <span>Richtung</span>
+            <select data-key="sineDirection">
+              <option value="h">Waagrecht</option>
+              <option value="v">Senkrecht</option>
+            </select>
+          </label>
+          <label class="slider" title="Abstand der Wellen zueinander – weniger = mehr Zeilen und feinere Auflösung, aber längere Gravur">
+            <span>Linienabstand <output data-for="sineSpacingMm"></output></span>
+            <input type="range" data-key="sineSpacingMm" min="0.3" max="5" step="0.1" />
+          </label>
+          <label class="slider" title="Höhe der Wellen in Prozent des Linienabstands – 100 % = benachbarte Wellen berühren sich">
+            <span>Wellenhöhe <output data-for="sineAmplitude"></output></span>
+            <input type="range" data-key="sineAmplitude" min="0.05" max="0.6" step="0.01" />
+          </label>
+          <label class="slider" title="Wellen je mm an den dunkelsten Stellen">
+            <span>Wellendichte dunkel <output data-for="sineDensity"></output></span>
+            <input type="range" data-key="sineDensity" min="0.2" max="5" step="0.1" />
+          </label>
+          <label class="slider" title="Wellen je mm an den hellsten Stellen – 0 = gerade Linie">
+            <span>Wellendichte hell <output data-for="sineMinDensity"></output></span>
+            <input type="range" data-key="sineMinDensity" min="0" max="2" step="0.1" />
+          </label>
+          <label class="slider" title="Strichbreite für Vorschau und Rasterexporte (PNG/JPG/BMP). Im SVG bestimmt LightBurn die Breite über den Laserpunkt.">
+            <span>Strichbreite <output data-for="sineStrokeMm"></output></span>
+            <input type="range" data-key="sineStrokeMm" min="0.05" max="1" step="0.01" />
           </label>
           <label class="field">
             <span>Auflösung (DPI)</span>
             <input type="number" data-key="dpi" min="50" max="1200" step="1" />
           </label>
+          <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen die volle Wellendichte"><input type="checkbox" data-key="sineNormalize" /> Kontrast automatisch strecken</label>
+          <label class="check" title="Auch rein weiße Stellen im Motiv bekommen keine Linie. Freigestellter Hintergrund bleibt immer leer."><input type="checkbox" data-key="sineSkipWhite" /> Weiße Flächen auslassen</label>
+          <p class="hint info">Jede Zeile des Bildes wird zu einer Sinuswelle, deren Dichte der Helligkeit folgt (Verfahren nach img2laser). Das SVG enthält offene Linien – in LightBurn die Ebene auf <b>Linie</b> stellen. Kontrast und Gamma unter „Bildanpassung“ wirken direkt auf die Wellendichte; mit Freistellen und „Weiße Flächen auslassen“ bleibt der Hintergrund leer.</p>
         </div>
-        <button type="button" class="btn btn-small" id="btn-art-seed" title="Andere Zufallsverteilung der Striche und Punkte">Neu würfeln</button>
-        <p class="hint info">Jeder Stil hat eigene Regler, alle Maße sind mm in der Ausgabe. Das SVG enthält offene Linien – in LightBurn die Ebenen auf <b>Linie</b> stellen. Kontrast, Gamma und Freistellen unter „Vorbereitung“ wirken direkt auf die Zeichnung; die Ansicht <b>Angepasst</b> zeigt das Bild, nach dem gezeichnet wird. Für eine <b>Farbkarte</b> das Bild in einem Malprogramm kopieren und die Bereiche mit bis zu sechs kräftigen Farben übermalen. Stickdateien gibt es in diesem Modus nicht.</p>
+        <div data-mode="art">
+          <label class="field" title="Garn ist dicker als ein Laserstrahl: mit „Garn“ bekommen alle Stile weitere Abstände, ruhigere Wellen und längere Striche. Laser und Garn merken sich ihre Regler getrennt. Beim Umschalten der Presets zwischen Lasern und Sticken stellt sich das von selbst um.">
+            <span>Grundwerte für</span>
+            <select data-key="artUse">
+              <option value="laser">Laser (fein)</option>
+              <option value="emb">Garn (Sticken)</option>
+            </select>
+          </label>
+          <label class="field" title="Mehrere Stile in einem Bild: übereinander, nach Helligkeit oder nach den Farben einer Farbkarte">
+            <span>Stile kombinieren</span>
+            <select data-key="artCombine">
+              <option value="one">Nur ein Stil</option>
+              <option value="stack">Übereinander (bis zu drei)</option>
+              <option value="tones">Nach Helligkeit (dunkel, mittel, hell)</option>
+              <option value="map">Nach Farbkarte (bis zu sechs Bereiche)</option>
+            </select>
+          </label>
+          <div data-if="artCombine:map">
+            <div class="row">
+              <button type="button" class="btn btn-small" id="btn-art-map" title="Bild in der Form des Originals laden, in dem jeder Bereich eine eigene Farbe hat">Farbkarte laden…</button>
+              <button type="button" class="btn btn-small" id="btn-art-map-clear" title="Farbkarte entfernen">Entfernen</button>
+            </div>
+            <p class="hint" id="art-map-info"></p>
+          </div>
+          <div id="art-slots"></div>
+          <div id="art-params"></div>
+          <label class="slider" id="art-layers" data-if="artCombine:one" title="Linien nach der Helligkeit darunter auf mehrere Ebenen verteilen – jede bekommt eine eigene Farbe im SVG und im G-Code eine eigene Leistung">
+            <span>Ebenen nach Helligkeit <output data-for="artLayers"></output></span>
+            <input type="range" data-key="artLayers" min="1" max="6" step="1" />
+          </label>
+          <label class="slider" title="Strichbreite für Vorschau und Rasterexporte. Die Stile rechnen damit auch die Deckung aus: am besten die Breite deines Laserpunkts eintragen, zum Sticken die Garnstärke (etwa 0,4 mm).">
+            <span>Strichbreite <output data-for="artStrokeMm"></output></span>
+            <input type="range" data-key="artStrokeMm" min="0.05" max="1" step="0.01" />
+          </label>
+          <label class="slider" title="Stellen, die heller sind, bekommen keine Linien">
+            <span>Weiß lassen <output data-for="artBlank"></output></span>
+            <input type="range" data-key="artBlank" min="0" max="0.5" step="0.01" />
+          </label>
+          <label class="check" title="Hellste und dunkelste Stelle des Bildes nutzen den vollen Umfang des Stils"><input type="checkbox" data-key="artStretch" /> Kontrast automatisch strecken</label>
+          <div class="row two">
+            <label class="field" title="Gleicher Wert = gleiche Zeichnung">
+              <span>Zufallswert</span>
+              <input type="number" data-key="artSeed" min="1" max="99999" step="1" />
+            </label>
+            <label class="field">
+              <span>Auflösung (DPI)</span>
+              <input type="number" data-key="dpi" min="50" max="1200" step="1" />
+            </label>
+          </div>
+          <button type="button" class="btn btn-small" id="btn-art-seed" title="Andere Zufallsverteilung der Striche und Punkte">Neu würfeln</button>
+          <p class="hint info">Jeder Stil hat eigene Regler, alle Maße sind mm in der Ausgabe. Das SVG enthält offene Linien – in LightBurn die Ebenen auf <b>Linie</b> stellen. Kontrast, Gamma und Freistellen unter „Vorbereitung“ wirken direkt auf die Zeichnung; die Ansicht <b>Angepasst</b> zeigt das Bild, nach dem gezeichnet wird. Für eine <b>Farbkarte</b> das Bild in einem Malprogramm kopieren und die Bereiche mit bis zu sechs kräftigen Farben übermalen. <b>Sticken:</b> jede Ebene wird ein Garn im Steppstich. Durchgehende Linien („Eine Linie“, „Wellenzeilen“, Spiralen) sticken sich am ruhigsten, Punkte, Raster und Kacheln setzen zu oft ab.</p>
+        </div>
       </section>
 
       <section class="group solo" data-mode="color">
@@ -955,11 +961,11 @@
             <label class="check"><input type="checkbox" data-key="fmtJpg" /> JPG</label>
             <label class="check"><input type="checkbox" data-key="fmtBmp" /> BMP</label>
             <label class="check" title="G-Code für GRBL-Laser (LaserGRBL, UGS, LightBurn …) mit Leistung und Tempo aus „G-Code“ – in allen Modi"><input type="checkbox" data-key="fmtGcode" /> G-Code (GRBL)</label>
-            <label class="check" title="Stickdatei für Brother-, Babylock- und Bernette-Maschinen (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtPes" /> PES (Sticken)</label>
-            <label class="check" title="Stickdatei im Tajima-Format, liest fast jede Stickmaschine – ohne Farben (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtDst" /> DST (Sticken)</label>
-            <label class="check" title="Stickdatei im Melco-Format – direkt für Melco DesignShop und Melco-Maschinen. Dazu eine INF-Datei mit den Farben (DesignShop ab Version 12). Modi Fläche, Linien, Wellen, Farben"><input type="checkbox" data-key="fmtExp" /> EXP (Sticken)</label>
-            <label class="check" title="Stickdatei für Janome- und Elna-Maschinen, mit den nächstliegenden Janome-Garnen (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtJef" /> JEF (Sticken)</label>
-            <label class="check" title="Stickdatei für Husqvarna-Viking- und Pfaff-Maschinen, mit den genauen Farben (Modi Fläche, Linien, Wellen, Farben)"><input type="checkbox" data-key="fmtVp3" /> VP3 (Sticken)</label>
+            <label class="check" title="Stickdatei für Brother-, Babylock- und Bernette-Maschinen (Modi Fläche, Linien, Zeichnung, Farben)"><input type="checkbox" data-key="fmtPes" /> PES (Sticken)</label>
+            <label class="check" title="Stickdatei im Tajima-Format, liest fast jede Stickmaschine – ohne Farben (Modi Fläche, Linien, Zeichnung, Farben)"><input type="checkbox" data-key="fmtDst" /> DST (Sticken)</label>
+            <label class="check" title="Stickdatei im Melco-Format – direkt für Melco DesignShop und Melco-Maschinen. Dazu eine INF-Datei mit den Farben (DesignShop ab Version 12). Modi Fläche, Linien, Zeichnung, Farben"><input type="checkbox" data-key="fmtExp" /> EXP (Sticken)</label>
+            <label class="check" title="Stickdatei für Janome- und Elna-Maschinen, mit den nächstliegenden Janome-Garnen (Modi Fläche, Linien, Zeichnung, Farben)"><input type="checkbox" data-key="fmtJef" /> JEF (Sticken)</label>
+            <label class="check" title="Stickdatei für Husqvarna-Viking- und Pfaff-Maschinen, mit den genauen Farben (Modi Fläche, Linien, Zeichnung, Farben)"><input type="checkbox" data-key="fmtVp3" /> VP3 (Sticken)</label>
           </div>
         </section>
 
@@ -1016,7 +1022,7 @@
           <p class="hint info">Der G-Code enthält das ganze Ergebnis: Linien fährt der Laser nach, Flächen und Bilder Zeile für Zeile, Leerwege ohne Leistung. Leistung und Tempo hängen vom Laser und Material ab – <b>erst an einem Reststück testen</b> (Zahnrad oben rechts → Testvorlagen). Voraussetzung ist GRBL im Lasermodus ($32=1). In der Ebenenliste hat jede Ebene eigene Werte; 0 Durchgänge lassen sie aus. LightBurn bekommt über „An LightBurn senden“ weiterhin das SVG.</p>
         </section>
 
-        <section class="group" id="emb-group" data-mode="vector edges sine color">
+        <section class="group" id="emb-group" data-mode="vector edges sine art color">
           <h3>Stickdatei</h3>
           <label class="field" title="Bestimmt die Grundwerte der Automatik: Dichte, Stichlänge, Zugausgleich und Unterlage">
             <span>Stoff</span>

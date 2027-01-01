@@ -493,16 +493,58 @@ Offene Linien und große geschlossene Linien bleiben unverändert.
 2. **Eigene Ebenenwerte trafen die falsche Ebene** (`gcode.js`, `layerSettings`). **So tritt es auf:** „Ton 1/4“ auf
    0 Durchgänge, dann nur noch eine Ebene. **Folgen:** leerer G-Code, Liste und Zurücksetzen ausgeblendet. **Lösung:**
    Werte hängen am Namen der Ebene; eine einzelne Ebene mit eigenen Werten bleibt sichtbar.
-3. **Weiße Farbflächen wurden gelasert** (`gcode.js`). **So tritt es auf:** Modus Farben mit Hintergrund. **Lösung:** Fast
-   weiße Flächen haben 0 Durchgänge, Graustufen-Ebenen bekommen ihren Anteil der Leistung.
-4. **„Einzelner Punkt“ zu kurz** (`art.js`). **Folgen:** Wege um 0,002 mm, es wurde nichts graviert. **Lösung:** 0,1 mm.
-5. **Ausgeblendete SVG-Teile wurden gezeichnet** (`svg-geo.js`): `display`, `opacity` und `visibility` über Gruppen, Stil oder
-   Klasse. **Lösung:** berechnete Werte aller Gruppen darum prüfen.
-6. **Stil am Wurzelelement ging verloren** (`svg-geo.js`). **Folgen:** schwarze Fläche statt blauer Linie. **Lösung:** Nur die
-   Lage wird überschrieben.
-7. **Füllregel nicht beachtet** (`linework.js`, `hatch`). **Folgen:** Löcher bei überlappenden Teilpfaden. **Lösung:** `nonzero`.
-8. **„Auto“ beim Schwellwert sah die Filter nicht** (`app.js`). **Lösung:** rechnet mit dem gefilterten Bild.
-9. **Filter-Vorschau nach „Abbrechen“ veraltet** (`app.js`). **Lösung:** Sie wird kurz danach neu gerechnet.
+3. **Weiße Farbflächen wurden gelasert** (`gcode.js`). **So tritt es auf:** Modus Farben mit Hintergrund, Export als G-Code.
+   **Folgen:** Der Laser fuhr auch die weißen Flächen mit voller Leistung ab. **Lösung:** Fast weiße Flächen haben
+   0 Durchgänge, Graustufen-Ebenen bekommen ihren Anteil der Leistung.
+4. **„Einzelner Punkt“ zu kurz** (`art.js`). **So tritt es auf:** Stil „Punkte (Stippling)“ mit Punktform „einzelner Punkt“.
+   **Folgen:** Wege um 0,002 mm, es wurde nichts graviert. **Lösung:** 0,1 mm.
+5. **Ausgeblendete SVG-Teile wurden gezeichnet** (`svg-geo.js`). **So tritt es auf:** „SVG-Zeichnung“ mit einer Datei, in der
+   Teile über `display`, `opacity` oder `visibility` ausgeblendet sind, auch über Gruppen, Stil oder Klasse. **Folgen:**
+   Unsichtbare Hilfslinien und Ebenen wurden mitgelasert. **Lösung:** berechnete Werte aller Gruppen darum prüfen.
+6. **Stil am Wurzelelement ging verloren** (`svg-geo.js`). **So tritt es auf:** „SVG-Zeichnung“ mit Farbe und Linie im
+   `style` des `<svg>`-Elements. **Folgen:** schwarze Fläche statt blauer Linie. **Lösung:** Nur die Lage wird überschrieben.
+7. **Füllregel nicht beachtet** (`linework.js`, `hatch`). **So tritt es auf:** „SVG-Zeichnung“ mit Flächen aus überlappenden
+   Teilpfaden. **Folgen:** Löcher in der Schraffur. **Lösung:** `nonzero`, wenn die Datei nichts anderes angibt.
+8. **„Auto“ beim Schwellwert sah die Filter nicht** (`app.js`). **So tritt es auf:** Modus Fläche, Filter einschalten, dann
+   „Auto“. **Folgen:** Der Schwellwert passte zum ungefilterten Bild, Flächen liefen zu oder verschwanden. **Lösung:** rechnet
+   mit dem gefilterten Bild.
+9. **Filter-Vorschau nach „Abbrechen“ veraltet** (`app.js`). **So tritt es auf:** Filterregler ändern und gleich Esc drücken.
+   **Folgen:** Die kleine Vorschau zeigte den vorigen Stand. **Lösung:** Sie wird kurz danach neu gerechnet.
+
+## Zweites Review (PR Zeichnung sticken, vor der Veröffentlichung) – ✅ behoben
+1. **Maschinenwerte sprangen weiterhin zurück** (`app.js`, `keepGcode`). **So tritt es auf:** Historie-Eintrag oder eigenes
+   Preset aus dieser Version laden, danach wurde „S bei 100 %“ geändert. **Folgen:** Einträge speichern alle G-Code-Werte, auch
+   nie eingestellte; aus 255 wurde wieder 1000 und der Laser lief mit voller Leistung. **Lösung:** S-Wert, Lasermodus,
+   Nullpunkt und Leerweg gehören zur Maschine und kommen immer aus den aktuellen Einstellungen.
+2. **Punkte fehlten oben und an hellen Stellen** (`art.js`, `points`). **So tritt es auf:** Punkt-Stile, „Eine Linie“ und
+   „Schlaufenlinie“ mit großem Punktabstand, vor allem mit den Grundwerten für Garn. **Folgen:** Die Fehlerdiffusion brauchte
+   hunderte Zeilen Anlauf; helle Bilder blieben oben oder ganz leer. **Lösung:** Schwelle je nach Dichte, bei großem Abstand
+   ein gröberes Raster.
+3. **Titel der Testvorlage neben dem Werkstück** (`testsheet.js`). **So tritt es auf:** Ausrichtungstest, Höhe unter etwa 25 mm.
+   **Folgen:** Der Laser fuhr bis 2 mm über den Rand und den Nullpunkt hinaus. **Lösung:** Schrift wird kleiner oder entfällt.
+4. **Leeres Zahlenfeld galt als 0** (`app.js`, `bindControls`). **So tritt es auf:** G-Code-Leistung oder Durchgänge zum
+   Schneiden löschen, um neu zu tippen. **Folgen:** 0 % Leistung bzw. keine Schnittlinie im G-Code. **Lösung:** Leere Felder
+   ändern nichts und zeigen beim Verlassen wieder den geltenden Wert.
+5. **Sehr bunte Farbkarte ohne Wirkung und Meldung** (`art.js`, `encodeMap`). **So tritt es auf:** Farbkarte, in der keine Farbe
+   0,3 % der Fläche erreicht. **Folgen:** Fehler im Hintergrund, die Karte fehlte. **Lösung:** Die häufigste Farbe zählt immer,
+   andere Fehler werden gemeldet.
+6. **„Angepasst“ nach „Abbrechen“ veraltet** (`app.js`, `refreshLook`). **So tritt es auf:** Esc, während die Ansicht rechnet.
+   **Folgen:** altes oder leeres Bild bis zum Wechsel der Ansicht. **Lösung:** Sie wird kurz danach neu gerechnet.
+7. **„SVG-Zeichnung“ kombiniert leicht verschoben** (`art.js`, `render`). **So tritt es auf:** zusammen mit anderen Stilen.
+   **Folgen:** Versatz um einen halben Bildpunkt gegenüber dem Stil allein. **Lösung:** gleiche Umrechnung für beide Fälle.
+
+## „Eine Linie“ mit langen Querstrichen – ✅ behoben
+
+**Ort:** `src/renderer/art.js` (`route`)
+
+**So tritt es auf:** Modus Zeichnung, Stil „Eine Linie“ (auch „Schlaufenlinie“) bei einem Foto mit großen hellen Flächen.
+Entkreuzen allein (2-opt) bleibt in Anordnungen stecken, in denen zwei weit entfernte Punkte verbunden sind.
+
+**Folgen:** Einzelne gerade Striche quer durchs Bild, oft mitten durchs Gesicht. Im Test bis 36 mm (Foto) bzw. 82 mm
+(Testbild) bei 100 mm Breite.
+
+**Lösung:** Danach folgen Lin-Kernighan-Schritte, beginnend bei den längsten Strichen. Längster Strich in denselben Tests
+unter 8 mm, die Linie ist insgesamt 2–3 % kürzer; die Rechenzeit steigt um weniger als eine Sekunde.
 
 ## Geprüft, kein Problem
 

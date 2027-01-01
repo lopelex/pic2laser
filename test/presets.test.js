@@ -20,6 +20,7 @@ const part = (from, to) => {
 };
 const { DEFAULTS, BUILTIN_PRESETS: presets } = vm.runInNewContext(`
   ${part('const DEFAULTS = Object.freeze({', '\n});')}
+  ${part('const EMB_ART = ', ';\n')}
   ${part('const EMB_LOGO = ', ';\n')}
   ${part('const presetFilter = ', ';\n')}
   ${part('const BUILTIN_PRESETS = [', '\n];')}
@@ -55,7 +56,10 @@ test('Vorlagen: Zeichenstile und ihre Regler gibt es', () => {
   const styles = new Map(Art.STYLES.map((s) => [s.id, s]));
   for (const { name, settings: s } of presets.filter((p) => p.settings.mode === 'art')) {
     for (const id of [s.artStyle, ...(s.artExtra || [])].filter(Boolean)) assert.ok(styles.has(id), `${name}: ${id}`);
-    for (const [id, values] of Object.entries(s.artParams || {})) {
+    for (const [key, values] of Object.entries(s.artParams || {})) {
+      // „[Stil]:garn“ gilt nur fürs Sticken – sonst liefen die Werte ins Leere
+      const id = key.replace(/:garn$/, '');
+      assert.equal(key, Art.paramKey(id, s.artUse || 'laser'), `${name}: ${key}`);
       for (const [k, v] of Object.entries(values)) {
         const q = styles.get(id).params.find((x) => x.key === k);
         assert.ok(q, `${name}: ${id}.${k}`);
@@ -63,6 +67,17 @@ test('Vorlagen: Zeichenstile und ihre Regler gibt es', () => {
       }
     }
   }
+});
+
+test('Vorlagen: Zeichnungen zum Sticken nutzen die Grundwerte für Garn', () => {
+  const list = presets.filter((p) => p.settings.mode === 'art' && p.group.startsWith('Stickerei'));
+  assert.ok(list.length >= 4);
+  for (const { name, settings: s } of list) {
+    assert.equal(s.artUse, 'emb', name);
+    assert.ok(s.fmtPes && s.widthMm, name);
+    assert.ok(!Art.garnBad(s.artStyle), name);
+  }
+  for (const p of presets.filter((x) => x.settings.mode === 'art' && !x.group.startsWith('Stickerei'))) assert.ok(!p.settings.artUse, p.name);
 });
 
 test('Vorlagen: Anzahl stimmt mit Handbuch und FUNCTION.md überein', () => {
