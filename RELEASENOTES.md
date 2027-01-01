@@ -5,6 +5,30 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.33.0 – 01.01.2027
+
+### Neu
+- **Modus „Zeichnung“:** 43 Zeichenstile machen aus einem Bild Linien – Kritzeln, Schraffur, Spirale, eine einzige
+  Linie, Punkte, Mosaik und mehr. Stile lassen sich übereinander, nach Helligkeit oder nach Farben kombinieren.
+  Geladene SVG-Dateien werden auf Wunsch direkt aus ihren Pfaden nachgezeichnet.
+- **Zeichnungen sticken:** Jede Zeichnung gibt es auch als Stickdatei (PES, DST, EXP, JEF, VP3) mit Stichvorschau
+  und einer Garnfarbe je Ebene. „Grundwerte für Laser | Garn“ stellt passende Abstände ein. Stile, die zu oft
+  absetzen, bekommen einen Hinweis.
+- **Filter mit Vorschau:** 13 Filter unter „Vorbereitung → Filter“, am eigenen Bild ausgesucht und in beliebiger
+  Reihenfolge, zum Beispiel Tonwertkorrektur, Tonstufen, Unscharf maskieren und Kanten finden.
+- **G-Code für GRBL-Laser:** Export in allen Modi mit Leistung, Tempo und Durchgängen je Ebene und geschätzter
+  Laserzeit. Bitte zuerst auf einem Reststück testen.
+- **Testvorlagen (⚙):** Ausrichtungstest und Linienabstandstest als SVG, G-Code oder direkt an LightBurn.
+- **Zwei neue Ansichten:** „Überlagert“ legt das Ergebnis über das blasse Original, „Angepasst“ zeigt das Bild nach
+  Freistellen, Filtern und Bildanpassung in Farbe.
+- **29 neue Presets**, zum Beispiel Linolschnitt, Comic-Raster, Pop-Art, Skizze mit Schatten und „Porträt als eine
+  Linie“ zum Sticken. Insgesamt sind es jetzt 113.
+
+### Geändert
+- **„Wellen“ ist jetzt ein Zeichenstil:** Der Knopf entfällt, den Stil gibt es unter „Zeichnung“ als „Wellen
+  (klassisch)“. Gespeicherte Presets und die Historie liefern dasselbe Ergebnis wie vorher.
+- Die **Starttour** und das **Handbuch** erklären die neuen Funktionen.
+
 ## 1.32.5 – 31.12.2026
 
 ### Verbessert
