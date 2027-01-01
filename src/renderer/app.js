@@ -94,7 +94,7 @@ const DEFAULTS = Object.freeze({
   depthRes: '518',
   depthModel: 'small', // 'small' (Apache-2.0), 'base' / 'large' (CC BY-NC 4.0)
   reliefTransparent: false,
-  // Wellen (Sinuswellen-Schattierung)
+  // Wellen (Sinuswellen-Schattierung) – intern ein eigener Modus 'sine', in der Oberfläche der Stil „Wellen (klassisch)“ der Zeichnung
   sineSpacingMm: 1.2, // Abstand der Wellen
   sineAmplitude: 0.4, // Ausschlag als Anteil des Abstands (0,5 = Wellen berühren sich)
   sineDensity: 1.5, // Wellen je mm bei Schwarz
@@ -107,7 +107,8 @@ const DEFAULTS = Object.freeze({
   filters: [],
   // Zeichnung (Zeichenstile, siehe art.js)
   artStyle: 'wander',
-  artParams: {}, // { [Stil]: { [Regler]: Wert } } – nur, was von den Vorgaben abweicht
+  artUse: 'laser', // Grundwerte der Stile: 'laser' = fein, 'emb' = gröber, für Garn (siehe GARN in art.js)
+  artParams: {}, // { [Stil]: { [Regler]: Wert } } – nur, was von den Vorgaben abweicht; fürs Sticken unter „[Stil]:garn“
   artCombine: 'one', // 'one' = ein Stil, 'stack' = übereinander, 'tones' = je Helligkeitsbereich, 'map' = je Farbe der Farbkarte
   artExtra: ['hatch', 'dots', 'rings', 'cells', 'spiral'], // weitere Stile (stack/tones: zwei, map: fünf); '' = leer
   artLayers: 1, // ein Stil: Linien nach Helligkeit auf so viele Ebenen verteilen
@@ -220,7 +221,7 @@ const MODE_HINTS = {
   edges: 'Zeichnet die Kanten und Randkonturen des Bildes als Linien nach – ergibt eine Strichzeichnung als Vektor. In LightBurn als Füllung (Fill) gravieren.',
   color: 'Zerlegt das Bild in wenige Farbflächen – je Farbe eine eigene Ebene im SVG. Für Stickerei (Ink/Stitch, Hatch, Wilcom …) und Laser mit mehreren Farben/Ebenen.',
   sine: 'Zeichnet das Bild mit Sinuswellen: dunkle Stellen ergeben dichte Wellen, helle flache Linien. Ergebnis sind Vektorlinien – in LightBurn im Modus Linie (Line) gravieren.',
-  art: 'Zeichnet das Bild mit Laserlinien in einem von vielen Stilen: Kritzelstriche, Schraffur, Spirale, Punkte, Netz, Kacheln … Ergebnis sind Vektorlinien – in LightBurn im Modus Linie (Line) gravieren oder als G-Code speichern.',
+  art: 'Zeichnet das Bild mit Linien in einem von vielen Stilen: Kritzelstriche, Schraffur, Wellen, Spirale, Punkte, Netz, Kacheln … Zum Lasern als Vektorlinien – in LightBurn im Modus Linie (Line) gravieren oder als G-Code speichern –, zum Sticken als Steppstich.',
   relief: 'Erzeugt per KI eine Tiefenkarte des Fotos als Graustufenbild – für 3D-Reliefgravur in Holz (Laserleistung bestimmt die Tiefe).',
   dither: 'Ideal für Fotos. Graustufen werden in Punktmuster umgewandelt. Für LightBurn am besten zusätzlich PNG/BMP exportieren und als Bild im Modus „Passthrough" gravieren.',
 };
@@ -303,7 +304,9 @@ const brushActive = (s) => !!s.lightOn && Array.isArray(s.lightStrokes)
   && s.lightStrokes.some((st) => brushVal(s, st.m, 'Strength') > 0);
 const outputPrefs = (s) => Object.fromEntries(Object.keys(DEFAULTS).filter(isOutputKey).map((k) => [k, s[k]]));
 const laserFormats = (s) => s.fmtSvg || s.fmtPng || s.fmtJpg || s.fmtBmp || s.fmtGcode;
-const EMB_MODES = ['vector', 'edges', 'color', 'sine']; // Modi mit Stickdatei
+const EMB_MODES = ['vector', 'edges', 'color', 'sine', 'art']; // Modi mit Stickdatei
+const ART_STROKE = { laser: 0.15, emb: 0.4 }; // Strichbreite der Zeichnung: Laserpunkt bzw. Garn
+const EMB_ART_JOIN = 2.5; // Zeichnung sticken: Lücken bis so viele mm übersticken, statt abzusetzen
 /**
  * Stickdatei möglich: nur in Modi mit Vektorflächen bzw. -linien (nicht Foto/Relief) – oder bei einer
  * Vereinigung, die als Vektor nachgezeichnet sein kann. Sonst gelten die Stickformate als abgewählt (die Haken
@@ -421,7 +424,7 @@ const LINE_HINTS = {
   teed: 'Kantendetektor: feine, durchgehende Umrisse. Zeichnet auch Strukturen wie Stoff oder Holzmaserung mit – ggf. vorher freistellen.',
 };
 
-/** Stickformate im Modus Foto, Zeichnung und Relief ausgegraut (dort entsteht keine Stickdatei), Stickeinstellungen nur mit einem Stickformat. */
+/** Stickformate im Modus Foto und Relief ausgegraut (dort entsteht keine Stickdatei), Stickeinstellungen nur mit einem Stickformat. */
 function syncEmbFormats() {
   const s = state.settings;
   for (const el of $$(EMB_FMT_KEYS.map((k) => `[data-key="${k}"]`).join(', '))) {
@@ -442,15 +445,16 @@ function syncControls() {
     const key = out.dataset.for;
     out.textContent = FORMATTERS[key] ? FORMATTERS[key](s[key]) : s[key];
   }
-  // Modus ohne Stickdatei (Foto, Zeichnung, Relief) gewählt, z. B. aus der Historie: zurück zu den Laser-Presets
+  // Modus ohne Stickdatei (Foto, Relief) gewählt, z. B. aus der Historie: zurück zu den Laser-Presets
   if (presetTab() === 'emb' && !EMB_MODES.includes(s.mode)) {
     ui.presetTab = 'laser';
     saveUi();
     renderPresets();
   }
   for (const btn of $$('#mode button')) {
-    btn.classList.toggle('active', btn.dataset.value === s.mode);
-    // Presets „Sticken“: Foto, Zeichnung und Relief ausgegraut
+    // „Wellen (klassisch)“ ist ein Stil der Zeichnung
+    btn.classList.toggle('active', btn.dataset.value === (s.mode === 'sine' ? 'art' : s.mode));
+    // Presets „Sticken“: Foto und Relief ausgegraut
     btn.disabled = presetTab() === 'emb' && !EMB_MODES.includes(btn.dataset.value);
     if (btn.dataset.tip === undefined) btn.dataset.tip = btn.title;
     btn.title = btn.disabled ? 'Liefert keine Stickdatei – zum Lasern oben bei den Presets auf „Lasern“ umschalten' : btn.dataset.tip;
@@ -737,7 +741,7 @@ function refreshStages() {
     const id = stage.dataset.stage;
     stage.hidden = ![...stage.querySelectorAll('.stage-body > .group')].some((g) => !g.hidden);
     if (id === 'mode' && !stage.hidden) {
-      // Titel = Abschnitt des gewählten Modus (Linien, Wellen, Farben …)
+      // Titel = Abschnitt des gewählten Modus (Linien, Zeichnung, Farben …)
       const h3 = stage.querySelector('.stage-body > .group:not([hidden]) > h3');
       stage.querySelector('.stage-title').textContent = h3?.firstChild?.textContent.trim() || 'Modus';
     }
@@ -802,6 +806,8 @@ function setSetting(key, value) {
   // Wechsel zwischen Graustufen und Farbe: die Bearbeitungen hängen an Farben der jeweils anderen
   // Trennung und würden sonst zufällig auf eine andere Ebene treffen
   if (key === 'colorPalette' && (value === 'gray') !== (state.settings.colorPalette === 'gray')) state.settings.colorEdits = [];
+  // Zeichnung: Strichbreite mit umstellen, solange sie noch auf der Vorgabe steht
+  if (key === 'artUse' && value !== state.settings.artUse && state.settings.artStrokeMm === ART_STROKE[state.settings.artUse]) state.settings.artStrokeMm = ART_STROKE[value];
   state.settings[key] = value;
   if (PERSP_KEYS.includes(key)) perspChanged(key);
   persistSettings();
@@ -851,7 +857,7 @@ function bindControls() {
   });
 
   for (const btn of $$('#mode button')) {
-    btn.addEventListener('click', () => setSetting('mode', btn.dataset.value));
+    btn.addEventListener('click', () => (btn.dataset.value === 'art' ? enterArtMode() : setSetting('mode', btn.dataset.value)));
   }
   $('#btn-clear-seeds').addEventListener('click', () => setSetting('bgSeeds', []));
   $('#btn-clear-sam').addEventListener('click', () => setSetting('samPoints', []));
@@ -954,6 +960,8 @@ function bindControls() {
 
 // Mitgelieferte Vorlagen, gegliedert nach Art des Eingangsbilds
 // (nur die Abweichungen von den Standardwerten; Ausgabegröße und Exportformate bleiben erhalten)
+/** Gemeinsame Einstellungen der Stickerei-Vorlagen mit Zeichenstilen: Grundwerte für Garn, PES-Export. */
+const EMB_ART = { mode: 'art', artUse: 'emb', artStrokeMm: 0.4, fmtPes: true };
 /** Gemeinsame Einstellungen der Stickerei-Vorlagen: Farbflächen auf Brother-Garne, PES-Export. */
 const EMB_LOGO = { mode: 'color', colorCount: 0, colorPalette: 'brother', colorSmoothMm: 0.3, colorSkipBg: true, workRes: 2000, alphaMax: 1.1, fmtPes: true };
 
@@ -1487,6 +1495,27 @@ const BUILTIN_PRESETS = [
     desc: 'Dunkle Flächen einer Grafik oder eines Schattenrisses werden mit gleichmäßigen Wellen gefüllt, Weiß bleibt leer, 100 mm breit – leichter Stickeffekt statt schwerer Füllung.',
     settings: { mode: 'sine', sineSkipWhite: true, sineSpacingMm: 1.5, sineAmplitude: 0.45, sineDensity: 1, contrast: 40, blur: 0.3, widthMm: 100, fmtPes: true },
   },
+  // Zeichenstile mit den Grundwerten für Garn (artUse 'emb'): vor allem durchgehende Linien, damit die Maschine kaum absetzt
+  {
+    group: 'Stickerei – Zeichnung', name: 'Stickerei – Porträt als eine Linie',
+    desc: 'Porträt freigestellt als eine einzige durchgehende Linie im Steppstich, 120 mm breit, ca. 5.000–9.000 Stiche, fast ohne Fadenschnitt. Wirkt mit etwas Abstand am besten; das Gesicht möglichst groß ins Bild nehmen.',
+    settings: { ...EMB_ART, artStyle: 'oneline', artParams: { 'oneline:garn': { gapDark: 0.7, gapLight: 2, contrast: 2.2, round: 0.4 } }, bgRemove: 'modnet', maskLargest: true, contrast: 20, gamma: 0.7, faceBoost: true, faceStrength: 0.8, mouthStrength: 0.8, noseStrength: 0.4, chinStrength: 0.3, widthMm: 120 },
+  },
+  {
+    group: 'Stickerei – Zeichnung', name: 'Stickerei – Haustier als Kritzelzeichnung',
+    desc: 'Tier freigestellt (BEN2, Download ca. 131 MB) mit lockeren Strichen gekritzelt, Augen und Umrisse betont, 110 mm breit, ca. 7.000 Stiche. Die Maschine setzt etwa hundertmal ab.',
+    settings: { ...EMB_ART, artStyle: 'edges', artParams: { 'edges:garn': { max: 4 } }, bgRemove: 'ben2', maskLargest: true, contrast: 15, gamma: 1.4, sharpen: 0.4, widthMm: 110 },
+  },
+  {
+    group: 'Stickerei – Zeichnung', name: 'Stickerei – Motiv als Spirale',
+    desc: 'Foto mit ruhigem, hellem Hintergrund als Wellenspirale, 120 mm breit, ca. 13.000 Stiche. Die Mitte der Spirale mit den Reglern auf die wichtigste Stelle legen. Der Hintergrund wird mitgestickt.',
+    settings: { ...EMB_ART, artStyle: 'spiral', artParams: { 'spiral:garn': { gap: 1.2, density: 1 } }, contrast: 30, blur: 0.4, widthMm: 120 },
+  },
+  {
+    group: 'Stickerei – Zeichnung', name: 'Stickerei – Motiv als Schlaufenlinie',
+    desc: 'Motiv freigestellt (BEN2, Download ca. 131 MB) aus lauter Schlaufen, fast alles eine Linie, 110 mm breit, ca. 9.000 Stiche – weicher, verspielter Look für Tiere, Blumen und Figuren.',
+    settings: { ...EMB_ART, artStyle: 'loopline', artParams: { 'loopline:garn': { gapDark: 1.4, gapLight: 5, contrast: 1.2 } }, bgRemove: 'ben2', maskLargest: true, contrast: 20, gamma: 0.9, widthMm: 110 },
+  },
   {
     group: 'Stickerei – Farben (4–16)', name: 'Stickerei – 4 Farben (Logo / Wappen)',
     desc: 'Logo, Wappen oder Vereinsemblem auf höchstens 4 Brother-Garne reduziert, 90 mm breit – wenige Farbwechsel, kräftige Flächen. Weißer Hintergrund entfällt.',
@@ -1707,15 +1736,17 @@ function bindPresets() {
   for (const b of $$('#preset-tab button')) {
     b.addEventListener('click', () => {
       if (presetTab() === b.dataset.value) return;
-      // Sticken: Foto, Zeichnung und Relief liefern keine Stickdatei – auf Fläche wechseln
+      // Sticken: Foto und Relief liefern keine Stickdatei – auf Fläche wechseln
       if (b.dataset.value === 'emb' && !EMB_MODES.includes(state.settings.mode)) {
         setSetting('mode', 'vector');
-        toast('Zum Sticken auf Modus Fläche gewechselt – Foto, Zeichnung und Relief liefern keine Stickdatei.');
+        toast('Zum Sticken auf Modus Fläche gewechselt – Foto und Relief liefern keine Stickdatei.');
       }
       ui.presetTab = b.dataset.value;
       saveUi();
       renderPresets();
-      syncControls();
+      // Zeichnung: feine Grundwerte zum Lasern, gröbere für Garn
+      if (state.settings.mode === 'art' && state.settings.artUse !== presetTab()) setSetting('artUse', presetTab());
+      else syncControls();
     });
   }
   $('#preset-select').addEventListener('change', (e) => {
@@ -2817,7 +2848,7 @@ async function runProcess() {
       w, h, bits, gray8, alpha8, rgba8, svg, widthMm, heightMm, dpi, mode: s.mode,
       colorLayers: colorLayers || null, // Modus Farben: Ebenen für die Farbliste
       artNote: artNote || '', // Hinweis des Zeichenstils
-      emb: embSource({ mode: s.mode, colors, fillPath, stroke, outline, outlineOnly: !!(s.outline && s.outlineOnly), mmPerPx }),
+      emb: embSource({ mode: s.mode, colors, fillPath, stroke, layers, outline, outlineOnly: !!(s.outline && s.outlineOnly), mmPerPx }),
       // Relief: eigene Option „Weißen Hintergrund transparent“ (gilt für PNG/SVG)
       transparent: s.mode === 'relief' ? !!alpha8 : s.transparent,
       mmPerPx, outline, outlineOnly: !!(s.outline && s.outlineOnly), // für Rasterexporte mit Umrisslinie
@@ -2946,7 +2977,7 @@ function rasterizeColors(colors, w, h) {
 /** Modus Zeichnung: Ebenen fürs SVG, dazu die Motivkontur als gefüllter Ring in der nächsten freien Farbe. */
 function artSvgLayers(artLayers, contourPath, width, outlineOnly) {
   if (outlineOnly) return [];
-  const out = artLayers.filter((l) => l.d).map((l) => ({ id: l.id, label: l.label, color: l.color, items: [{ kind: 'stroke', d: l.d, width }] }));
+  const out = artLayers.filter((l) => l.d).map((l) => ({ id: l.id, label: l.label, color: l.color, thread: l.thread, items: [{ kind: 'stroke', d: l.d, width }] }));
   const ring = String(contourPath || '').trim();
   if (ring) out.push({ id: 'motivkontur', label: 'Motivkontur', color: Art.LAYER_COLORS[artLayers.length % Art.LAYER_COLORS.length], items: [{ kind: 'fill', d: ring }] });
   return out;
@@ -2972,9 +3003,10 @@ function svgShapes(s) {
 
 /**
  * Vektordaten fürs Sticken: Farbflächen bzw. die Fläche (schwarz) als Füllstich, die Umrisslinie
- * als Steppstich. Nur Modi mit Vektorflächen (Fläche, Linien, Farben).
+ * als Steppstich; Wellen und Zeichnung als offene Linien, die Zeichnung mit einer Garnfarbe je Ebene.
+ * Nur Modi mit Vektordaten (nicht Foto und Relief). drawn: Ebenen der Zeichnung (artSvgLayers).
  */
-function embSource({ mode, colors, fillPath, stroke = null, outline, outlineOnly, mmPerPx }) {
+function embSource({ mode, colors, fillPath, stroke = null, layers: drawn = null, outline, outlineOnly, mmPerPx }) {
   if (!EMB_MODES.includes(mode)) return null;
   const layers = [];
   if (!outlineOnly) {
@@ -2983,6 +3015,15 @@ function embSource({ mode, colors, fillPath, stroke = null, outline, outlineOnly
       if (stroke && stroke.d) layers.push({ d: stroke.d, hex: '#000000', name: 'Wellen', key: 'sine', kind: 'line', pad: 0 });
       // Motivkontur (schmaler Ring) als Steppstich entlang seiner Ränder
       if (fillPath && String(fillPath).trim()) layers.push({ d: fillPath, hex: '#000000', name: 'Motivkontur', key: 'contour', kind: 'run', pad: 0 });
+    } else if (drawn) {
+      for (const l of drawn) {
+        const it = l.items[0];
+        // wie bei den Wellen: Motivkontur als Steppstich entlang ihrer Ränder
+        if (it.kind === 'fill') { layers.push({ d: it.d, hex: '#000000', name: l.label, key: 'contour', kind: 'run', pad: 0 }); continue; }
+        // Schlüssel aus dem Namen: Handeinstellungen bleiben beim Stil bzw. Tonbereich, auch wenn Ebenen dazukommen
+        const n = layers.filter((x) => x.name === l.label).length;
+        layers.push({ d: it.d, hex: l.thread || '#000000', name: l.label, key: `art:${l.label}${n ? `:${n + 1}` : ''}`, kind: 'line', pad: 0, join: EMB_ART_JOIN });
+      }
     } else if (colors) {
       for (const c of colors) if (c.d) layers.push({ d: c.d, hex: c.hex, name: c.name || c.label, key: c.key || c.hex, kind: c.kind || 'fill', pad: 0, own: !!c.own });
     } else if (fillPath && String(fillPath).trim()) {
@@ -3009,7 +3050,7 @@ const embKey = (s) => JSON.stringify([s.embFabric, s.embTrimMm, s.embLayers || {
 /** Ebenen der Stickdatei: aus dem Ergebnis, dazu wahlweise der Aufnäher-Rand (entsteht erst im Worker). */
 function embLayerList(r, s = state.settings) {
   const ls = r.emb.layers;
-  // Rand nur um Flächen und Linien mit Breite – reine Wellen (offene Linien) haben keine Außenkontur
+  // Rand nur um Flächen und Linien mit Breite – reine Wellen und Zeichnungen (offene Linien) haben keine Außenkontur
   return s.embPatch && ls.some((l) => l.kind !== 'line') ? [...ls, { key: 'patch', name: 'Aufnäher-Rand', hex: s.embPatchHex || '#000000', kind: 'patch', d: '', pad: 0 }] : ls;
 }
 
@@ -3090,7 +3131,7 @@ function planStitches(r, s = state.settings) {
   const w = sp.worker;
   const post = (withGeo) => {
     if (withGeo) {
-      msg.geo = { layers: e.layers.map(({ d, kind, pad, hex, name, own }) => ({ d, kind, pad, hex, name, own })), mmPerPx: e.mmPerPx };
+      msg.geo = { layers: e.layers.map(({ d, kind, pad, hex, name, own, join }) => ({ d, kind, pad, hex, name, own, join })), mmPerPx: e.mmPerPx };
       sp.sent.add(e.geoId);
     }
     w.postMessage(msg);
@@ -3224,7 +3265,7 @@ function embroideryProblem(r, s, pat = null) {
   if (!r.emb) {
     return EMB_MODES.includes(r.mode) || r.merge
       ? 'Keine Stickdatei – das Ergebnis ist leer.'
-      : 'Stickdateien (PES, DST, EXP, JEF, VP3) gibt es nur in den Modi Fläche, Linien, Wellen und Farben.';
+      : 'Stickdateien (PES, DST, EXP, JEF, VP3) gibt es nur in den Modi Fläche, Linien, Zeichnung und Farben.';
   }
   if (!pat) return null;
   if (!pat.stats.stitches) return 'Keine Stickdatei – die Flächen sind zu klein für Stiche.';
@@ -3360,9 +3401,10 @@ const EMB_SLIDERS = {
   gap: ['gap', 'Abstand zum Motiv', 0, 5, 0.5, (v) => (Number(v) ? fmtMm1(v) : 'direkt am Motiv'), 'Wie weit die Randlinie außen um das Motiv läuft; der Satin liegt außen daran und reicht 0,3 mm nach innen'],
   run: [['len', 'Stichlänge', 1, 4, 0.5, (v) => fmtMm1(v), 'Länge der Steppstiche – kürzer folgt Rundungen genauer']],
   line: [
-    ['len', 'Längster Stich', 1, 4, 0.5, (v) => fmtMm1(v), 'Gerade Stücke der Wellen werden in Stiche höchstens dieser Länge geteilt'],
+    ['len', 'Längster Stich', 1, 4, 0.5, (v) => fmtMm1(v), 'Gerade Stücke werden in Stiche höchstens dieser Länge geteilt'],
     ['min', 'Kürzester Stich', 0.3, 1.5, 0.1, (v) => fmtMm1(v), 'Kürzere Stücke werden zusammengefasst – sehr kurze Stiche fasst die Maschine schlecht (Fadenriss, Knoten)'],
-    ['tol', 'Genauigkeit', 0.03, 0.3, 0.01, (v) => `± ${fmtMm2(v)}`, 'Wie genau die Stiche der Welle folgen – kleiner = mehr Stiche, rundere Wellen'],
+    ['tol', 'Genauigkeit', 0.03, 0.3, 0.01, (v) => `± ${fmtMm2(v)}`, 'Wie genau die Stiche der Linie folgen – kleiner = mehr Stiche, rundere Kurven'],
+    ['join', 'Lücken übersticken bis', 0, 5, 0.5, (v) => (Number(v) ? fmtMm1(v) : 'aus'), 'Liegt die nächste Linie so nah, sticht die Maschine hinüber, statt abzusetzen – weniger Sprünge, Knoten und Fadenschnitte. Größer = auch an hellen Stellen sichtbare Verbindungsstiche.'],
   ],
 };
 const fmtMm1 = (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`;
@@ -7646,7 +7688,7 @@ function renderHistory() {
     }
     const meta = document.createElement('div');
     meta.className = 'meta';
-    const mode = { dither: 'Foto', edges: 'Linien', relief: 'Relief', sine: 'Wellen', art: 'Zeichnung', color: 'Farben' }[e.settings?.mode] || 'Fläche';
+    const mode = { dither: 'Foto', edges: 'Linien', relief: 'Relief', sine: 'Zeichnung', art: 'Zeichnung', color: 'Farben' }[e.settings?.mode] || 'Fläche';
     const size = e.settings?.widthMm && e.width ? ` · ${round1(e.settings.widthMm)}×${round1((e.settings.widthMm * e.height) / e.width)} mm` : '';
     meta.textContent = `${mode}${size}`;
     const date = document.createElement('div');
@@ -9042,8 +9084,31 @@ function artOptions(select, empty = null) {
   }
 }
 
+/** „Wellen (klassisch)“ in der Stilauswahl: rechnet im eigenen Modus 'sine' – alte Presets und Ergebnisse bleiben gleich. */
+const ART_SINE = { id: 'sine', name: 'Wellen (klassisch)', desc: 'Waagrechte oder senkrechte Sinuswellen, deren Dichte der Helligkeit folgt (früher der Modus „Wellen“). Lässt sich nicht mit anderen Stilen kombinieren – dafür gibt es „Wellenzeilen“.' };
+let lastDraw = 'art'; // zuletzt benutzter der beiden Zeichenmodi
+
 function fillArtStyles() {
-  artOptions($('#art-style'));
+  const sel = $('#art-style');
+  artOptions(sel);
+  [...sel.querySelectorAll('optgroup')].find((g) => g.label === 'Schraffur').append(new Option(ART_SINE.name, ART_SINE.id));
+  sel.addEventListener('change', () => {
+    if (sel.value === ART_SINE.id) return setSetting('mode', 'sine');
+    state.settings.artStyle = sel.value;
+    if (state.settings.mode === 'art') setSetting('artStyle', sel.value);
+    else enterArtMode('art');
+  });
+}
+
+/** Modus Zeichnung (zuletzt benutzte Art), mit den Grundwerten für Laser bzw. Garn je nach Preset-Liste. */
+function enterArtMode(mode = lastDraw) {
+  const s = state.settings;
+  if (s.mode === mode) return;
+  if (mode === 'art' && s.artUse !== presetTab()) {
+    if (s.artStrokeMm === ART_STROKE[s.artUse]) s.artStrokeMm = ART_STROKE[presetTab()];
+    s.artUse = presetTab();
+  }
+  setSetting('mode', mode);
 }
 
 const artFmt = (q, v) => {
@@ -9053,7 +9118,7 @@ const artFmt = (q, v) => {
 
 /** Wert eines Reglers setzen; die Vorgabe wird nicht gespeichert (undefined löscht ebenso). */
 function setArtParam(id, q, v) {
-  const own = { ...(state.settings.artParams[id] || {}) };
+  const own = { ...(state.settings.artParams[id] || {}) }; // id: Art.paramKey
   if (v === undefined || v === q.def) delete own[q.key];
   else own[q.key] = v;
   const all = { ...state.settings.artParams };
@@ -9107,8 +9172,22 @@ let artUiKey = ''; // welche Stile gerade Regler haben
 /** Bedienelemente des Modus Zeichnung an die Einstellungen anpassen. */
 function syncArtUi() {
   const s = state.settings;
-  if (s.mode !== 'art') return;
-  const style = Art.style(s.artStyle);
+  if (s.mode !== 'art' && s.mode !== 'sine') return;
+  lastDraw = s.mode;
+  const stitching = embFormats(s) || presetTab() === 'emb'; // Hinweise fürs Sticken
+  const showNotes = (notes) => {
+    $('#art-note').textContent = notes.join(' ');
+    $('#art-note').hidden = !notes.length;
+  };
+  $('#art-style').value = s.mode === 'sine' ? ART_SINE.id : Art.style(s.artStyle).id;
+  if (s.mode === 'sine') {
+    $('#art-style-label').textContent = 'Stil';
+    $('#art-desc').textContent = ART_SINE.desc;
+    showNotes(stitching && (s.sineDensity > 1.2 || s.sineSpacingMm < 1.2)
+      ? ['Zum Sticken sind die Wellen recht dicht: besser ab etwa 1,4 mm Linienabstand und höchstens etwa eine Welle je mm.'] : []);
+    return;
+  }
+  const style = Art.style(s.artStyle), use = s.artUse;
   $('#art-desc').textContent = style.desc || '';
   const slots = artSlots(s), box = $('#art-slots');
   // weitere Stile
@@ -9143,8 +9222,8 @@ function syncArtUi() {
 
   // Regler: je verwendetem Stil ein Abschnitt, bei mehreren einklappbar
   const used = [...new Set(slots)].filter((id) => Art.has(id)), host = $('#art-params');
-  if (artUiKey !== used.join()) {
-    artUiKey = used.join();
+  if (artUiKey !== `${use}|${used.join()}`) {
+    artUiKey = `${use}|${used.join()}`;
     host.replaceChildren();
     for (const id of used) {
       const st = Art.style(id);
@@ -9156,8 +9235,9 @@ function syncArtUi() {
         sum.textContent = `Regler: ${st.name}`;
         part.append(sum);
       }
-      for (const q of st.params) {
-        const c = paramControl(q, (v) => setArtParam(id, q, v));
+      for (const p of st.params) {
+        const q = { ...p, def: Art.defOf(id, p, use) };
+        const c = paramControl(q, (v) => setArtParam(Art.paramKey(id, use), q, v));
         c.dataset.param = q.key;
         part.append(c);
       }
@@ -9168,7 +9248,7 @@ function syncArtUi() {
       reset.title = `Regler von „${st.name}“ auf die Vorgaben setzen`;
       reset.addEventListener('click', () => {
         const all = { ...state.settings.artParams };
-        delete all[id];
+        delete all[Art.paramKey(id, use)];
         setSetting('artParams', all);
       });
       part.append(reset);
@@ -9176,17 +9256,17 @@ function syncArtUi() {
     }
   }
   for (const part of host.children) {
-    const st = Art.style(part.dataset.style), p = Art.paramsOf(st.id, s.artParams);
+    const st = Art.style(part.dataset.style), p = Art.paramsOf(st.id, s.artParams, use);
     for (const q of st.params) {
       const c = part.querySelector(`[data-param="${q.key}"]`);
       c.set(p[q.key]);
       c.hidden = !!q.if && !q.if[1].includes(p[q.if[0]]);
     }
-    part.querySelector('.art-reset').disabled = !s.artParams[st.id];
+    part.querySelector('.art-reset').disabled = !s.artParams[Art.paramKey(st.id, use)];
   }
 
   // „Je Farbe eine Ebene“ der SVG-Zeichnung ersetzt die Ebenen nach Helligkeit
-  if (style.svgOnly && Art.paramsOf(style.id, s.artParams).colors) $('#art-layers').hidden = true;
+  if (style.svgOnly && Art.paramsOf(style.id, s.artParams, use).colors) $('#art-layers').hidden = true;
 
   // Hinweise: Stil braucht ein SVG, Ergebnis der letzten Berechnung
   const notes = [];
@@ -9200,8 +9280,12 @@ function syncArtUi() {
   }
   if (used.some((id) => Art.style(id).svgOnly) && Filters.active(s.filters).length) notes.push('Filter wirken nicht auf „SVG-Zeichnung“ – sie zeichnet die Pfade selbst.');
   if (state.baseResult?.artNote && state.baseResult.mode === 'art') notes.push(state.baseResult.artNote);
-  $('#art-note').textContent = notes.join(' ');
-  $('#art-note').hidden = !notes.length;
+  if (stitching) {
+    const bad = used.filter((id) => Art.garnBad(id)).map((id) => `„${Art.style(id).name}“`);
+    if (use === 'laser') notes.push('Zum Sticken liegen die Linien zu eng – „Grundwerte für“ auf „Garn (Sticken)“ stellen.');
+    if (bad.length) notes.push(`${bad.join(', ')} ${bad.length > 1 ? 'bestehen' : 'besteht'} aus vielen einzelnen Teilen: die Maschine setzt hunderte Male ab, vernäht und schneidet. Gut zum Sticken sind durchgehende Linien wie „Eine Linie“, „Wellenzeilen“ und die Spiralen.`);
+  }
+  showNotes(notes);
 }
 
 /** Farbfeld der Farbkarte vor dem Namen eines Bereichs. */

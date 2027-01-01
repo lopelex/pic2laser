@@ -950,6 +950,48 @@ const Art = (() => {
         }
       }
     }
+    // Lin-Kernighan: einfaches Entkreuzen lässt einzelne lange Striche quer durchs Bild stehen. Hier wandert das Ende
+    // eines Strichs Schritt für Schritt auf seinen Anfang zu (lange Striche dürfen mehr Schritte); behalten wird der Stand
+    // mit dem kürzesten Weg. Längste Striche zuerst.
+    budget += 6e7 * effort;
+    const step = (v, dir) => tour[(pos[v] + dir + n) % n];
+    const turn = (t1, from, to) => (step(t1, 1) === from ? flip(pos[from], pos[to]) : flip(pos[to], pos[from])); // Stück from … to hinter t1 umkehren
+    const starts = Array.from({ length: n }, (_, i) => i), edge = new Float64Array(n);
+    for (let round = 0; round < 6 && budget > 0; round++) {
+      let won = 0;
+      for (let v = 0; v < n; v++) edge[v] = Math.max(dist(v, step(v, 1)), dist(v, step(v, -1)));
+      starts.sort((a, b) => edge[b] - edge[a] || a - b);
+      const usual = Math.max(1e-6, edge[starts[n >> 1]]);
+      for (const t1 of starts) {
+        if (budget <= 0) break;
+        for (const side of [1, -1]) {
+          let t2 = step(t1, side), gain = 0, best = 0, keep = 0;
+          const done = []; // [t2, t3, t4] je Schritt
+          const depth = Math.min(1500, 30 + 6 * Math.ceil(dist(t1, t2) / usual));
+          while (done.length < depth) {
+            const dir = step(t1, 1) === t2 ? 1 : -1, open = gain + dist(t1, t2);
+            let t3 = -1, t4 = -1, top = -Infinity;
+            for (const c of near[t2]) {
+              const tc = dist(t2, c);
+              if (tc >= open) break;
+              const q = step(c, -dir);
+              if (c === t1 || q === t2 || done.some((x) => (x[0] === c && x[1] === q) || (x[0] === q && x[1] === c))) continue;
+              const win = dist(c, q) - tc - dist(t1, q);
+              if (win > top) { top = win; t3 = c; t4 = q; }
+            }
+            if (t3 < 0) break;
+            gain += dist(t1, t2) + dist(t3, t4) - dist(t2, t3) - dist(t1, t4);
+            budget -= turn(t1, t2, t4) + 8;
+            done.push([t2, t3, t4]);
+            if (gain > best + 1e-9) { best = gain; keep = done.length; }
+            t2 = t4;
+          }
+          while (done.length > keep) { const [x2, , x4] = done.pop(); budget -= turn(t1, x4, x2); }
+          won += best;
+        }
+      }
+      if (won < 1e-6) break;
+    }
     // Rundweg an der längsten Kante öffnen
     let cut = 0, worst = -1;
     for (let i = 0; i < n; i++) { const l = dist(tour[i], tour[(i + 1) % n]); if (l > worst) { worst = l; cut = i + 1; } }
@@ -1391,15 +1433,50 @@ const Art = (() => {
   ];
   const BY_ID = new Map(STYLES.map((s) => [s.id, s]));
 
-  /** Werte eines Stils: Standard, überschrieben durch die gespeicherten (nur gültige). */
-  function paramsOf(id, all) {
-    const st = BY_ID.get(id) || STYLES[0], own = (all && all[st.id]) || {}, out = {};
+  /*
+   * Grundwerte fürs Sticken: Garn ist rund 0,4 mm dick, ein Stich mindestens 0,5 mm lang. Deshalb weitere Abstände,
+   * höchstens etwa eine Welle je mm, längere Striche und gröbere Punkte als beim Laser. Nur was abweicht.
+   */
+  const GARN_STROKE = { min: 1.5, max: 6 };
+  const GARN_LINES = { gapDark: 0.8, gapLight: 5, min: 6 };
+  const GARN_TILES = { gap: 1 };
+  const GARN = {
+    wander: GARN_STROKE, maze: GARN_STROKE, edges: GARN_STROKE, boxes: { min: 1.5, max: 10 }, bend: { min: 2, max: 7 }, flow: { min: 2, max: 7 }, curly: { min: 1.5, max: 4 }, sweep: { min: 3, max: 10 },
+    swirl: { len: 20 }, wavestrokes: { len: 20 }, petalstrokes: { len: 20 },
+    sketch: { smooth: 0.8, min: 4, gap: 1.4, len: 15, rough: 0 },
+    hatch: { gap: 1.2, min: 2 },
+    rows: { gap: 1.4, density: 0.9 }, loops: { gap: 2.2, density: 0.6 }, zigzag: { gap: 1.4, density: 1 },
+    rings: GARN_LINES, current: GARN_LINES, edgelines: GARN_LINES, petallines: GARN_LINES,
+    spiral: { gap: 1.4, density: 0.9 }, loopspiral: { gap: 2.2, density: 0.6 }, zigzagspiral: { gap: 1.4, density: 1 },
+    halftone: { gap: 4, rings: 1 }, lettergrid: { gap: 5 }, dashgrid: { gap: 2 },
+    dots: { gapDark: 1.2, gapLight: 5, fixed: 0.8 }, dashes: { gapDark: 1.2, gapLight: 5, fixed: 2.5 }, letters: { gapDark: 4, gapLight: 9, fixed: 5 }, shapes: { gapDark: 2.5, gapLight: 8, fixed: 3 },
+    flowers: { gapDark: 2.5, gapLight: 9 }, tiles: { gapDark: 1.8, gapLight: 7 }, cells: { gapDark: 1.5, gapLight: 8 }, mesh: { gapDark: 1.6, gapLight: 8 }, branches: { gapDark: 1.2, gapLight: 6 },
+    oneline: { gapDark: 0.9, gapLight: 5 }, loopline: { gapDark: 1.6, gapLight: 6 },
+    stones: { tiles: 250, ...GARN_TILES }, triangles: { tiles: 350, ...GARN_TILES }, rectangles: { min: 3, max: 18, ...GARN_TILES }, regions: { tiles: 200, ...GARN_TILES },
+    svg: { gap: 1 },
+  };
+
+  /**
+   * Stile aus lauter Einzelteilen: zum Sticken ungeeignet, weil die Maschine hunderte Male absetzt, vernäht und schneidet.
+   * Gemessen an zwei Fotos, 100 mm breit, mit den Grundwerten oben (die übrigen Stile kommen mit weniger Sprüngen aus).
+   */
+  const GARN_BAD = new Set(['halftone', 'lettergrid', 'dashgrid', 'dots', 'dashes', 'letters', 'shapes', 'flowers', 'tiles', 'cells', 'branches', 'stones', 'triangles', 'rectangles', 'regions']);
+
+  /** Vorgabe eines Reglers: für den Laser die des Stils, fürs Sticken (use = 'emb') ggf. die gröbere. */
+  const defOf = (id, q, use) => (use === 'emb' && GARN[id] && q.key in GARN[id] ? GARN[id][q.key] : q.def);
+  /** Platz der eigenen Werte eines Stils in artParams – Laser und Garn haben getrennte. */
+  const paramKey = (id, use) => (use === 'emb' ? `${id}:garn` : id);
+
+  /** Werte eines Stils: Standard (je nach use), überschrieben durch die gespeicherten (nur gültige). */
+  function paramsOf(id, all, use = 'laser') {
+    const st = BY_ID.get(id) || STYLES[0], own = (all && all[paramKey(st.id, use)]) || {}, out = {};
     for (const q of st.params) {
+      const def = defOf(st.id, q, use);
       let v = own[q.key];
-      if (q.type === 'num') { v = Number(v ?? q.def); v = Number.isFinite(v) ? clamp(v, q.min, q.max) : q.def; }
-      else if (q.type === 'chk') v = typeof v === 'boolean' ? v : q.def;
-      else if (q.type === 'sel') v = q.options.some(([o]) => o === v) ? v : q.def;
-      else v = typeof v === 'string' ? v.slice(0, 2000) : q.def;
+      if (q.type === 'num') { v = Number(v ?? def); v = Number.isFinite(v) ? clamp(v, q.min, q.max) : def; }
+      else if (q.type === 'chk') v = typeof v === 'boolean' ? v : def;
+      else if (q.type === 'sel') v = q.options.some(([o]) => o === v) ? v : def;
+      else v = typeof v === 'string' ? v.slice(0, 2000) : def;
       out[q.key] = v;
     }
     return out;
@@ -1506,7 +1583,8 @@ const Art = (() => {
   /**
    * Zeichnung rechnen.
    * o: { gray (Uint8, w × h), w, h, blocked (Uint8 | null: 1 = nichts zeichnen), mmPerPx, s (Einstellungen), svg }
-   * Ergebnis: { layers: [{ id, label, color, d }], note } – Pfade in Pixeln von w × h
+   * Ergebnis: { layers: [{ id, label, color, thread, d }], note } – Pfade in Pixeln von w × h; color: Farbe der Ebene
+   * im SVG (LightBurn-Palette), thread: Garnfarbe in der Stickdatei
    */
   function render({ gray, w, h, blocked = null, mmPerPx, s, svg = null }) {
     const { T, tw, th } = toneMap(gray, w, h, blocked, s.artStretch !== false);
@@ -1518,22 +1596,24 @@ const Art = (() => {
     const drawOne = (id, map, slotSeed) => {
       const st = BY_ID.get(id);
       if (!st) return [];
-      const ctx = makeCtx(map, tw, th, mm, lineMm, slotSeed, blank), p = paramsOf(id, s.artParams);
+      const ctx = makeCtx(map, tw, th, mm, lineMm, slotSeed, blank), p = paramsOf(id, s.artParams, s.artUse);
       const q = st.svgOnly ? svgDrawing(ctx, p, svg) : st.draw(ctx, p);
       if (ctx.note) note = ctx.note;
       return q;
     };
     const base = makeCtx(T, tw, th, mm, lineMm, seed, blank);
-    const groups = []; // [{ label, polys }]
+    const groups = []; // [{ label, polys, thread }]
+    const grays = (n, i) => { const v = Math.round((n > 1 ? i / (n - 1) : 0) * 176).toString(16).padStart(2, '0'); return `#${v}${v}${v}`; };
     if (combine === 'one') {
       const polys = drawOne(s.artStyle, T, seed), n = clamp(Math.round(Number(s.artLayers) || 1), 1, 6), name = (BY_ID.get(s.artStyle) || STYLES[0]).name;
-      if (polys.colors && polys.colors.length) polys.colors.forEach((c, i) => groups.push({ label: `${name} ${c}`, polys: polys.filter((q) => q.layer === i) }));
+      if (polys.colors && polys.colors.length) polys.colors.forEach((c, i) => groups.push({ label: `${name} ${c}`, polys: polys.filter((q) => q.layer === i), thread: c }));
       else if (n > 1) {
-        const parts = splitByTone(base, polys, n, Math.max(3, 1 / mm));
-        for (let i = 0; i < n; i++) groups.push({ label: `Ton ${i + 1}/${n}${i ? (i === n - 1 ? ' hell' : '') : ' dunkel'}`, polys: parts.filter((q) => q.layer === i) });
-      } else groups.push({ label: name, polys });
+        // Garn: erst nach längeren Stücken wechseln, jeder Wechsel kostet einen Fadenschnitt
+        const parts = splitByTone(base, polys, n, Math.max(3, (s.artUse === 'emb' ? 8 : 1) / mm));
+        for (let i = 0; i < n; i++) groups.push({ label: `Ton ${i + 1}/${n}${i ? (i === n - 1 ? ' hell' : '') : ' dunkel'}`, polys: parts.filter((q) => q.layer === i), thread: grays(n, i) });
+      } else groups.push({ label: name, polys, thread: '#000000' });
     } else if (combine === 'stack') {
-      slots.slice(0, 3).forEach((id, i) => { if (BY_ID.has(id)) groups.push({ label: BY_ID.get(id).name, polys: drawOne(id, T, seed + i * 101) }); });
+      slots.slice(0, 3).forEach((id, i) => { if (BY_ID.has(id)) groups.push({ label: BY_ID.get(id).name, polys: drawOne(id, T, seed + i * 101), thread: grays(3, i) }); });
     } else {
       const map = combine === 'map' ? decodeMap(s.artMap, tw, th) : null, count = map ? 6 : 3;
       if (combine === 'map' && !map) note = 'Noch keine Farbkarte geladen – solange gelten drei Helligkeitsbereiche.';
@@ -1550,7 +1630,7 @@ const Art = (() => {
         const part = Float32Array.from(T);
         for (let i = 0; i < part.length; i++) if (region[i] !== r) part[i] = 0;
         const polys = LW.clip(drawOne(id, part, seed + r * 101), (x, y) => region[idx(base, x, y)] === r, 0.7);
-        groups.push({ label: `${map ? `Bereich ${r + 1}` : ['Dunkel', 'Mitte', 'Hell'][r]}: ${BY_ID.get(id).name}`, polys });
+        groups.push({ label: `${map ? `Bereich ${r + 1}` : ['Dunkel', 'Mitte', 'Hell'][r]}: ${BY_ID.get(id).name}`, polys, thread: map ? (s.artMap.colors || [])[r] : grays(3, r) });
       }
     }
     const tol = 0.02 / mmPerPx;
@@ -1563,12 +1643,12 @@ const Art = (() => {
         polys = LW.clip(polys, (x, y) => x >= 0 && y >= 0 && x <= w && y <= h && !(blocked && blocked[Math.min(h - 1, y | 0) * w + Math.min(w - 1, x | 0)]), Math.max(0.5, 0.05 / mmPerPx));
       }
       polys = LW.order(polys.map((q) => LW.simplify(q, tol)));
-      return { id: `zeichnung-${i + 1}`, label: g.label, color: LAYER_COLORS[i % LAYER_COLORS.length], d: LW.toPath(polys), count: polys.length };
+      return { id: `zeichnung-${i + 1}`, label: g.label, color: LAYER_COLORS[i % LAYER_COLORS.length], thread: /^#[0-9a-f]{6}$/i.test(g.thread || '') ? g.thread : LAYER_COLORS[i % LAYER_COLORS.length], d: LW.toPath(polys), count: polys.length };
     });
     return { layers, note };
   }
 
-  return { STYLES, LAYER_COLORS, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, render, encodeMap, decodeMap };
+  return { STYLES, LAYER_COLORS, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), render, encodeMap, decodeMap };
 })();
 
 if (typeof module !== 'undefined') module.exports = Art;

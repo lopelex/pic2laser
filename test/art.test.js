@@ -118,3 +118,73 @@ test('Zeichnung: unbekannte oder kaputte Einstellungen fallen auf die Vorgaben z
     if (q.if) assert.ok(st.params.some((x) => x.key === q.if[0]), `${st.id}.${q.key}: Bedingung`);
   }
 });
+
+/* ---- Sticken ---- */
+
+const Embroidery = require('../src/renderer/embroidery.js');
+const MM = 0.25;
+/** Stickmuster einer Zeichnung, wie es stitch-worker.js plant. */
+const stitch = (r, over = {}) => Embroidery.plan(r.layers.map((l) => {
+  const auto = Embroidery.autoParams(null, 'woven', null, 'line', 2.5);
+  return { rings: Embroidery.scaleRings(Embroidery.pathToRings(l.d, 0.3 / MM, true), MM), hex: l.thread, kind: 'line', name: l.label, p: { ...auto.params, ...over } };
+}), { trimMm: 3 });
+const jumps = (pat) => pat.ops.filter((o) => o.c === Embroidery.CMD.JUMP).length;
+
+test('Zeichnung: Grundwerte für Garn sind gröber, gültig und getrennt gespeichert', () => {
+  const polyLen = (r) => polysOf(r).reduce((s, p) => s + LW.polyLength(p), 0);
+  for (const st of Art.STYLES) {
+    for (const q of st.params) {
+      const def = Art.defOf(st.id, q, 'emb');
+      if (q.type === 'num') assert.ok(def >= q.min && def <= q.max, `${st.id}.${q.key}`);
+      assert.equal(Art.defOf(st.id, q, 'laser'), q.def);
+    }
+    assert.deepEqual(Object.keys(Art.paramsOf(st.id, null, 'emb')), st.params.map((q) => q.key));
+  }
+  for (const id of ['rows', 'spiral', 'oneline', 'hatch']) assert.ok(polyLen(render({ artStyle: id, artUse: 'emb' })) < 0.7 * polyLen(drawn(id)), id);
+  const all = { rows: { gap: 0.5 }, 'rows:garn': { gap: 2 } };
+  assert.equal(Art.paramsOf('rows', all).gap, 0.5);
+  assert.equal(Art.paramsOf('rows', all, 'emb').gap, 2);
+  // höchstens etwa eine Welle je mm, sonst sticht die Maschine nur noch Zickzack
+  for (const id of ['rows', 'loops', 'zigzag', 'spiral', 'loopspiral', 'zigzagspiral']) assert.ok(Art.paramsOf(id, null, 'emb').density <= 1 && Art.paramsOf(id, null, 'emb').gap >= 1.4, id);
+});
+
+test('Zeichnung: je Ebene eine Garnfarbe', () => {
+  const threads = (s, more) => render({ artUse: 'emb', ...s }, more).layers.map((l) => l.thread);
+  assert.deepEqual(threads({ artStyle: 'rows' }), ['#000000']);
+  assert.deepEqual(threads({ artStyle: 'rows', artLayers: 3 }), ['#000000', '#585858', '#b0b0b0']);
+  assert.deepEqual(threads({ artStyle: 'hatch', artCombine: 'stack', artExtra: ['rows', ''] }), ['#000000', '#585858']);
+  assert.deepEqual(threads({ artStyle: 'svg' }).sort(), ['#112233', '#aa0000'], 'Farben der SVG-Datei');
+});
+
+test('Zeichnung sticken: durchgehende Linien ohne Absetzen, Stiche in sinnvoller Länge', () => {
+  for (const id of ['rows', 'loops', 'zigzag', 'oneline', 'loopline']) {
+    const pat = stitch(render({ artStyle: id, artUse: 'emb', artStrokeMm: 0.4 }));
+    assert.ok(pat.stats.stitches > 50, `${id}: ${pat.stats.stitches} Stiche`);
+    assert.equal(jumps(pat), 1, `${id}: nur der Anfang`);
+    for (let i = 1; i < pat.ops.length; i++) {
+      const a = pat.ops[i - 1], b = pat.ops[i];
+      if (b.c === Embroidery.CMD.STITCH) assert.ok(Math.hypot(b.x - a.x, b.y - a.y) <= 27, `${id}: Stich ${i}`);
+    }
+  }
+});
+
+test('Zeichnung sticken: „Lücken übersticken“ spart Sprünge, mehrere Ebenen sind mehrere Garne', () => {
+  const r = render({ artStyle: 'hatch', artUse: 'emb', artStrokeMm: 0.4 });
+  assert.ok(jumps(stitch(r)) < 0.7 * jumps(stitch(r, { join: 0 })), `${jumps(stitch(r))} / ${jumps(stitch(r, { join: 0 }))}`);
+  assert.equal(stitch(render({ artStyle: 'rows', artLayers: 3, artUse: 'emb' })).threads.length, 3);
+  // Wellen (klassisch) setzen weiter ab wie bisher
+  assert.equal(Embroidery.autoParams(null, 'woven', null, 'line').params.join, 0);
+});
+
+test('Zeichnung: „Eine Linie“ ist ein Zug ohne lange Querstriche', () => {
+  const w = 300, h = 300, g = new Uint8ClampedArray(w * h).fill(150);
+  for (const [cx, cy, r] of [[50, 60, 40], [240, 50, 35], [60, 240, 45], [250, 230, 30], [150, 150, 20]]) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - cx, y - cy) < r) g[y * w + x] = 20;
+  for (const artSeed of [3, 4]) { // hier blieben Striche von 65 und 82 mm quer durchs Bild stehen
+    const polys = polysOf(Art.render({ gray: g, w, h, mmPerPx: 1 / 3, s: { artStyle: 'oneline', artStrokeMm: 0.15, artSeed, artStretch: false } }));
+    assert.equal(polys.length, 1);
+    const q = polys[0];
+    let longest = 0;
+    for (let i = 2; i < q.length; i += 2) longest = Math.max(longest, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]) / 3);
+    assert.ok(longest < 10, `längster Strich ${longest.toFixed(1)} mm`);
+  }
+});

@@ -38,13 +38,13 @@ Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner
 |  | Lasern | Sticken |
 |---|---|---|
 | **Werkzeug** | Der Laser brennt Linien, Flächen oder Graustufen ins Material. | Die Stickmaschine näht das Motiv mit Garn auf Stoff. |
-| **Modi** | alle sieben: Fläche, Linien, Foto, Wellen, Zeichnung, Farben, Relief | Fläche, Linien, Wellen, Farben – Foto, Zeichnung und Relief sind gesperrt (Graustufen, Punktraster und sehr dichte Linien lassen sich nicht sticken) |
+| **Modi** | alle sechs: Fläche, Linien, Foto, Zeichnung, Farben, Relief | Fläche, Linien, Zeichnung, Farben – Foto und Relief sind gesperrt (Graustufen und Punktraster lassen sich nicht sticken) |
 | **Ergebnis** | SVG, PNG, JPG, BMP für LightBurn, G-Code für GRBL | PES, DST, EXP (+ INF), JEF, VP3 mit fertig geplanten Stichen, dazu SVG-Ebenen für Stickprogramme |
 | **Feinheit** | sehr fein, bis zum Laserpunkt (ca. 0,1 mm); Fotos und Graustufen möglich | Details ab ca. 1 mm; feinere Linien und kleine Schrift gehen verloren |
 | **Farben** | optional eine Ebene je Farbe (z. B. andere Leistung je Ebene) | jede Farbe ist ein Garnwechsel – möglichst wenige Farben, am besten auf Brother-Garne gerastet |
 | **Größe** | Breite/Höhe gilt für das ganze Bild | Breite gilt nur für das gestickte Motiv ohne Rand und Hintergrund |
 | **Wichtigste Einstellung** | Material, DPI, Gravurart in LightBurn | Stoff (Dichte, Stichlänge, Zugausgleich, Unterlage) |
-| **Presets** | 79 Vorlagen nach Eingangsbild und Material | 32 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| **Presets** | 79 Vorlagen nach Eingangsbild und Material | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 
 Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Abschnitt 4](#4-lasern-und-sticken-umschalten--presets)).
 
@@ -52,7 +52,7 @@ Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Absc
 
 1. **Bild laden** – Drag & Drop, Datei-Dialog, Zwischenablage oder Kamera.
 2. **Preset oder Modus wählen** – oben „Lasern“ oder „Sticken“, dann eine passende Vorlage oder direkt
-   einen Modus (Fläche, Linien, Foto, Wellen, Zeichnung, Farben, Relief).
+   einen Modus (Fläche, Linien, Foto, Zeichnung, Farben, Relief).
 3. **Feinschliff** – Freistellen, Filter, Bildanpassung, Gesichter, Schrift, Formen. Jede Änderung wird sofort
    neu berechnet.
 4. **Größe und Formate** – Breite oder Höhe in mm, Exportformate ankreuzen.
@@ -115,7 +115,7 @@ verarbeitet wird:
    Altes Foto restaurieren → KI-Vergrößerung → Freistellen → Filter → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
    „Reihenfolge“ auch erst nach dem Freistellen laufen.) Bei **Linien (KI)** und **Relief** wirken
    Bildanpassung und Gesichter auf die von der KI erzeugte Strichzeichnung bzw. Tiefenkarte.
-3. Die Regler des gewählten Modus als eigener Bereich, benannt nach dem Modus (**Linien**, **Wellen**,
+3. Die Regler des gewählten Modus als eigener Bereich, benannt nach dem Modus (**Linien**,
    **Zeichnung**, **Farben**, **Relief (3D)**, **Dithering**); eingeklappt zeigt die Kopfzeile das gewählte Verfahren.
    Im Modus Fläche gibt es ihn nicht.
 4. **Vektorisierung** und **Formen verbessern** (Fläche, Linien, Farben) – wie aus dem Schwarz-Weiß-Bild
@@ -189,8 +189,8 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
 
 | | Lasern | Sticken |
 |---|---|---|
-| Modi | alle sieben | Fläche, Linien, Wellen, Farben (Foto, Zeichnung und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf einem davon, wechselt er auf Fläche) |
-| Vorlagen | 79 Vorlagen, gegliedert nach Eingangsbild | 32 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| Modi | alle sechs | Fläche, Linien, Zeichnung, Farben (Foto und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf einem davon, wechselt er auf Fläche) |
+| Vorlagen | 79 Vorlagen, gegliedert nach Eingangsbild | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 | Typische Formate | SVG, PNG, JPG, BMP, G-Code | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
 
 - **Preset wählen:** Auswahlliste – stellt alle Regler für die Aufgabe ein; jede Vorlage hat eine kurze
@@ -229,8 +229,7 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | **Fläche** | Logos, Schrift, Silhouetten, Grafiken | gefüllte Vektorflächen | ✓ | ✓ Füllstich |
 | **Linien** | Strichzeichnungen, Porträts als Zeichnung | Linien als Vektorflächen | ✓ | ✓ Füllstich/Kontur |
 | **Foto** | Fotogravur | Dithering-Rasterbild | ✓ | – |
-| **Wellen** | Fotos und Porträts als Linienkunst | offene Sinuswellen-Linien | ✓ | ✓ Steppstich |
-| **Zeichnung** | Fotos und SVG-Dateien in 42 Zeichenstilen | offene Linien, auf Wunsch in mehreren Ebenen | ✓ | – |
+| **Zeichnung** | Fotos und SVG-Dateien in 43 Zeichenstilen | offene Linien, auf Wunsch in mehreren Ebenen | ✓ | ✓ Steppstich, je Ebene ein Garn |
 | **Farben** | farbige Logos, Grafiken, Stickvorlagen | je Farbe eine Ebene | ✓ | ✓ je Farbe ein Garn |
 | **Relief** | 3D-Reliefgravur in Holz | Graustufen-Tiefenkarte | ✓ | – |
 
@@ -535,19 +534,12 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
 - **Schwellwert.**
 - Ergebnis ist ein Rasterbild (im SVG eingebettet); in LightBurn als **Bild** mit „Passthrough“ gravieren.
 
-**Wellen** – Sinuswellen-Schattierung: dunkle Stellen = dichte Wellen.
-
-- **Richtung** waagrecht/senkrecht, **Linienabstand** (mm), **Wellenhöhe** (% des Abstands, 100 % =
-  Nachbarwellen berühren sich), **Wellendichte dunkel** und **hell** (Wellen je mm; hell 0 = gerade Linie),
-  **Strichbreite** (Vorschau und Rasterexporte), **Auflösung (DPI)**.
-- **Kontrast automatisch strecken**, **Weiße Flächen auslassen**.
-- Das SVG enthält offene Linien – in LightBurn als **Linie (Line)** gravieren.
-
-**Zeichnung** – zeichnet das Bild mit Laserlinien in einem von 42 Stilen:
+**Zeichnung** – zeichnet das Bild mit Linien in einem von 43 Stilen, zum Lasern oder zum Sticken:
 
 - **Freie Striche:** Wanderlinien, Labyrinth, Kantenstriche, Kästchen und Ovale, Bogenstriche, Fließende Kurven,
   Kringel, Lange Schwünge, Wirbelstriche, Wellenstriche, Blütenstriche, Künstlerskizze.
-- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen.
+- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen,
+  Wellen (klassisch).
 - **Gleichmäßige Linien:** Fingerabdruck, Strömung, Kantenlinien, Blütenringe.
 - **Spiralen:** Wellenspirale, Schlaufenspirale, Zickzackspirale.
 - **Raster:** Halbtonraster, Buchstabenzeilen (eigener Text), Strichraster.
@@ -574,7 +566,20 @@ So gehst du vor:
 - **SVG-Zeichnung** braucht eine SVG-Datei als Bild. Umrisse und Schraffur kommen direkt aus den Pfaden, je Farbe
   eine Ebene. Was eine andere Form verdeckt, wird weggelassen. Text vorher in Pfade umwandeln; eingebettete Bilder,
   Masken und Beschnittpfade werden nicht übernommen. Geht nicht zusammen mit *Verzerrung korrigieren*.
+- **Grundwerte für:** *Laser (fein)* oder *Garn (Sticken)*. Garn ist dicker als ein Laserstrahl; mit *Garn* bekommen alle
+  Stile weitere Abstände, ruhigere Wellen und längere Striche, und die Strichbreite steht auf 0,4 mm. Der Umschalter
+  **Lasern | Sticken** über den Presets stellt das von selbst um. Laser und Garn merken sich ihre Regler getrennt.
+  Was die Zeichnung beim Sticken liefert, steht in Abschnitt 7.2.
 - PNG, JPG und BMP zeigen alle Ebenen schwarz. In LightBurn als **Linie (Line)** gravieren.
+
+**Wellen (klassisch)** war früher der Modus *Wellen* und ist jetzt ein Stil der Zeichnung mit denselben Reglern. Eigene
+Presets und die Historie öffnen sich dort mit demselben Ergebnis. Der Stil lässt sich nicht mit anderen kombinieren;
+dafür gibt es *Wellenzeilen*. Dunkle Stellen ergeben dichte Wellen:
+
+- **Richtung** waagrecht/senkrecht, **Linienabstand** (mm), **Wellenhöhe** (% des Abstands, 100 % =
+  Nachbarwellen berühren sich), **Wellendichte dunkel** und **hell** (Wellen je mm; hell 0 = gerade Linie),
+  **Strichbreite** (Vorschau und Rasterexporte), **Auflösung (DPI)**.
+- **Kontrast automatisch strecken**, **Weiße Flächen auslassen**.
 
 **Farben** – Farbreduktion, je Farbe eine Ebene:
 
@@ -695,9 +700,9 @@ Eine Vorlage ersetzt die ganze Filterliste. Eigene Filter deshalb erst **nach** 
 
 1. Oben im Preset-Bereich auf **Sticken** umschalten.
 2. Eine Vorlage wählen – nach **Stoff** (T-Shirt, Polo, Fleece, Handtuch, Jeans/Tasche, Leder-Patch),
-   nach **Stil** (Linien/Tusche/Skizze, Fläche & Wellen) oder nach **Farbanzahl** (4–16 Farben). Die
+   nach **Stil** (Linien/Tusche/Skizze, Fläche & Wellen, Zeichnung) oder nach **Farbanzahl** (4–16 Farben). Die
    Vorlagen setzen Modus, Breite, PES und – bei den Stoff-Vorlagen – den Stoff.
-3. Oder selbst: Modus **Fläche, Linien, Wellen** oder **Farben** wählen und unter **Exportformate**
+3. Oder selbst: Modus **Fläche, Linien, Zeichnung** oder **Farben** wählen und unter **Exportformate**
    das Format der Maschine ankreuzen: **PES** (Brother, Babylock, Bernette), **DST** (fast jede Maschine),
    **EXP** (Melco), **JEF** (Janome, Elna) oder **VP3** (Husqvarna Viking, Pfaff).
 4. Im Abschnitt **Stickdatei** den **Stoff** wählen und die Werte prüfen, bei Bedarf **Je Farbe einstellen…**.
@@ -709,8 +714,21 @@ Eine Vorlage ersetzt die ganze Filterliste. Eigene Filter deshalb erst **nach** 
 |---|---|
 | **Fläche** | jede Fläche als Füllstich (Tatami) mit Unterlage; schmale Teile wie Schrift als Satinsäule; haarfeine Teile als Kontur im Steppstich |
 | **Linien** | Linien als Satinsäule (sehr feine als Kontur, breite Flächen als Füllstich) – mit „Ruhige Linien“ und „Linien verstärken“ entstehen gleichmäßige ca. 1 mm breite Linien mit wenigen Sprüngen |
-| **Wellen** | jede Welle als Steppstich oder Dreifachstich; höchstens etwa 1 Welle/mm, sonst wird sie zum Zickzack |
+| **Zeichnung** | jede Linie als Steppstich oder Dreifachstich, je Ebene eine Garnfarbe; bei *Wellen (klassisch)* höchstens etwa 1 Welle/mm, sonst wird sie zum Zickzack |
 | **Farben** | je Farbe ein Garn in der Reihenfolge der Ebenenliste (unten zuerst) |
+
+**Zeichnung sticken:** *Grundwerte für* auf *Garn (Sticken)* stellen (geschieht mit **Sticken** über den Presets von selbst).
+
+- **Gut geeignet** sind durchgehende Linien: *Eine Linie*, *Schlaufenlinie*, *Wellenzeilen*, *Schlaufen-* und
+  *Zickzackzeilen* laufen fast ohne Absetzen durch, die drei Spiralen mit wenigen Schnitten. Auch freie Striche und
+  *Schraffur in Lagen* gehen gut, mit etwa 50–150 Fadenschnitten bei 100 mm Breite.
+- **Ungeeignet** sind Raster, Kacheln und die meisten Punkt-Stile (*Stippling*, *Formen*, *Buchstaben* …): die Maschine setzt
+  hunderte Male ab, vernäht und schneidet. Sie bleiben wählbar, unter dem Stil erscheint ein Hinweis.
+- **Garnfarben:** eine einzelne Ebene schwarz, *Ebenen nach Helligkeit* und kombinierte Stile Schwarz bis Hellgrau, mit
+  Farbkarte deren Farben, bei der *SVG-Zeichnung* die Farben der Datei. Jede Ebene kostet einen Garnwechsel.
+- **Lücken übersticken bis** (unter **Je Farbe einstellen…**): liegt die nächste Linie so nah, sticht die Maschine hinüber,
+  statt abzusetzen. Stören Verbindungsstiche an hellen Stellen, den Wert verringern.
+- Linien zu dünn? **Dreifachstich** wählen. Vor dem guten Stück immer ein Probestück sticken.
 
 ### 7.3 Farben für die Stickerei vorbereiten
 
@@ -832,6 +850,8 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   (120 mm), Tusche-Porträt, Tusche-/Comiczeichnung als Scan, Bleistiftskizze für Porträt und Tier.
 - **Fläche & Wellen:** gefüllte Silhouette, Stencil-Porträt (80 mm, passt hochkant in 130 × 180),
   Schriftzug/Monogramm (55 mm), Wellen für Porträt, Haustier, Landschaft und Logo.
+- **Zeichnung:** Porträt als eine Linie (120 mm), Haustier als Kritzelzeichnung (110 mm), Motiv als Spirale (120 mm) und
+  als Schlaufenlinie (110 mm).
 - **Farben:** 4 (Logo/Wappen), 6 (Comic/Clipart), 6 kräftige (Pop-Art), 8 (Illustration), 10 (Foto vereinfacht), 12
   (Foto/Landschaft), 16 (Porträt/Foto) auf Brother-Garne; dazu „Farbiges Logo“ und „Comic / Illustration –
   8 Farben“ als SVG-Ebenen für Stickprogramme.
@@ -948,7 +968,7 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   - **Stichart:** Füllstich, **Füllstich gespiegelt**, **Konturfüllung** (mit **Richtung**), Kontur als
     Steppstich, Kontur als Dreifachstich oder nicht sticken; bei Umrisslinie und Motivkontur Steppstich,
     Dreifachstich oder **Satinstich** mit **Breite**; beim Aufnäher-Rand zusätzlich Abstand und Lücken schließen
-    (Wellen: Steppstich/Dreifachstich mit **Längster/Kürzester Stich** und **Genauigkeit**),
+    (Zeichnung: Steppstich/Dreifachstich mit **Längster/Kürzester Stich**, **Genauigkeit** und **Lücken übersticken bis**),
   - **Stichwinkel** (nicht bei Konturfüllung), **Reihenabstand** (auch als Linien/mm), **Stichlänge,
     Zugausgleich, Unterlage, Schmale Stellen als Kontur, Satinkante, Schmale Teile als Satinsäule,
     Satindichte, Satin-Unterlage.**
@@ -1086,6 +1106,8 @@ offen, gelten dessen eigene Tasten (siehe unten).
   *Weichzeichnen*.
 - **Lücken zwischen Stickfarben:** *Überlappung* auf 0,3–0,4 mm, Stoff richtig wählen.
 - **Wellen sticken als Zickzack:** Wellendichte auf höchstens etwa 1 Welle/mm senken.
+- **Gestickte Zeichnung hat sehr viele Fadenschnitte:** Stil mit durchgehender Linie wählen (*Eine Linie*, *Wellenzeilen*,
+  Spiralen), weniger *Ebenen nach Helligkeit* oder *Lücken übersticken bis* erhöhen.
 - **Zeichnung wirkt zu dunkel oder zugelaufen:** *Strichbreite* auf die echte Breite des Laserpunkts stellen, *Gamma*
   erhöhen oder die Ausgabe größer machen. Zu blass: *Kontrast* erhöhen bzw. den Abstand im Stil verringern.
 - **G-Code: Ränder der Zeilen zu dunkel:** *Überlauf* erhöhen. **Zeilen versetzt:** *Zeilen hin und zurück* ausschalten.

@@ -504,6 +504,19 @@ Offene Linien und große geschlossene Linien bleiben unverändert.
 8. **„Auto“ beim Schwellwert sah die Filter nicht** (`app.js`). **Lösung:** rechnet mit dem gefilterten Bild.
 9. **Filter-Vorschau nach „Abbrechen“ veraltet** (`app.js`). **Lösung:** Sie wird kurz danach neu gerechnet.
 
+## „Eine Linie“ mit langen Querstrichen – ✅ behoben
+
+**Ort:** `src/renderer/art.js` (`route`)
+
+**So tritt es auf:** Modus Zeichnung, Stil „Eine Linie“ (auch „Schlaufenlinie“) bei einem Foto mit großen hellen Flächen.
+Entkreuzen allein (2-opt) bleibt in Anordnungen stecken, in denen zwei weit entfernte Punkte verbunden sind.
+
+**Folgen:** Einzelne gerade Striche quer durchs Bild, oft mitten durchs Gesicht. Im Test bis 36 mm (Foto) bzw. 82 mm
+(Testbild) bei 100 mm Breite.
+
+**Lösung:** Danach folgen Lin-Kernighan-Schritte, beginnend bei den längsten Strichen. Längster Strich in denselben Tests
+unter 8 mm, die Linie ist insgesamt 2–3 % kürzer; die Rechenzeit steigt um weniger als eine Sekunde.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

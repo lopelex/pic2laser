@@ -36,8 +36,7 @@ Alle KI-Funktionen laufen lokal und offline.
 | **Fläche** | Logos, Schrift, Silhouetten, Grafiken | Schwellwert + Vektorisierung (Potrace) → gefüllte Vektorpfade |
 | **Linien** | Strichzeichnungen | KI-Strichzeichnung (wählbares Modell, s. u.) oder Kantenerkennung (Canny) → Linien als Vektor |
 | **Foto** | Fotogravur | Dithering: Floyd-Steinberg, Atkinson, Jarvis, Stucki, Bayer 8×8 oder Schwellwert |
-| **Wellen** | Fotos und Porträts als Linienkunst | Sinuswellen-Schattierung (WebAssembly) → offene Vektorlinien, dunkel = dichte Wellen |
-| **Zeichnung** | Fotos und SVG-Dateien als Linienkunst | 42 Zeichenstile → offene Vektorlinien, eine oder mehrere Ebenen |
+| **Zeichnung** | Fotos und SVG-Dateien als Linienkunst | 43 Zeichenstile → offene Vektorlinien, eine oder mehrere Ebenen; auch zum Sticken |
 | **Farben** | Farbige Logos, Grafiken, Stickvorlagen | Farbreduktion (k-Means in Lab) → je Farbe eine vektorisierte Ebene, größte Fläche unten |
 | **Relief** | 3D-Reliefgravur in Holz | KI-Tiefenkarte (Depth Anything V2) als Graustufenbild – hell = erhaben, dunkel = tief |
 
@@ -45,7 +44,8 @@ Alle KI-Funktionen laufen lokal und offline.
 
 - **Freie Striche:** Wanderlinien, Labyrinth, Kantenstriche, Kästchen und Ovale, Bogenstriche, Fließende Kurven,
   Kringel, Lange Schwünge, Wirbelstriche, Wellenstriche, Blütenstriche, Künstlerskizze.
-- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen.
+- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen,
+  Wellen (klassisch).
 - **Gleichmäßige Linien:** Fingerabdruck, Strömung, Kantenlinien, Blütenringe.
 - **Spiralen:** Wellenspirale, Schlaufenspirale, Zickzackspirale.
 - **Raster:** Halbtonraster, Buchstabenzeilen (eigener Text), Strichraster.
@@ -65,7 +65,19 @@ Alle KI-Funktionen laufen lokal und offline.
 - **Linien werden geordnet** (kurze Leerwege) und auf 0,02 mm vereinfacht.
 - **SVG-Zeichnung:** `svg-geo.js` löst Stile, Transformationen und `<use>` im Browser auf (ohne Skripte und fremde
   Inhalte). Deckende Formen, auch weiße, verdecken, was darunter liegt. Nicht übernommen: Text, Bilder, Masken, Beschnitt.
-- Keine Stickdatei, keine Schrifterkennung in diesem Modus.
+- **Wellen (klassisch)** ist der frühere Modus Wellen: Sinuswellen-Schattierung in WebAssembly, dunkel = dichte Wellen. Intern
+  bleibt es `mode: 'sine'` mit den `sine…`-Einstellungen, nur die Oberfläche führt es als Stil der Zeichnung. Presets, Historie
+  und Ergebnisse ändern sich dadurch nicht. Nicht mit anderen Stilen kombinierbar.
+- **Eine Linie, Schlaufenlinie:** kurzer Weg durch alle Punkte – Ketten aus kurzen Verbindungen, dann Entkreuzen (2-opt) und
+  Lin-Kernighan-Schritte, die auch einzelne lange Querstriche auflösen.
+- **Grundwerte für Laser | Garn** (`artUse`): `GARN` in `art.js` enthält je Stil gröbere Vorgaben (z. B. Wellenzeilen 1,4 mm
+  Abstand und 0,9 Wellen/mm). Eigene Werte liegen getrennt unter `artParams['<Stil>:garn']`. Der Umschalter Lasern | Sticken
+  über den Presets und der Wechsel in den Modus setzen `artUse`; die Strichbreite wechselt zwischen 0,15 und 0,4 mm, solange sie
+  auf der Vorgabe steht. *Ebenen nach Helligkeit* wechselt bei Garn erst nach 8 mm statt 1 mm.
+- **Stickdatei:** je Ebene offene Linien in einer Garnfarbe (`thread`): einzelne Ebene schwarz, Tonebenen, Helligkeitsbereiche
+  und übereinanderliegende Stile Schwarz bis Hellgrau, Farbkarte und SVG-Zeichnung mit ihren eigenen Farben. Stile aus lauter
+  Einzelteilen (`GARN_BAD`) bekommen einen Hinweis. Handeinstellungen hängen am Namen der Ebene (`art:…`).
+- Keine Schrifterkennung in diesem Modus.
 
 ## Einstellungen
 
@@ -103,7 +115,7 @@ Alle KI-Funktionen laufen lokal und offline.
   langsamer, 2–3,6 GB RAM); Base und Large stehen unter CC BY-NC 4.0 (nicht kommerziell). Reicht der Speicher
   nicht, wird automatisch das nächstkleinere Modell genommen (`DEPTH_FALLBACK` in app.js). „Weißen Hintergrund transparent“ –
   mit Freistellen gilt die Maske, sonst wird reines Weiß am Bildrand transparent (nur PNG/SVG, JPG/BMP bleiben weiß).
-- **Wellen:** Richtung (waagrecht/senkrecht), Linienabstand in mm, Wellenhöhe (in % des Abstands,
+- **Wellen (klassisch):** Richtung (waagrecht/senkrecht), Linienabstand in mm, Wellenhöhe (in % des Abstands,
   100 % = Nachbarwellen berühren sich), Wellendichte dunkel und hell (Wellen je mm; hell 0 = gerade Linie),
   Strichbreite (Vorschau und Rasterexporte; im SVG zählt in LightBurn der Laserpunkt), Auflösung in DPI.
   „Kontrast automatisch strecken“ nutzt für hellste und dunkelste Stelle die volle Dichte, „Weiße Flächen
@@ -488,16 +500,16 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Presets
 
-- **109 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
+- **113 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
   startet immer mit *Lasern*). Jede Vorlage hat eine kurze Beschreibung.
   - *Lasern* (79), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
     Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Zeichnung (11) · Farben.
-  - *Sticken* (32): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Farben (4–16) · Pixel-Look – der Vorsatz
+  - *Sticken* (36): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Zeichnung · Farben (4–16) · Pixel-Look – der Vorsatz
     „Stickerei – “ entfällt in dieser Liste. Dazu am Ende die beiden Farben-Vorlagen „Farbiges Logo“ und
     „Comic / Illustration – 8 Farben“ als SVG-Ebenen für Stickprogramme (stehen in beiden Listen).
   - Ähnliche Vorlagen gibt es bewusst in beiden Varianten (z. B. Porträt als Tuschezeichnung zum Lasern
     und als Tusche-Porträt mit PES zum Sticken).
-  - Unter *Sticken* sind die Modi Foto, Zeichnung und Relief ausgegraut (sie liefern keine Stickdatei); steht der
+  - Unter *Sticken* sind die Modi Foto und Relief ausgegraut (sie liefern keine Stickdatei); steht der
     Modus beim Umschalten auf einem davon, wechselt er auf Fläche. Wird ein solcher Modus z. B. aus
     der Historie geladen, springt die Liste zurück auf *Lasern*.
   - Eigene Presets erscheinen in der Liste, in der sie gespeichert wurden (`use` in `presets.json`). Ältere
@@ -518,6 +530,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - *Fläche & Wellen:* gefüllte Silhouette (BEN2, 90 mm), Stencil-Porträt, kleiner Schriftzug/Monogramm
     (55 mm, z. B. Mütze), Wellen für Porträt (120 mm), Haustier (110 mm), Landschaft (1,8 mm Abstand) und
     Logo/Silhouette – höchstens etwa 1 Welle/mm, damit der Steppstich der Welle folgt.
+  - *Zeichnung* (Grundwerte für Garn): Porträt als eine Linie (120 mm), Haustier als Kritzelzeichnung (BEN2, 110 mm), Motiv
+    als Spirale (120 mm) und als Schlaufenlinie (BEN2, 110 mm).
   - *Farben (4–16):* 4 Farben (Logo/Wappen, 90 mm), 6 (Comic/Clipart), 6 kräftige (Pop-Art, BEN2), 8 (Illustration), 10 (Foto vereinfacht,
     freigestellt), 12 (Foto/Landschaft, 110 mm) und 16 (Porträt/Foto, freigestellt) auf Brother-Garne; mehr
     Farben werden stärker geglättet (kleinste Fläche 2–4 mm²). Gleiche Garne werden zusammengelegt.
@@ -576,7 +590,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   LightBurn, mit eigener Strichschrift. Werte liegen in `localStorage` (`pic2laser.testsheet`).
 - **Stickdateien PES, DST, EXP, JEF und VP3** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken)“,
   „JEF (Sticken)“, „VP3 (Sticken)“; Hersteller und Maschinen stehen im Tooltip; Modi Fläche, Linien,
-  Wellen und Farben, auch mit Umrisslinie und beim Vereinigen zweier Vektor-Ergebnisse; in den Modi Foto
+  Zeichnung und Farben, auch mit Umrisslinie und beim Vereinigen zweier Vektor-Ergebnisse; in den Modi Foto
   und Relief sind die Stickformate ausgegraut und werden nicht exportiert):
   - Flächen als **Füllstich (Tatami)**: Reihen im Stichwinkel, Einstiche je Reihe um ¼ der Stichlänge
     versetzt, Reihenenden um den Zugausgleich verlängert. Darunter eine **Unterlage** quer zur
@@ -587,7 +601,9 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     Stichreihen, schon gestickte Stellen werden gemieden – die Wege liegen unter dem späteren Deckstich).
     Gibt es keinen Weg (getrennte Flächen) oder wäre er ein großer Umweg: Sprung, ab „Faden schneiden ab“
     mit Vernähen (je zwei kurze Rückstiche) und Fadenschnitt.
-  - **Wellen** (offene Linien) als Steppstich oder Dreifachstich: Einstieg am näheren Ende jeder Linie,
+  - **Zeichnung** (offene Linien) als Steppstich wie die Wellen, Stiche 0,6–2,5 mm bei ±0,12 mm. Lücken bis 2,5 mm zur
+    nächsten Linie werden überstickt, statt abzusetzen („Lücken übersticken bis“ im Dialog, bei Wellen (klassisch) aus).
+  - **Wellen (klassisch)** als Steppstich oder Dreifachstich: Einstieg am näheren Ende jeder Linie,
     Stiche folgen der Welle mit höchstens ±0,1 mm Abweichung, 0,5–2 mm lang (kürzere Stücke werden
     zusammengefasst; einstellbar im Dialog als „Längster/Kürzester Stich“ und „Genauigkeit“). Dichte Wellen
     (über ca. 1 Welle/mm) werden dadurch zum Zickzack – für runde Wellen die Wellendichte senken.
@@ -815,7 +831,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   über das ⓘ in der Überschrift einblenden (Zustand wird gemerkt). Statusmeldungen bleiben sichtbar.
   Reihenfolge wie die Verarbeitung: Modus, dann **Vorbereitung** (Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
   Freistellen, Filter, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus (eigener Bereich, benannt nach dem Modus wie „Linien“
-  oder „Wellen“; eingeklappt zeigt die Kopfzeile das Verfahren; im Modus Fläche ausgeblendet), **Vektorisierung** und
+  oder „Zeichnung“; eingeklappt zeigt die Kopfzeile das Verfahren; im Modus Fläche ausgeblendet), **Vektorisierung** und
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
   (Größe, Formate, Stickdatei). Jeder Bereich ist zur Orientierung leicht in einer eigenen Farbe getönt
