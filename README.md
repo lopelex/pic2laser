@@ -39,12 +39,13 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 ## Funktionen
 
 - **Drag & Drop**, Datei-Dialog (Strg+O), Einfügen aus der Zwischenablage (Strg+V) oder Aufnahme mit der Webcam (Strg+K)
-- **Live-Vorschau** Original/Ergebnis nebeneinander, synchrones Scrollen.
+- **Live-Vorschau** Original/Ergebnis nebeneinander, synchrones Scrollen. Dazu *Überlagert* (Ergebnis über dem
+  blassen Original) und *Angepasst* (Bild nach Freistellen, Filtern und Bildanpassung).
   Mausrad bzw. Strg+Mausrad/Pinch zoomt auf die Mausposition, Verschieben durch Ziehen
   (Strg/Cmd + Ziehen zieht die Datei heraus)
 - **Presets**: mitgelieferte Vorlagen (Logo, Foto, Porträt-Strichzeichnung, Sticker mit Schnittkontur,
-  Holz-Relief, Graustufen-Gravur für LightBurn, Pixel-Logo und Mosaik, Stickerei auf T-Shirt, Polo, Fleece, Handtuch, Jeans und Leder, Pixel-Stickerei …) und eigene Presets speichern/überschreiben/löschen (`<userData>/presets.json`)
-- **Sechs Modi**
+  Holz-Relief, Graustufen-Gravur für LightBurn, Pixel-Logo und Mosaik, Linolschnitt, Comic-Raster, Pop-Art, Skizze mit Schatten, vergilbtes oder dunkles Foto, Stickerei auf T-Shirt, Polo, Fleece, Handtuch, Jeans und Leder, Pixel-Stickerei …) und eigene Presets speichern/überschreiben/löschen (`<userData>/presets.json`)
+- **Sieben Modi**
   - *Fläche*: Schwellwert + Potrace → echte Vektorpfade (Logos, Schrift, Silhouetten)
   - *Linien*: KI-Strichzeichnung (Modelle: Feine Linien, Kräftige Konturen, Zarte Skizze, Tusche-Porträt,
     Feine Kanten) oder klassische Kantenerkennung (Canny) → Strichzeichnung als Vektor
@@ -52,11 +53,17 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   - *Wellen*: Sinuswellen-Schattierung (nach [img2laser](https://github.com/0not/img2laser)) – dunkle Stellen als
     dichte Wellen, als offene Vektorlinien; waagrecht oder senkrecht, weiße Flächen optional ausgespart.
     Gerechnet in WebAssembly (Rust, `wasm/sine`)
+  - *Zeichnung*: 42 Zeichenstile als offene Vektorlinien – Kritzelstriche, Schraffur, Fingerabdruck, Spiralen,
+    Halbtonraster, Stippling, Dreiecksnetz, Einlinien-Bild, Kacheln … – mit eigenen Reglern in mm. Stile lassen sich
+    übereinander, nach Helligkeit oder nach einer Farbkarte kombinieren, Linien nach Helligkeit auf bis zu sechs
+    Ebenen verteilen. *SVG-Zeichnung* übernimmt die Pfade einer SVG-Datei ohne Umweg über Pixel
   - *Farben*: Bild in wenige Farbflächen zerlegt (Auto oder 2–16 Farben, Bildfarben, Graustufen oder Brother-Garne),
     je Farbe eine SVG-Ebene – für mehrfarbige Gravur und als Vorlage für Stickprogramme (Ink/Stitch, Hatch …);
     Farben ausblenden, umfärben (Farbwähler mit Pipette und Lupe fürs Original), zusammenführen; optional *Pixel-Look* (Raster aus gleich großen Feldern, mit oder ohne Fuge)
   - *Relief*: KI-Tiefenkarte (Depth Anything V2 Small, wahlweise Base/Large) als Graustufenbild für 3D-Reliefgravur, optional mit transparentem
     weißem/freigestelltem Hintergrund (PNG/SVG)
+- **Filter** vor der Umwandlung, in beliebiger Reihenfolge und mit Live-Vorschau am eigenen Bild: Tonwertkorrektur,
+  Belichtung, Graustufen mit Farbfilter, Tonstufen, Schwelle, Unscharf maskieren, Median, Kanten finden …
 - **Freistellen**: Motiv automatisch per KI (schnell / präzise / gut & sparsam / beste Qualität / Porträt & Haare),
   Objekt anklicken (schnell mit MobileSAM, genau mit SAM 2.1), Himmel entfernen (schnell ohne KI oder mit
   KI-geschütztem Motiv per BEN2) oder nach Farbe (Hintergrund vom Rand + Klickpunkte). Beim Objekt-Anklicken schließen Rechtsklick oder Alt+Klick
@@ -100,6 +107,9 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **Ausgabegröße in mm**: SVGs enthalten `width/height` in mm, Rasterbilder die DPI –
   LightBurn importiert alles direkt in der richtigen Größe.
 - **Export** als SVG, PNG, JPG und/oder 1-Bit-BMP (Strg+E)
+- **G-Code** für GRBL-Laser in allen Modi: Linien, gefüllte Flächen und Rasterbilder mit Überlauf und Leerfahrten ohne
+  Leistung, M3/M4, Leistung, Tempo und Durchgänge je Ebene, Umrisslinie zuletzt; dazu geschätzte Laserzeit
+- **Testvorlagen** (⚙): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder direkt an LightBurn
 - **Stickdateien** PES (Brother), DST (Tajima), EXP (Melco, z. B. für Melco DesignShop, mit INF-Datei für die Farben), JEF (Janome, Elna) und VP3 (Husqvarna Viking, Pfaff) direkt für die Stickmaschine: Flächen als Füllstich mit
   Unterlage und Zugausgleich, Umrisslinie als Steppstich, Wege innerhalb der Flächen statt Fadenschnitten;
   Stickparameter je Farbe automatisch aus Stoff und Form (Winkel, Unterlage, schmale Stellen als Kontur),
@@ -222,12 +232,17 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/sine.js` – Modus Wellen: lädt das WebAssembly-Modul und rechnet Einstellungen in Pixel um
 - `wasm/sine/` – Rust-Quelltext der Sinuswellen (→ `src/renderer/wasm/sine-wasm.js`, eingebettet als Base64)
 - `wasm/colors/` – Rust-Quelltext der Farbtrennung im Modus Farben (→ `src/renderer/wasm/colors-wasm.js`)
+- `src/renderer/filters.js` – Filter vor der Umwandlung
+- `src/renderer/art.js`, `linework.js` – Modus Zeichnung: Zeichenstile und Linien-Werkzeuge (Schraffur, Beschneiden, Ordnen, Strichschrift)
+- `src/renderer/svg-geo.js` – Formen einer SVG-Datei für den Stil „SVG-Zeichnung“ auslesen
+- `src/renderer/gcode.js` – G-Code aus dem Ergebnis-SVG
+- `src/renderer/testsheet.js` – Testvorlagen (Ausrichtung, Linienabstand)
 - `src/renderer/encoders.js` – SVG-, PNG-, JPG- und BMP-Ausgabe mit DPI-Angaben
 - `src/renderer/embroidery.js` – Stickdateien: Füll- und Steppstich aus den Vektorpfaden, PES-, DST-, EXP-, JEF- und VP3-Ausgabe
 - `src/renderer/app.js` – Oberfläche, Presets, Vorschau, Zoom, Export, Historie
 - `src/renderer/index.html`, `styles.css` – Oberfläche
 - `models/` – mitgelieferte ONNX-Modelle
-- `test/` – Tests der Stickdateien, der Vektorisierung, der Farbtrennung und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
+- `test/` – Tests der Stickdateien, der Vektorisierung, der Farbtrennung, der Filter, der Zeichenstile, des G-Codes und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
 - `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`)
 
 Die erzeugten Dateien in `src/renderer/wasm/` liegen im Repository – `npm start` und Releases brauchen kein
@@ -241,7 +256,9 @@ Rust. Nach Änderungen in `wasm/` neu bauen mit `npm run build:wasm` (ein Modul 
 Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), den QR-Leser
 (`test/qr-decode.test.js`), die Vektorisierung (`test/trace.test.js`: gleiche Pfade wie das npm-Paket
 `potrace`), die Farbtrennung (`test/colors-separate.test.js`: gespeicherte Referenzwerte, und ob die
-WASM-Module zum Rust-Quelltext passen), „Ruhige Linien“ (`test/clean-lines.test.js`) sowie die Stickdateien
+WASM-Module zum Rust-Quelltext passen), „Ruhige Linien“ (`test/clean-lines.test.js`),
+die Zeichenstile (`test/art.test.js`, `test/linework.test.js`: jeder Stil zeichnet, bleibt im Bild und ist wiederholbar),
+die Filter (`test/filters.test.js`), den G-Code samt Testvorlagen (`test/gcode.test.js`: mit einem eigenen Leser zurückgelesen) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
@@ -270,6 +287,7 @@ Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, 
 `wasm/sine/LICENSE-img2laser`). Die QR-Codes im Dialog „Handy-Zugriff“ erzeugt
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (© 2009 Kazuhiko Arase, MIT,
 `src/renderer/vendor/qrcode.js`), gelesen werden sie beim Abfotografieren mit
-[qr](https://github.com/paulmillr/qr) (© 2023 Paul Miller, MIT, `src/renderer/vendor/qr-decode.js`). Die KI-Modelle haben eigene Lizenzen, siehe
+[qr](https://github.com/paulmillr/qr) (© 2023 Paul Miller, MIT, `src/renderer/vendor/qr-decode.js`). Netz und Zellen im Modus Zeichnung rechnet
+[Delaunator](https://github.com/mapbox/delaunator) (© 2017 Mapbox, ISC, `src/renderer/vendor/delaunator.js`). Die KI-Modelle haben eigene Lizenzen, siehe
 [Lizenzen der Modelle](#lizenzen-der-modelle). Mit Pic2Laser erzeugte Bilder und SVGs fallen nicht
 unter die GPL – sie gehören dir.

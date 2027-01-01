@@ -486,6 +486,24 @@ Schlaufen, die an einer anderen Linie hängen (Bogen im „P“), ist auf ein Zw
 werden höchstens rund 13 % kleiner); das Fenster ist damit immer kürzer als die Linie.
 Offene Linien und große geschlossene Linien bleiben unverändert.
 
+## Review von Zeichenstilen, G-Code und Filtern (vor der Veröffentlichung) – ✅ behoben
+1. **Maschinenwerte zurückgesetzt** (`app.js`, `keepGcode`). **So tritt es auf:** eigenes Preset oder Historie-Eintrag ohne
+   `gc…`-Werte laden. **Folgen:** S-Wert, Leistung und Nullpunkt sprangen auf die Standardwerte; bei `$30=255` lief der
+   Laser mit voller Leistung. **Lösung:** Fehlende Werte kommen aus den aktuellen Einstellungen.
+2. **Eigene Ebenenwerte trafen die falsche Ebene** (`gcode.js`, `layerSettings`). **So tritt es auf:** „Ton 1/4“ auf
+   0 Durchgänge, dann nur noch eine Ebene. **Folgen:** leerer G-Code, Liste und Zurücksetzen ausgeblendet. **Lösung:**
+   Werte hängen am Namen der Ebene; eine einzelne Ebene mit eigenen Werten bleibt sichtbar.
+3. **Weiße Farbflächen wurden gelasert** (`gcode.js`). **So tritt es auf:** Modus Farben mit Hintergrund. **Lösung:** Fast
+   weiße Flächen haben 0 Durchgänge, Graustufen-Ebenen bekommen ihren Anteil der Leistung.
+4. **„Einzelner Punkt“ zu kurz** (`art.js`). **Folgen:** Wege um 0,002 mm, es wurde nichts graviert. **Lösung:** 0,1 mm.
+5. **Ausgeblendete SVG-Teile wurden gezeichnet** (`svg-geo.js`): `display`, `opacity` und `visibility` über Gruppen, Stil oder
+   Klasse. **Lösung:** berechnete Werte aller Gruppen darum prüfen.
+6. **Stil am Wurzelelement ging verloren** (`svg-geo.js`). **Folgen:** schwarze Fläche statt blauer Linie. **Lösung:** Nur die
+   Lage wird überschrieben.
+7. **Füllregel nicht beachtet** (`linework.js`, `hatch`). **Folgen:** Löcher bei überlappenden Teilpfaden. **Lösung:** `nonzero`.
+8. **„Auto“ beim Schwellwert sah die Filter nicht** (`app.js`). **Lösung:** rechnet mit dem gefilterten Bild.
+9. **Filter-Vorschau nach „Abbrechen“ veraltet** (`app.js`). **Lösung:** Sie wird kurz danach neu gerechnet.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

@@ -27,7 +27,7 @@ den [Release Notes](RELEASENOTES.md).
 Pic2Laser macht aus Fotos, Logos, Zeichnungen und Scans fertige Vorlagen
 
 - **zum Lasern:** SVG-Vektoren und Rasterbilder (PNG, JPG, BMP) in der richtigen Größe in mm und mit DPI –
-  direkt für LightBurn;
+  direkt für LightBurn – oder G-Code für GRBL-Laser;
 - **zum Sticken:** Stickdateien PES (Brother, Babylock, Bernette), DST (Tajima, fast jede Maschine),
   EXP (Melco), JEF (Janome, Elna) und VP3 (Husqvarna Viking, Pfaff) samt Stichplanung, oder SVG-Ebenen für Stickprogramme.
 
@@ -38,13 +38,13 @@ Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner
 |  | Lasern | Sticken |
 |---|---|---|
 | **Werkzeug** | Der Laser brennt Linien, Flächen oder Graustufen ins Material. | Die Stickmaschine näht das Motiv mit Garn auf Stoff. |
-| **Modi** | alle sechs: Fläche, Linien, Foto, Wellen, Farben, Relief | Fläche, Linien, Wellen, Farben – Foto und Relief sind gesperrt (Graustufen und Punktraster lassen sich nicht sticken) |
-| **Ergebnis** | SVG, PNG, JPG, BMP für LightBurn | PES, DST, EXP (+ INF), JEF, VP3 mit fertig geplanten Stichen, dazu SVG-Ebenen für Stickprogramme |
+| **Modi** | alle sieben: Fläche, Linien, Foto, Wellen, Zeichnung, Farben, Relief | Fläche, Linien, Wellen, Farben – Foto, Zeichnung und Relief sind gesperrt (Graustufen, Punktraster und sehr dichte Linien lassen sich nicht sticken) |
+| **Ergebnis** | SVG, PNG, JPG, BMP für LightBurn, G-Code für GRBL | PES, DST, EXP (+ INF), JEF, VP3 mit fertig geplanten Stichen, dazu SVG-Ebenen für Stickprogramme |
 | **Feinheit** | sehr fein, bis zum Laserpunkt (ca. 0,1 mm); Fotos und Graustufen möglich | Details ab ca. 1 mm; feinere Linien und kleine Schrift gehen verloren |
 | **Farben** | optional eine Ebene je Farbe (z. B. andere Leistung je Ebene) | jede Farbe ist ein Garnwechsel – möglichst wenige Farben, am besten auf Brother-Garne gerastet |
 | **Größe** | Breite/Höhe gilt für das ganze Bild | Breite gilt nur für das gestickte Motiv ohne Rand und Hintergrund |
 | **Wichtigste Einstellung** | Material, DPI, Gravurart in LightBurn | Stoff (Dichte, Stichlänge, Zugausgleich, Unterlage) |
-| **Presets** | 55 Vorlagen nach Eingangsbild und Material | 31 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| **Presets** | 79 Vorlagen nach Eingangsbild und Material | 32 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 
 Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Abschnitt 4](#4-lasern-und-sticken-umschalten--presets)).
 
@@ -52,8 +52,8 @@ Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Absc
 
 1. **Bild laden** – Drag & Drop, Datei-Dialog, Zwischenablage oder Kamera.
 2. **Preset oder Modus wählen** – oben „Lasern“ oder „Sticken“, dann eine passende Vorlage oder direkt
-   einen Modus (Fläche, Linien, Foto, Wellen, Farben, Relief).
-3. **Feinschliff** – Freistellen, Bildanpassung, Gesichter, Schrift, Formen. Jede Änderung wird sofort
+   einen Modus (Fläche, Linien, Foto, Wellen, Zeichnung, Farben, Relief).
+3. **Feinschliff** – Freistellen, Filter, Bildanpassung, Gesichter, Schrift, Formen. Jede Änderung wird sofort
    neu berechnet.
 4. **Größe und Formate** – Breite oder Höhe in mm, Exportformate ankreuzen.
 5. **Weitergeben** – Exportieren, an LightBurn senden oder das Ergebnis mit Strg/Cmd + Ziehen herausziehen.
@@ -70,7 +70,7 @@ Beim ersten Start erklärt eine **Einführungstour** diesen Ablauf. Dieses Handb
 │ v…            [Fortschritt]   Bild öffnen… Kamera… In Historie speichern    │
 │                               An LightBurn  Exportieren  Historie  ⚙  ?     │
 ├──────────────┬──────────────────────────────────────────┬──────────────────┤
-│ Presets      │  Geteilt | Original | Ergebnis   − + Einp. │ Historie         │
+│ Presets      │  Geteilt | Original | … | − + Einpassen   │ Historie         │
 │ (fest oben)  │                                           │ (eingeklappt,    │
 │──────────────│   Original            Ergebnis            │  solange leer)   │
 │ Modus        │                                           │                  │
@@ -98,7 +98,7 @@ Beim ersten Start erklärt eine **Einführungstour** diesen Ablauf. Dieses Handb
 | **An LightBurn** | fügt das Ergebnis ins offene LightBurn-Projekt ein (Strg/Cmd+L). |
 | **Exportieren** | speichert alle gewählten Formate (Strg/Cmd+E). |
 | **Historie** | blendet die Historie-Spalte ein und aus. Solange die Historie leer ist, bleibt die Spalte eingeklappt; der erste Eintrag blendet sie ein. |
-| **⚙ (Zahnrad)** | Menü mit **KI-Modelle…** (Modelle laden und entfernen) und **Leistung…** (GPU und Cache), jeweils mit kurzem Stand. |
+| **⚙ (Zahnrad)** | Menü mit **KI-Modelle…** (Modelle laden und entfernen), **Leistung…** (GPU und Cache), **Testvorlagen…** (Ausrichtung und Linienabstand) und **Handy-Zugriff…**. |
 | **?** | Hilfe: öffnet dieses Handbuch (wie F1); darin „Tour starten“ für die Einführungstour. |
 
 Die Knöpfe tragen ein Icon vor der Beschriftung. In schmalen Fenstern (unter ca. 1100 px) bleiben nur die
@@ -112,11 +112,11 @@ verarbeitet wird:
 
 1. **Modus** – bestimmt, welche Abschnitte darunter erscheinen.
 2. **Vorbereitung** – wirkt auf das Bild, bevor der Modus es umwandelt: Verzerrung korrigieren →
-   Altes Foto restaurieren → KI-Vergrößerung → Freistellen → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
+   Altes Foto restaurieren → KI-Vergrößerung → Freistellen → Filter → Bildanpassung → Gesichtszüge hervorheben. („Restaurieren“ kann über
    „Reihenfolge“ auch erst nach dem Freistellen laufen.) Bei **Linien (KI)** und **Relief** wirken
    Bildanpassung und Gesichter auf die von der KI erzeugte Strichzeichnung bzw. Tiefenkarte.
 3. Die Regler des gewählten Modus als eigener Bereich, benannt nach dem Modus (**Linien**, **Wellen**,
-   **Farben**, **Relief (3D)**, **Dithering**); eingeklappt zeigt die Kopfzeile das gewählte Verfahren.
+   **Zeichnung**, **Farben**, **Relief (3D)**, **Dithering**); eingeklappt zeigt die Kopfzeile das gewählte Verfahren.
    Im Modus Fläche gibt es ihn nicht.
 4. **Vektorisierung** und **Formen verbessern** (Fläche, Linien, Farben) – wie aus dem Schwarz-Weiß-Bild
    Vektorpfade werden; eingeklappt zeigt die Kopfzeile geänderte Werte (z. B. „Flecken 10 px“) bzw. die
@@ -125,7 +125,7 @@ verarbeitet wird:
    Motivkontur und Umrisslinie, je als eine Checkbox; die zugehörigen Regler erscheinen, sobald sie
    eingeschaltet ist. Ob „Formen verbessern“ auch für die Schrift gilt, legt „Reihenfolge zu „Schrift &
    Logos““ im Bereich **Formen verbessern** fest.
-6. **Ausgabe** – Ausgabegröße, Exportformate und (mit einem Stickformat) Stickdatei.
+6. **Ausgabe** – Ausgabegröße, Exportformate und je nach Format G-Code bzw. Stickdatei.
 
 Jeder Bereich hat eine eigene, leichte Hintergrundfarbe, damit man in der langen Leiste sieht, wo man gerade ist.
 Ein Klick auf die Kopfzeile eines Bereichs klappt ihn auf oder zu (beim Start der App
@@ -142,6 +142,11 @@ geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden d
 ### Vorschau (Mitte)
 
 - **Geteilt | Original | Ergebnis:** beide Bilder nebeneinander oder eines groß.
+- **Angepasst:** das Bild nach Freistellen, Filtern, Bildanpassung und Gesichtern – genau das, was der Modus umwandelt.
+  Immer in Farbe, auch wenn die meisten Modi nur die Helligkeit auswerten. *Linien (KI)*: das Bild, das die KI bekommt,
+  ohne Bildanpassung (die wirkt dort erst auf die Linien). *Relief*: die Tiefenkarte, sie ist immer grau.
+  Hilft beim Einstellen von Kontrast und Gamma.
+- **Überlagert:** das Ergebnis deckungsgleich über dem blassen Original, zum Vergleichen von Form und Lage.
 - **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt, zwei Finger
   verschieben. Knöpfe **−**, **+** und **Einpassen**.
 - **Verschieben:** in Original und Ergebnis mit gedrückter linker (oder mittlerer) Maustaste.
@@ -184,9 +189,9 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
 
 | | Lasern | Sticken |
 |---|---|---|
-| Modi | alle sechs | Fläche, Linien, Wellen, Farben (Foto und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf Foto oder Relief, wechselt er auf Fläche) |
-| Vorlagen | 55 Vorlagen, gegliedert nach Eingangsbild | 31 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
-| Typische Formate | SVG, PNG, JPG, BMP | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
+| Modi | alle sieben | Fläche, Linien, Wellen, Farben (Foto, Zeichnung und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf einem davon, wechselt er auf Fläche) |
+| Vorlagen | 79 Vorlagen, gegliedert nach Eingangsbild | 32 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| Typische Formate | SVG, PNG, JPG, BMP, G-Code | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
 
 - **Preset wählen:** Auswahlliste – stellt alle Regler für die Aufgabe ein; jede Vorlage hat eine kurze
   Beschreibung. Die **Exportformate** bleiben dabei erhalten (Ausnahme: Stick-Vorlagen setzen PES).
@@ -211,11 +216,11 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | Bereich in der Seitenleiste | Abschnitte |
 |---|---|
 | (immer offen) | Modus |
-| **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Bildanpassung, Bereiche aufhellen, Gesichter |
+| **Vorbereitung** | Altes Foto restaurieren, Verbesserung, Freistellen, Filter, Bildanpassung, Bereiche aufhellen, Gesichter |
 | (immer offen) | Regler des Modus, z. B. Linien – die übrigen Modi stehen in [Abschnitt 6](#6-lasern) |
 | **Vektorisierung**, **Formen verbessern** | je ein eigener Bereich |
 | **Schrift & Konturen** | Schrift & Logos, Motivkontur, Umrisslinie, Ergebnis radieren |
-| **Ausgabe** | Ausgabegröße, Exportformate, Stickdatei (siehe [Abschnitt 7](#7-sticken)) |
+| **Ausgabe** | Ausgabegröße, Exportformate, G-Code (siehe [Abschnitt 6](#6-lasern)), Stickdatei (siehe [Abschnitt 7](#7-sticken)) |
 
 ### Modus
 
@@ -225,6 +230,7 @@ derselben Reihenfolge wie in der Seitenleiste – und wie das Bild verarbeitet w
 | **Linien** | Strichzeichnungen, Porträts als Zeichnung | Linien als Vektorflächen | ✓ | ✓ Füllstich/Kontur |
 | **Foto** | Fotogravur | Dithering-Rasterbild | ✓ | – |
 | **Wellen** | Fotos und Porträts als Linienkunst | offene Sinuswellen-Linien | ✓ | ✓ Steppstich |
+| **Zeichnung** | Fotos und SVG-Dateien in 42 Zeichenstilen | offene Linien, auf Wunsch in mehreren Ebenen | ✓ | – |
 | **Farben** | farbige Logos, Grafiken, Stickvorlagen | je Farbe eine Ebene | ✓ | ✓ je Farbe ein Garn |
 | **Relief** | 3D-Reliefgravur in Holz | Graustufen-Tiefenkarte | ✓ | – |
 
@@ -309,6 +315,37 @@ Häkchen **Altes Foto restaurieren**, dann:
   - *Flecken entfernen* (0…5 % der Bildfläche): lose Fehltreffer.
   - *Löcher füllen* (0…5 %): Lücken im Motiv; Hintergrund am Rand bleibt weg.
   - *Nur das größte Motiv behalten.*
+
+### Filter
+
+Filter verändern das Bild, **bevor** der Modus es umwandelt. Du stellst dir die Liste selbst zusammen.
+
+1. **+ Filter hinzufügen** öffnet die Auswahl. Jede Kachel zeigt dein eigenes Bild mit diesem Filter – einschließlich der
+   Filter, die schon in der Liste stehen. Ein Klick fügt ihn an.
+2. Die Regler des Filters einstellen. Die kleine **Vorschau** darüber folgt sofort. **Gedrückt halten** zeigt das Bild ohne
+   Filter, **Groß ansehen** öffnet die Ansicht *Angepasst*.
+3. Die Liste läuft **von oben nach unten**. Mit ↑ und ↓ änderst du die Reihenfolge, das Häkchen schaltet einen Filter
+   vorübergehend aus, ⧉ verdoppelt ihn, ✕ entfernt ihn.
+
+- **Helligkeit / Kontrast, Belichtung, Gamma, Tonwertkorrektur** – Tonwerte ändern. Bei flauen Fotos hilft die
+  Tonwertkorrektur: *Schwarzpunkt* hoch, *Weißpunkt* herunter.
+- **Farbton / Sättigung** – Farben verschieben, kräftiger oder blasser machen.
+- **Graustufen** – mit *Farbfilter*: „Rot“ macht Haut hell und den Himmel dunkel, „Blau“ umgekehrt.
+- **Invertieren** – Negativ.
+- **Tonstufen** – wenige Helligkeitsstufen wie bei einem Plakat; beim Relief werden daraus Terrassen.
+- **Schwelle** – nur Schwarz und Weiß.
+- **Weichzeichnen, Unscharf maskieren** – verwischen bzw. schärfen. Unscharf maskieren mit großem Radius macht flaue
+  Bereiche plastischer.
+- **Median** – entfernt Körnung und kleine Flecken, Kanten bleiben scharf.
+- **Kanten finden** – nur die Kanten, Flächen werden leer.
+
+Gut zu wissen:
+
+- Radien beziehen sich auf 1000 Pixel der längeren Bildseite. Ein Filter wirkt deshalb bei jeder Bildgröße gleich stark.
+- Erst nach den Filtern kommt die **Bildanpassung**. Die kleine Vorschau zeigt nur die Filter, *Angepasst* beides.
+- Bei **Linien (KI)** bekommt die KI schon das gefilterte Bild. Beim **Relief** wirken die Filter auf die fertige Tiefenkarte.
+- Freistellen, Gesichts- und Schrifterkennung sehen das Bild ohne Filter. Auf die *SVG-Zeichnung* wirken Filter nicht.
+- Filter werden in Presets und in der Historie mitgespeichert. Der Median braucht bei sehr großen Fotos einige Sekunden.
 
 ### Bildanpassung
 
@@ -506,6 +543,39 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
 - **Kontrast automatisch strecken**, **Weiße Flächen auslassen**.
 - Das SVG enthält offene Linien – in LightBurn als **Linie (Line)** gravieren.
 
+**Zeichnung** – zeichnet das Bild mit Laserlinien in einem von 42 Stilen:
+
+- **Freie Striche:** Wanderlinien, Labyrinth, Kantenstriche, Kästchen und Ovale, Bogenstriche, Fließende Kurven,
+  Kringel, Lange Schwünge, Wirbelstriche, Wellenstriche, Blütenstriche, Künstlerskizze.
+- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen.
+- **Gleichmäßige Linien:** Fingerabdruck, Strömung, Kantenlinien, Blütenringe.
+- **Spiralen:** Wellenspirale, Schlaufenspirale, Zickzackspirale.
+- **Raster:** Halbtonraster, Buchstabenzeilen (eigener Text), Strichraster.
+- **Punkte:** Punkte (Stippling), Kurze Striche, Buchstaben, Formen, Blütenteppich, Quadratmosaik, Zellen,
+  Dreiecksnetz, Verästelung, Eine Linie, Schlaufenlinie.
+- **Schraffierte Kacheln:** Steine, Dreiecke, Rechtecke, Bildbereiche.
+- **Vorlage:** SVG-Zeichnung.
+
+So gehst du vor:
+
+- **Stil** wählen; darunter stehen eine kurze Erklärung und die Regler dieses Stils, alle Maße in mm.
+  **Regler zurücksetzen** holt die Vorgaben zurück. Jeder Stil merkt sich seine Werte.
+- **Stile kombinieren:** *Übereinander* (bis zu drei), *Nach Helligkeit* (je ein Stil für dunkle, mittlere und
+  helle Stellen) oder *Nach Farbkarte* (bis zu sechs Bereiche). Jeder Stil bekommt eine eigene Ebene.
+- **Farbkarte laden…:** ein Bild in der Form des Originals, in dem jeder Bereich eine kräftige Farbe hat. Am
+  einfachsten das Original in einem Malprogramm kopieren und die Bereiche übermalen. Bereich 1 ist die Farbe mit der
+  größten Fläche. Die Farbkarte gilt nur für dieses Bild.
+- **Ebenen nach Helligkeit:** verteilt die Linien eines Stils auf bis zu sechs Ebenen, *Ton 1* ist die dunkelste.
+  So bekommen dunkle Stellen in LightBurn oder im G-Code mehr Leistung als helle.
+- **Strichbreite:** am besten die Breite des Laserpunkts. Sie bestimmt Vorschau und Rasterexporte, und die Stile
+  rechnen damit aus, wie viel sie zeichnen müssen.
+- **Weiß lassen** hält helle Stellen frei, **Kontrast automatisch strecken** nutzt den vollen Umfang.
+  **Neu würfeln** ändert den **Zufallswert** und damit die Verteilung; gleicher Wert = gleiche Zeichnung.
+- **SVG-Zeichnung** braucht eine SVG-Datei als Bild. Umrisse und Schraffur kommen direkt aus den Pfaden, je Farbe
+  eine Ebene. Was eine andere Form verdeckt, wird weggelassen. Text vorher in Pfade umwandeln; eingebettete Bilder,
+  Masken und Beschnittpfade werden nicht übernommen. Geht nicht zusammen mit *Verzerrung korrigieren*.
+- PNG, JPG und BMP zeigen alle Ebenen schwarz. In LightBurn als **Linie (Line)** gravieren.
+
 **Farben** – Farbreduktion, je Farbe eine Ebene:
 
 - **Anzahl Farben** (2–16 oder **Auto**, höchstens 10), **Farbpalette** *Bildfarben*, *Graustufen* oder *Brother-Garne*,
@@ -558,17 +628,64 @@ technische Motive. In LightBurn als **Füllung** (die Linien sind schmale Fläch
 | **PNG** | Rasterbild mit DPI, optional transparent. |
 | **JPG** | Rasterbild mit DPI, weißer Hintergrund. |
 | **BMP** | 1 Bit (Schwarz-Weiß), 8 Bit Graustufen beim Relief, 24 Bit im Modus Farben. |
+| **G-Code** | fertiges Programm für GRBL-Laser, siehe unten. |
 
 Alle Dateien entstehen mit gleichem Namen im gewählten Ordner.
+
+**G-Code (GRBL)** – für Laser ohne LightBurn, z. B. mit LaserGRBL oder Universal G-Code Sender. Geht in allen Modi.
+Mit dem Häkchen erscheint unter den Exportformaten der Abschnitt **G-Code**:
+
+- **Leistung** (%), **Tempo** (mm/min), **Durchgänge:** Grundwerte für alles außer der Umrisslinie.
+- **Ebenenliste** (ab zwei Ebenen): eigene Werte je Ebene. Die Ebenen *Ton 1*, *Ton 2* … der Zeichnung sind von selbst abgestuft, die
+  hellste bekommt die halbe Leistung. 0 Durchgänge lassen eine Ebene aus, ein leeres Feld stellt die Vorgabe wieder her.
+  Im Modus *Farben* stehen weiße und fast weiße Flächen von selbst auf 0 Durchgänge, *Grau 60 %* bekommt 60 % der
+  Leistung. Eigene Werte gelten für die Ebene mit diesem Namen – entsteht durch andere Farben oder Stile eine neue Ebene,
+  beginnt sie mit den Grundwerten. **Nach Änderungen am Bild die Ebenenliste deshalb noch einmal prüfen.**
+- **Schneiden:** Leistung, Tempo und Durchgänge der Umrisslinie. Sie wird zuletzt gefahren.
+- **Lasermodus:** *M4* senkt die Leistung beim Bremsen in Ecken (empfohlen), *M3* hält sie gleich.
+- **S bei 100 %:** muss zur GRBL-Einstellung `$30` passen (oft 1000, bei manchen Lasern 255). Der Lasermodus `$32=1` muss an sein.
+- **Nullpunkt:** unten links, Mitte oder oben links.
+- **Flächen:** zeilenweise füllen, nur die Kontur fahren oder beides, mit **Zeilenabstand**. Foto und Relief fahren jede
+  Bildzeile, dort bestimmt die DPI-Zahl den Abstand; beim Relief folgt die Leistung der Helligkeit.
+- **Überlauf:** der Kopf fährt an den Zeilenenden ohne Leistung weiter, damit die Ränder nicht dunkler werden.
+- **Zeilen hin und zurück:** schneller; ausschalten, wenn die Zeilen versetzt brennen.
+- **Eilgang:** nur für die Zeitschätzung.
+
+Darunter stehen geschätzte Laserzeit und Fahrbereich. Die Schätzung rechnet ohne Beschleunigen und Bremsen, in
+Wirklichkeit dauert es länger. Pic2Laser kennt weder Maschine noch Material: **Leistung und Tempo erst an einem
+Reststück testen**, die Datei vor dem ersten Lauf in der Vorschau des Steuerprogramms ansehen.
 
 ### 6.3 Laser-Presets (Auswahl)
 
 Gegliedert nach Eingangsbild: **Logos, Schrift & Grafik** · **Porträts & Personen** · **Tiere** ·
 **Fotos & Landschaft** · **Material** (Holz, Schiefer/Glas/Alu, Leder, Acryl) · **Schneiden & Relief** ·
+**Zeichnung** (Kritzelzeichnung, Kupferstich, Spirale, eine einzige Linie, Stippling, Dreiecksnetz, Mosaik, drei Stile
+nach Helligkeit, vier Helligkeitsebenen, Comic-Raster, SVG-Datei mit Schraffur) ·
 **Farben**. Beispiele: Schilder/Piktogramme (Formen begradigen), pixelige Logos (Glatte Konturen),
 Gummistempel (invertiert), Fahrzeuge mit Schriftzug, Gebäude mit geraden Linien, Ausmalbilder, Porträt als
 Tuschezeichnung oder Bleistiftskizze, freigestelltes Relief als transparentes PNG, Himmel entfernen als
 Fotogravur oder Strichzeichnung.
+
+**Vorlagen mit Filtern** helfen bei schwierigen Bildern und für besondere Effekte. Ihre Filter stehen danach unter
+*Vorbereitung → Filter* und lassen sich dort anpassen:
+
+| Dein Bild oder Ziel | Vorlage | Gruppe |
+|---|---|---|
+| Gelbes, oranges oder rotes Logo verschwindet | Helles farbiges Logo | Logos, Schrift & Grafik |
+| Kreidetafel, Blaupause, weiße Schrift auf Dunkel | Kreidetafel / helle Schrift auf Dunkel | Logos, Schrift & Grafik |
+| Zeichnung auf dem Tisch fotografiert, mit Schatten | Skizze / Notiz abfotografiert | Logos, Schrift & Grafik |
+| Gesicht wird fleckig oder zu dunkel | Porträt – helle, glatte Haut | Porträts & Personen |
+| Kräftiger Druck in Schwarz und Weiß | Porträt – Linolschnitt, Haustier – Linolschnitt | Porträts & Personen, Tiere |
+| Dunst, Nebel, blasses Foto | Flaues / nebliges Foto – plastisch | Fotos & Landschaft |
+| Abends oder innen mit dem Handy aufgenommen | Verrauschtes / dunkles Handyfoto | Fotos & Landschaft |
+| Vergilbter Abzug, Postkarte, Urkunde | Vergilbtes Foto / altes Dokument | Fotos & Landschaft |
+| Blauer Himmel mit Wolken soll wirken | Landschaft – dramatischer Himmel | Fotos & Landschaft |
+| Helle Umrisse auf dunklem Material | Schiefer / Glas – leuchtende Konturen | Material |
+| Schichtmodell, Höhenkarte | Relief in Höhenstufen | Schneiden & Relief |
+| Rasterpunkte wie im Comic-Heft | Zeichnung – Comic-Raster | Zeichnung |
+| Leuchtende Farbflächen | Pop-Art – kräftige Farben (auch unter *Sticken*) | Farben |
+
+Eine Vorlage ersetzt die ganze Filterliste. Eigene Filter deshalb erst **nach** der Vorlage hinzufügen.
 
 ---
 
@@ -715,7 +832,7 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   (120 mm), Tusche-Porträt, Tusche-/Comiczeichnung als Scan, Bleistiftskizze für Porträt und Tier.
 - **Fläche & Wellen:** gefüllte Silhouette, Stencil-Porträt (80 mm, passt hochkant in 130 × 180),
   Schriftzug/Monogramm (55 mm), Wellen für Porträt, Haustier, Landschaft und Logo.
-- **Farben:** 4 (Logo/Wappen), 6 (Comic/Clipart), 8 (Illustration), 10 (Foto vereinfacht), 12
+- **Farben:** 4 (Logo/Wappen), 6 (Comic/Clipart), 6 kräftige (Pop-Art), 8 (Illustration), 10 (Foto vereinfacht), 12
   (Foto/Landschaft), 16 (Porträt/Foto) auf Brother-Garne; dazu „Farbiges Logo“ und „Comic / Illustration –
   8 Farben“ als SVG-Ebenen für Stickprogramme.
 
@@ -729,7 +846,7 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
 - **Herausziehen:** mit gedrückter Strg-Taste (Mac: Cmd) das Ergebnisbild in LightBurn, den Explorer/Finder oder ein Stickprogramm
   ziehen – es kommen alle gewählten Formate mit (auch die Stickdateien).
 - **An LightBurn** (Strg/Cmd+L): fügt das Ergebnis in der Mitte der Arbeitsfläche des offenen
-  LightBurn-Projekts ein (ohne Stickformate). LightBurn muss laufen; Meldungen, wenn es nicht erreichbar
+  LightBurn-Projekts ein (ohne Stickformate und G-Code). LightBurn muss laufen; Meldungen, wenn es nicht erreichbar
   ist oder gerade ein Dialog offen ist.
 - **Optimiertes Original herausziehen:** mit gedrückter Strg-Taste (Mac: Cmd) das Bild im Originalfeld
   ziehen – als PNG so, wie es in die Umwandlung geht (restauriert, vergrößert, freigestellt).
@@ -795,6 +912,17 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   rechnen automatisch auf der CPU.
 - **KI-Ergebnisse auf der Festplatte zwischenspeichern** (max. 2 GB) – geöffnete Bilder und
   Historie-Einträge müssen nicht neu berechnet werden; **Cache leeren** löscht ihn.
+
+### Testvorlagen
+
+Öffnen über **⚙ → Testvorlagen…** oben rechts. Braucht kein geladenes Bild.
+
+- **Ausrichtung** – Marken an Ecken, Seitenmitten und Mitte, mit Beschriftung und Maßen. Zeigt, ob das Werkstück
+  richtig liegt und die Maße stimmen. Einstellbar: Größe, Schrifthöhe, Länge der Marken, Rahmen.
+- **Linienabstand** – Felder mit wachsendem Abstand der Linien und dem Wert darunter. Das hellste Feld, das auf deinem
+  Material noch gleichmäßig aussieht, liefert den passenden Linienabstand (DPI = 25,4 / Abstand in mm).
+- **Leistung** und **Tempo** gelten nur für den G-Code; Lasermodus, S-Wert und Nullpunkt kommen aus dem Abschnitt G-Code.
+- **SVG speichern**, **G-Code speichern** oder **An LightBurn**. Die Werte bleiben gespeichert.
 
 ### Handy-Zugriff
 
@@ -958,6 +1086,10 @@ offen, gelten dessen eigene Tasten (siehe unten).
   *Weichzeichnen*.
 - **Lücken zwischen Stickfarben:** *Überlappung* auf 0,3–0,4 mm, Stoff richtig wählen.
 - **Wellen sticken als Zickzack:** Wellendichte auf höchstens etwa 1 Welle/mm senken.
+- **Zeichnung wirkt zu dunkel oder zugelaufen:** *Strichbreite* auf die echte Breite des Laserpunkts stellen, *Gamma*
+  erhöhen oder die Ausgabe größer machen. Zu blass: *Kontrast* erhöhen bzw. den Abstand im Stil verringern.
+- **G-Code: Ränder der Zeilen zu dunkel:** *Überlauf* erhöhen. **Zeilen versetzt:** *Zeilen hin und zurück* ausschalten.
+- **G-Code: Laser bleibt aus oder brennt zu schwach:** *S bei 100 %* mit `$30` der Maschine vergleichen.
 - **Wenig Arbeitsspeicher:** kleinere Modelle wählen; Pic2Laser weicht bei Bedarf selbst aus und sagt es.
 - **Berechnung dauert zu lange:** Esc bricht ab, das letzte Ergebnis bleibt erhalten.
 
@@ -986,7 +1118,7 @@ Vektorisierung und KI-Modelle laufen dort, das Handy zeigt die Oberfläche.
 - **Kamera** (oder **Foto aufnehmen** auf der Startfläche) öffnet die Kamera-App des Handys,
   **Bild öffnen** bzw. **Bild auswählen** die Fotos oder Dateien.
 - Unter **Bearbeiten** zeigt die Vorschau Original und Ergebnis übereinander (**Geteilt**), unter **Vorschau**
-  groß das **Ergebnis**. Oben lässt sich das je Seite umstellen.
+  groß das **Ergebnis**. Oben lässt sich das je Seite umstellen, auch auf **Angepasst** und **Überlagert**.
 - In der Vorschau zoomen zwei Finger, ein Finger verschiebt. **Einpassen** zeigt wieder das ganze Bild.
 - **⚙ → Vollbild** blendet die Leisten des Browsers aus (Android, nicht iPhone). Nach dem Neuladen genügt
   ein Tipp, um wieder ins Vollbild zu kommen; die Zurück-Geste verlässt es.

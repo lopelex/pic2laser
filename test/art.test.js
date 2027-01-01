@@ -1,0 +1,120 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Art = require('../src/renderer/art.js');
+const LW = require('../src/renderer/linework.js');
+
+const W = 240, H = 160;
+/** Testbild: links dunkel, rechts hell, in der Mitte ein schwarzer Kreis. */
+const gray = new Uint8ClampedArray(W * H);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) gray[y * W + x] = Math.hypot(x - 120, y - 80) < 35 ? 0 : 40 + (x / W) * 215;
+const SHAPES = [
+  { polys: [[0.1, 0.1, 0.6, 0.1, 0.6, 0.6, 0.1, 0.6, 0.1, 0.1]], fill: '#112233', stroke: null, cover: true },
+  { polys: [[0.3, 0.3, 0.5, 0.3, 0.5, 0.5, 0.3, 0.5, 0.3, 0.3]], fill: null, stroke: null, cover: true }, // weiß, verdeckt
+  { polys: [[0.1, 0.8, 0.9, 0.8]], fill: null, stroke: '#aa0000', cover: false },
+];
+const render = (s, more = {}) => Art.render({ gray, w: W, h: H, mmPerPx: 0.25, s: { artStyle: 'hatch', artStrokeMm: 0.15, ...s }, svg: SHAPES, ...more });
+const plain = new Map(); // Stil → Zeichnung mit Vorgaben (mehrfach gebraucht)
+const drawn = (id) => { if (!plain.has(id)) plain.set(id, render({ artStyle: id })); return plain.get(id); };
+const polysOf = (r) => r.layers.flatMap((l) => LW.flatten(l.d));
+
+for (const st of Art.STYLES) {
+  test(`Zeichnung: ${st.name} zeichnet, bleibt im Bild und ist wiederholbar`, () => {
+    const a = drawn(st.id), b = render({ artStyle: st.id });
+    assert.ok(a.layers[0].count > 0, 'Linien vorhanden');
+    assert.deepEqual(a, b, 'gleiche Einstellungen, gleiche Zeichnung');
+    assert.ok(!/NaN|Infinity/.test(a.layers.map((l) => l.d).join()));
+    for (const p of polysOf(a)) for (let i = 0; i < p.length; i += 2) {
+      assert.ok(p[i] >= -0.01 && p[i] <= W + 0.01 && p[i + 1] >= -0.01 && p[i + 1] <= H + 0.01, `außerhalb: ${p[i]}, ${p[i + 1]}`);
+    }
+  });
+}
+
+test('Zeichnung: dunkle Stellen bekommen mehr Linie als helle', () => {
+  const skip = new Set(['svg', 'maze', 'edges', 'edgelines']); // folgen der Form bzw. füllen gleichmäßig
+  for (const st of Art.STYLES) {
+    if (skip.has(st.id)) continue;
+    let left = 0, right = 0;
+    for (const p of polysOf(drawn(st.id))) {
+      for (const q of LW.clip([p], (x) => x < 60, 0.5)) left += LW.polyLength(q);
+      for (const q of LW.clip([p], (x) => x > W - 60, 0.5)) right += LW.polyLength(q);
+    }
+    assert.ok(left > right, `${st.id}: links ${left | 0}, rechts ${right | 0}`);
+  }
+});
+
+test('Zeichnung: freigestellte und radierte Stellen bleiben leer', () => {
+  const blocked = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) blocked[y * W + x] = 1;
+  for (const id of ['wander', 'hatch', 'spiral', 'dots', 'mesh', 'oneline', 'stones']) {
+    for (const p of polysOf(render({ artStyle: id }, { blocked }))) for (let i = 0; i < p.length; i += 2) assert.ok(p[i] >= W / 2 - 1, `${id}: ${p[i]}`);
+  }
+});
+
+test('Zeichnung: weißes Bild ergibt keine Linien, aber keinen Fehler', () => {
+  const white = new Uint8ClampedArray(W * H).fill(255);
+  for (const st of Art.STYLES) if (!st.svgOnly) assert.doesNotThrow(() => render({ artStyle: st.id }, { gray: white }), st.id);
+  assert.equal(render({ artStyle: 'dots' }, { gray: white }).layers[0].count, 0);
+});
+
+test('Zeichnung: Ebenen nach Helligkeit enthalten zusammen die ganze Zeichnung', () => {
+  const len = (r) => polysOf(r).reduce((n, p) => n + LW.polyLength(p), 0);
+  const one = render({ artStyle: 'rows' }), four = render({ artStyle: 'rows', artLayers: 4 });
+  assert.equal(four.layers.length, 4);
+  assert.ok(Math.abs(len(one) - len(four)) < len(one) * 0.02, `${len(one)} / ${len(four)}`);
+  assert.equal(new Set(four.layers.map((l) => l.color)).size, 4);
+  assert.ok(four.layers.every((l) => l.color !== '#ff0000'), 'Rot gehört der Umrisslinie');
+  assert.match(four.layers[0].label, /^Ton 1\/4/);
+});
+
+test('Zeichnung: Stile übereinander, nach Helligkeit und nach Farbkarte', () => {
+  const stack = render({ artCombine: 'stack', artExtra: ['dots', ''] });
+  assert.equal(stack.layers.length, 2);
+  const tones = render({ artCombine: 'tones', artExtra: ['dots', 'rings'] });
+  assert.equal(tones.layers.length, 3);
+  // Karte: linke Hälfte rot (mehr Fläche), rechts blau
+  const rgba = new Uint8ClampedArray(60 * 40 * 4);
+  for (let i = 0; i < 60 * 40; i++) rgba.set(i % 60 < 35 ? [255, 0, 0, 255] : [0, 0, 255, 255], 4 * i);
+  const map = Art.encodeMap(rgba, 60, 40);
+  assert.deepEqual(map.colors, ['#ff0000', '#0000ff']);
+  const r = render({ artCombine: 'map', artMap: map, artExtra: ['rows'] });
+  assert.equal(r.layers.length, 2);
+  const edge = (35 / 60) * W;
+  for (const p of LW.flatten(r.layers[0].d)) for (let i = 0; i < p.length; i += 2) assert.ok(p[i] <= edge + 2);
+  for (const p of LW.flatten(r.layers[1].d)) for (let i = 0; i < p.length; i += 2) assert.ok(p[i] >= edge - 2);
+  assert.match(render({ artCombine: 'map', artMap: null, artExtra: ['rows'] }).note, /Farbkarte/);
+});
+
+test('Zeichnung: SVG-Formen je Farbe eine Ebene, Verdecktes fehlt', () => {
+  const r = render({ artStyle: 'svg' });
+  assert.equal(r.layers.length, 2);
+  // im weißen Quadrat (x 72…120, y 48…80) liegt keine Schraffur
+  for (const p of LW.flatten(r.layers[0].d)) for (const q of LW.clip([p], (x, y) => x > 75 && x < 117 && y > 51 && y < 77, 0.5)) assert.fail(`Linie im verdeckten Teil: ${q}`);
+  assert.deepEqual(LW.flatten(r.layers[1].d), [[24, 128, 216, 128]]);
+});
+
+test('Zeichnung: SVG-Füllregel – überlappende Teilpfade sind mit nonzero gefüllt', () => {
+  const polys = [[0.1, 0.1, 0.6, 0.1, 0.6, 0.6, 0.1, 0.6], [0.3, 0.3, 0.9, 0.3, 0.9, 0.9, 0.3, 0.9]];
+  const inOverlap = (nonzero) => {
+    const r = render({ artStyle: 'svg', artParams: { svg: { outline: false } } }, { svg: [{ polys, fill: '#000000', stroke: null, cover: true, nonzero }] });
+    return LW.clip(LW.flatten(r.layers[0].d), (x, y) => x > 0.35 * W && x < 0.55 * W && y > 0.35 * H && y < 0.55 * H, 0.5).length;
+  };
+  assert.ok(inOverlap(true) > 5);
+  assert.equal(inOverlap(false), 0);
+});
+
+test('Zeichnung: einzelne Punkte sind lang genug für den Motor', () => {
+  const r = render({ artStyle: 'dots', artParams: { dots: { dot: 'spot' } } }), mm = LW.flatten(r.layers[0].d).map((q) => LW.polyLength(q) * 0.25).sort((a, b) => a - b);
+  assert.ok(mm.length > 100);
+  assert.ok(Math.abs(mm[mm.length >> 1] - 0.1) < 0.01, `${mm[mm.length >> 1]} mm`);
+});
+
+test('Zeichnung: unbekannte oder kaputte Einstellungen fallen auf die Vorgaben zurück', () => {
+  const p = Art.paramsOf('hatch', { hatch: { gap: 'x', unbekannt: 5 } }), d = Art.paramsOf('hatch', null);
+  assert.deepEqual(p, d);
+  for (const st of Art.STYLES) for (const q of st.params) {
+    if (q.type === 'num') assert.ok(q.def >= q.min && q.def <= q.max, `${st.id}.${q.key}`);
+    if (q.if) assert.ok(st.params.some((x) => x.key === q.if[0]), `${st.id}.${q.key}: Bedingung`);
+  }
+});

@@ -438,7 +438,7 @@ ipc.handle('open-image', async () => {
 });
 
 /**
- * files: [{ ext: 'svg'|'png'|'jpg'|'bmp'|'pes'|'dst'|'exp'|'inf'|'jef'|'vp3', data: string|ArrayBuffer }]
+ * files: [{ ext: 'svg'|'png'|'jpg'|'bmp'|'pes'|'dst'|'exp'|'inf'|'jef'|'vp3'|'gcode', data: string|ArrayBuffer }]
  * Der Benutzer wählt einmal Ordner + Basisnamen, alle Formate werden daneben gespeichert.
  */
 ipc.handle('export-files', async (_e, { baseName, files }) => {
@@ -589,7 +589,7 @@ ipc.handle('lightburn-send', async (_e, { baseName, files }) => {
   }
 });
 
-const EXPORT_EXTS = ['svg', 'png', 'jpg', 'bmp', 'pes', 'dst', 'exp', 'inf', 'jef', 'vp3'];
+const EXPORT_EXTS = ['svg', 'png', 'jpg', 'bmp', 'pes', 'dst', 'exp', 'inf', 'jef', 'vp3', 'gcode'];
 /** Nur bekannte Ausgabeformate (verhindert Pfadangaben in der Endung). */
 function exportExt(ext) {
   if (!EXPORT_EXTS.includes(ext)) throw new Error(`Unbekanntes Format: ${ext}`);

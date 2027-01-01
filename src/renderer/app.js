@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI, Perspective, qrcode */
+/* global Processing, Encoders, Segmentation, AI, Perspective, Art, Gcode, SvgGeo, TestSheet, qrcode */
 
 // Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
 // kein Drag & Drop nach außen, Export als Download
@@ -39,6 +39,23 @@ const DEFAULTS = Object.freeze({
   fmtExp: false, // Stickdatei Melco (DesignShop)
   fmtJef: false, // Stickdatei Janome/Elna
   fmtVp3: false, // Stickdatei Husqvarna Viking/Pfaff
+  fmtGcode: false, // G-Code für GRBL-Laser
+  // G-Code (siehe gcode.js); ändert das Ergebnis nicht
+  gcMode: 'M4', // 'M4' = Leistung folgt dem Tempo, 'M3' = gleichbleibende Leistung
+  gcSmax: 1000, // S-Wert für 100 % (GRBL $30)
+  gcPower: 30, // Leistung in %
+  gcSpeed: 1500, // Tempo in mm/min
+  gcPasses: 1,
+  gcTravel: 6000, // Tempo der Leerwege, nur für die Zeitschätzung (G0 fährt so schnell wie die Maschine)
+  gcFill: 'fill', // Flächen: 'fill' = zeilenweise, 'line' = nur Kontur, 'both' = beides
+  gcInterval: 0.1, // Zeilenabstand der Flächen in mm
+  gcBidi: true, // Zeilen hin und zurück
+  gcOverscan: 2.5, // Überlauf je Zeile in mm
+  gcOrigin: 'bl', // Nullpunkt: 'bl' = unten links, 'center' = Mitte, 'tl' = oben links
+  gcCutPower: 100, // Umrisslinie (Schneiden)
+  gcCutSpeed: 300,
+  gcCutPasses: 1,
+  gcLayers: {}, // je Bild: { [Name der Ebene]: { power, speed, passes } } – von Hand gesetzt (siehe slot in gcode.js)
   // Stickdatei (PES/DST/EXP/JEF/VP3): Füllstich und Umrisslinie
   embFabric: 'woven', // Stoffart: Grundwerte der Automatik je Farbe
   embTrimMm: 3, // längere Sprünge mit Fadenschnitt
@@ -86,6 +103,19 @@ const DEFAULTS = Object.freeze({
   sineDirection: 'h', // 'h' = waagrecht, 'v' = senkrecht
   sineSkipWhite: false, // weiße Flächen auslassen (keine Linie)
   sineNormalize: true, // Helligkeitsumfang des Bildes auf die Wellendichte strecken
+  // Filter vor der Umwandlung, von oben nach unten (siehe filters.js): [{ t, on, p }]
+  filters: [],
+  // Zeichnung (Zeichenstile, siehe art.js)
+  artStyle: 'wander',
+  artParams: {}, // { [Stil]: { [Regler]: Wert } } – nur, was von den Vorgaben abweicht
+  artCombine: 'one', // 'one' = ein Stil, 'stack' = übereinander, 'tones' = je Helligkeitsbereich, 'map' = je Farbe der Farbkarte
+  artExtra: ['hatch', 'dots', 'rings', 'cells', 'spiral'], // weitere Stile (stack/tones: zwei, map: fünf); '' = leer
+  artLayers: 1, // ein Stil: Linien nach Helligkeit auf so viele Ebenen verteilen
+  artMap: null, // je Bild: Farbkarte { w, h, rle, colors } (Art.encodeMap)
+  artStrokeMm: 0.15, // Strichbreite in Vorschau und Rasterexporten, zugleich Maß für die Deckung
+  artBlank: 0.04, // hellere Stellen bleiben leer (Dunkelheit 0…1)
+  artSeed: 1, // Zufallswert
+  artStretch: true, // Helligkeitsumfang des Bildes strecken
   // Farben (Farbflächen, z. B. für Stickerei)
   colorCount: 0, // Anzahl Farben, 0 = automatisch
   colorPalette: 'image', // 'image' = Bildfarben, 'gray' = Graustufen, 'brother' = Brother-Garnfarben
@@ -190,6 +220,7 @@ const MODE_HINTS = {
   edges: 'Zeichnet die Kanten und Randkonturen des Bildes als Linien nach – ergibt eine Strichzeichnung als Vektor. In LightBurn als Füllung (Fill) gravieren.',
   color: 'Zerlegt das Bild in wenige Farbflächen – je Farbe eine eigene Ebene im SVG. Für Stickerei (Ink/Stitch, Hatch, Wilcom …) und Laser mit mehreren Farben/Ebenen.',
   sine: 'Zeichnet das Bild mit Sinuswellen: dunkle Stellen ergeben dichte Wellen, helle flache Linien. Ergebnis sind Vektorlinien – in LightBurn im Modus Linie (Line) gravieren.',
+  art: 'Zeichnet das Bild mit Laserlinien in einem von vielen Stilen: Kritzelstriche, Schraffur, Spirale, Punkte, Netz, Kacheln … Ergebnis sind Vektorlinien – in LightBurn im Modus Linie (Line) gravieren oder als G-Code speichern.',
   relief: 'Erzeugt per KI eine Tiefenkarte des Fotos als Graustufenbild – für 3D-Reliefgravur in Holz (Laserleistung bestimmt die Tiefe).',
   dither: 'Ideal für Fotos. Graustufen werden in Punktmuster umgewandelt. Für LightBurn am besten zusätzlich PNG/BMP exportieren und als Bild im Modus „Passthrough" gravieren.',
 };
@@ -222,7 +253,7 @@ const state = {
   checkLine: null, // gemessenes Maß (Anteile am Ergebnis ohne Rand der Umrisslinie)
   checkLive: null,
   checkHover: null,
-  lastLitBase: null, // aufgehelltes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
+  lastLitBase: null, // aufgehelltes bzw. gefiltertes Arbeitsbild des letzten Durchlaufs (Pipette, Farbklick)
   cancelRetries: 0, // Neustarts nach geerbtem Abbruch (siehe runProcess)
   cache: new Map(), // Zwischenergebnisse der KI-Modelle für das aktuelle Bild (Promises)
   inflight: new Map(), // Cache-Schlüssel → Startzeit noch laufender Berechnungen
@@ -255,8 +286,8 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
  * Standardwerte ergänzen. Ältere Einstellungen/Presets ohne Hauptschalter für die Restaurierung:
  * eingeschaltet, sobald eine Restaurierungsoption aktiv ist.
  */
-/** Exportformate und Stickeinstellungen: ändern das berechnete Ergebnis nicht, bleiben bei Vorlagen erhalten. */
-const isOutputKey = (k) => k.startsWith('fmt') || k.startsWith('emb');
+/** Exportformate, Stick- und G-Code-Einstellungen: ändern das berechnete Ergebnis nicht, bleiben bei Vorlagen erhalten. */
+const isOutputKey = (k) => k.startsWith('fmt') || k.startsWith('emb') || k.startsWith('gc');
 /** Einstellungen des Pinsels, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
 const LIGHT_BRUSH_KEYS = ['lightBrushMode', 'lightBrushSize', 'darkBrushSize'];
 /** Einstellungen des Radierers, die nur neue Striche betreffen (ändern das Ergebnis nicht). */
@@ -271,7 +302,7 @@ const brushVal = (s, m, name) => Number(s[`${m < 0 ? 'dark' : 'light'}${name}`])
 const brushActive = (s) => !!s.lightOn && Array.isArray(s.lightStrokes)
   && s.lightStrokes.some((st) => brushVal(s, st.m, 'Strength') > 0);
 const outputPrefs = (s) => Object.fromEntries(Object.keys(DEFAULTS).filter(isOutputKey).map((k) => [k, s[k]]));
-const laserFormats = (s) => s.fmtSvg || s.fmtPng || s.fmtJpg || s.fmtBmp;
+const laserFormats = (s) => s.fmtSvg || s.fmtPng || s.fmtJpg || s.fmtBmp || s.fmtGcode;
 const EMB_MODES = ['vector', 'edges', 'color', 'sine']; // Modi mit Stickdatei
 /**
  * Stickdatei möglich: nur in Modi mit Vektorflächen bzw. -linien (nicht Foto/Relief) – oder bei einer
@@ -288,6 +319,16 @@ const embFormats = (s) => embModeOk(s) && anyEmbFormat(s);
 function withDefaults(settings = {}) {
   const restoreOn = settings.restoreOn ?? !!(settings.restoreDenoise || settings.restoreScratches || settings.restoreFaces);
   return { ...DEFAULTS, ...settings, restoreOn };
+}
+
+/**
+ * G-Code-Werte (S-Wert, Leistung, Tempo, Nullpunkt …), die geladenen Einstellungen fehlen – etwa aus Versionen ohne
+ * G-Code –, aus den aktuellen übernehmen. Die Standardwerte könnten die Maschine mit voller Leistung fahren lassen.
+ */
+function keepGcode(settings, cur) {
+  const out = { ...settings };
+  for (const k of Object.keys(DEFAULTS)) if (k.startsWith('gc') && k !== 'gcLayers' && !(k in out)) out[k] = cur[k];
+  return out;
 }
 
 function loadSettings() {
@@ -335,6 +376,10 @@ const FORMATTERS = {
   colorPixelMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
   colorPixelGapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   embTrimMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
+  artStrokeMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
+  artLayers: (v) => (Number(v) > 1 ? String(v) : 'eine'),
+  artBlank: (v) => (Number(v) ? `heller als ${Math.round((1 - Number(v)) * 100)} %` : 'nichts'),
+  gcOverscan: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm` : 'aus'),
   sineStrokeMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
   outlineOffsetMm: (v) => `${Number(v).toFixed(1)} mm`,
   shapeTolMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
@@ -376,7 +421,7 @@ const LINE_HINTS = {
   teed: 'Kantendetektor: feine, durchgehende Umrisse. Zeichnet auch Strukturen wie Stoff oder Holzmaserung mit – ggf. vorher freistellen.',
 };
 
-/** Stickformate im Modus Foto und Relief ausgegraut (dort entsteht keine Stickdatei), Stickeinstellungen nur mit einem Stickformat. */
+/** Stickformate im Modus Foto, Zeichnung und Relief ausgegraut (dort entsteht keine Stickdatei), Stickeinstellungen nur mit einem Stickformat. */
 function syncEmbFormats() {
   const s = state.settings;
   for (const el of $$(EMB_FMT_KEYS.map((k) => `[data-key="${k}"]`).join(', '))) {
@@ -397,7 +442,7 @@ function syncControls() {
     const key = out.dataset.for;
     out.textContent = FORMATTERS[key] ? FORMATTERS[key](s[key]) : s[key];
   }
-  // Modus ohne Stickdatei (Foto, Relief) gewählt, z. B. aus der Historie: zurück zu den Laser-Presets
+  // Modus ohne Stickdatei (Foto, Zeichnung, Relief) gewählt, z. B. aus der Historie: zurück zu den Laser-Presets
   if (presetTab() === 'emb' && !EMB_MODES.includes(s.mode)) {
     ui.presetTab = 'laser';
     saveUi();
@@ -405,7 +450,7 @@ function syncControls() {
   }
   for (const btn of $$('#mode button')) {
     btn.classList.toggle('active', btn.dataset.value === s.mode);
-    // Presets „Sticken“: Foto und Relief ausgegraut
+    // Presets „Sticken“: Foto, Zeichnung und Relief ausgegraut
     btn.disabled = presetTab() === 'emb' && !EMB_MODES.includes(btn.dataset.value);
     if (btn.dataset.tip === undefined) btn.dataset.tip = btn.title;
     btn.title = btn.disabled ? 'Liefert keine Stickdatei – zum Lasern oben bei den Presets auf „Lasern“ umschalten' : btn.dataset.tip;
@@ -423,6 +468,9 @@ function syncControls() {
     const [key, values] = el.dataset.if.split(':');
     el.hidden = !values.split(' ').includes(String(s[key]));
   }
+  syncFilterUi();
+  syncArtUi();
+  syncGcodeUi();
   const seeds = s.bgSeeds.length;
   $('#btn-clear-seeds').textContent = seeds ? `Klickpunkte zurücksetzen (${seeds})` : 'Klickpunkte zurücksetzen';
   $('#btn-clear-seeds').disabled = !seeds;
@@ -535,7 +583,7 @@ const BG_SHORT = {
   sam: 'MobileSAM', sam2: 'SAM 2.1', sky: 'Himmel', skyai: 'Himmel (BEN2)', color: 'nach Farbe',
 };
 const ADJUST_KEYS = ['brightness', 'contrast', 'gamma', 'blur', 'sharpen', 'invert'];
-const FORMAT_KEYS = [['fmtSvg', 'SVG'], ['fmtPng', 'PNG'], ['fmtJpg', 'JPG'], ['fmtBmp', 'BMP'], ['fmtPes', 'PES'], ['fmtDst', 'DST'], ['fmtExp', 'EXP'], ['fmtJef', 'JEF'], ['fmtVp3', 'VP3']];
+const FORMAT_KEYS = [['fmtSvg', 'SVG'], ['fmtPng', 'PNG'], ['fmtJpg', 'JPG'], ['fmtBmp', 'BMP'], ['fmtPes', 'PES'], ['fmtDst', 'DST'], ['fmtExp', 'EXP'], ['fmtJef', 'JEF'], ['fmtVp3', 'VP3'], ['fmtGcode', 'G-Code']];
 
 function stageCollapsed(id) {
   const c = ui.stages || {};
@@ -659,6 +707,9 @@ function stageActive(id) {
       if (s.upscale) parts.push('KI-Vergrößerung');
     } else if (title === 'Bildanpassung') {
       if (ADJUST_KEYS.some((k) => s[k] !== DEFAULTS[k])) parts.push('Bildanpassung');
+    } else if (title === 'Filter') {
+      const n = Filters.active(s.filters).length;
+      if (n) parts.push(n > 1 ? `Filter (${n})` : 'Filter');
     }
   }
   return parts;
@@ -764,11 +815,11 @@ function setSetting(key, value) {
     // nur Werkzeug für neue Striche bzw. ohne Wirkung (Häkchen aus, Regler einer ungenutzten Pinselart)
   } else if (key.startsWith('emb') || EMB_FMT_KEYS.includes(key)) {
     scheduleEmbRefresh(); // Stiche neu planen (Vorschau, Herausziehen) – ohne neue Berechnung
-  } else if (!key.startsWith('fmt')) {
+  } else if (!isOutputKey(key)) {
     state.cancelRetries = 0; // neue Eingabe: wieder Neustarts erlauben
     dragReady = false; // bis zum neuen Ergebnis nicht das veraltete herausziehen
     scheduleProcess();
-  } else scheduleDragPrepare(); // andere Formate zum Herausziehen
+  } else scheduleDragPrepare(); // andere Formate bzw. G-Code zum Herausziehen
 }
 
 function bindControls() {
@@ -867,8 +918,10 @@ function bindControls() {
     e.preventDefault();
     if (!state.source) return;
     const s = state.settings;
-    const { w, h } = Processing.targetSize(state.source.bitmap.width, state.source.bitmap.height, s);
-    let gray = Processing.toGray(state.source.bitmap, w, h, s);
+    // wie in der Umwandlung: das gefilterte bzw. aufgehellte Bild, nicht das Original
+    const bmp = state.lastLitBase || state.lastViewBase || state.source.bitmap;
+    const { w, h } = Processing.targetSize(bmp.width, bmp.height, s);
+    let gray = Processing.toGray(bmp, w, h, s);
     gray = Processing.sharpen(gray, w, h, s.sharpen);
     gray = Processing.adjust(gray, s);
     setSetting('threshold', Processing.otsu(gray));
@@ -903,6 +956,9 @@ function bindControls() {
 // (nur die Abweichungen von den Standardwerten; Ausgabegröße und Exportformate bleiben erhalten)
 /** Gemeinsame Einstellungen der Stickerei-Vorlagen: Farbflächen auf Brother-Garne, PES-Export. */
 const EMB_LOGO = { mode: 'color', colorCount: 0, colorPalette: 'brother', colorSmoothMm: 0.3, colorSkipBg: true, workRes: 2000, alphaMax: 1.1, fmtPes: true };
+
+/** Eintrag der Filterliste für eine Vorlage; nicht genannte Regler stehen auf ihrem Startwert. */
+const presetFilter = (t, p) => ({ t, on: true, p: { ...Filters.defaults(t), ...p } });
 
 const BUILTIN_PRESETS = [
   // ---- Logos, Schrift & Grafik ----
@@ -961,6 +1017,21 @@ const BUILTIN_PRESETS = [
     desc: 'Für Autos, Traktoren und Maschinen: kräftige, ruhige Umrisse, Schriftzüge und Logos bleiben gefüllt.',
     settings: { mode: 'edges', edgeMethod: 'ai', lineStyle: 'contour', lineRes: 1024, threshold: 150, lineClean: true, lineSmoothMm: 0.3, lineMinMm: 1.5, textClean: true, textPad: 1.5, shapeOrder: 'before' },
   },
+  {
+    group: 'Logos, Schrift & Grafik', name: 'Helles farbiges Logo (Gelb, Orange, Rot)',
+    desc: 'Für Logos in Gelb, Orange oder Rot auf weißem Grund, die sonst zu hell sind und verschwinden: Der Farbfilter „Blau“ macht sie schwarz. Für hellblaue oder grüne Logos im Filter „Graustufen“ auf „Rot“ stellen.',
+    settings: { mode: 'vector', filters: [presetFilter('gray', { mix: 'blue' }), presetFilter('levels', { black: 20, white: 90 })], threshold: 150, turdSize: 6, alphaMax: 1, optTolerance: 0.2, workRes: 2000 },
+  },
+  {
+    group: 'Logos, Schrift & Grafik', name: 'Kreidetafel / helle Schrift auf Dunkel',
+    desc: 'Für Kreidetafeln, Blaupausen und weiße Schrift auf dunklem Grund: Das Bild wird umgekehrt, graviert wird nur die helle Zeichnung. Wolkige Flecken vom Wischen verschwinden.',
+    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('invert'), presetFilter('unsharp', { radius: 20, amount: 1.5 }), presetFilter('levels', { black: 25, white: 80 })], threshold: 120, turdSize: 10, alphaMax: 1.1, optTolerance: 0.3, workRes: 2400 },
+  },
+  {
+    group: 'Logos, Schrift & Grafik', name: 'Skizze / Notiz abfotografiert (mit Schatten)',
+    desc: 'Für Zeichnungen und Handschrift, mit dem Handy auf dem Tisch fotografiert: gleicht Schatten und graues Papier aus, übrig bleiben nur die Striche.',
+    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('unsharp', { radius: 20, amount: 3 }), presetFilter('levels', { black: 5, white: 38 })], threshold: 130, turdSize: 12, alphaMax: 1.1, optTolerance: 0.3, workRes: 2500 },
+  },
 
   // ---- Porträts & Personen ----
   {
@@ -998,6 +1069,16 @@ const BUILTIN_PRESETS = [
     desc: 'Für Fotos mit mehreren Personen oder unruhigem Hintergrund: präzises Freistellen, Dithering.',
     settings: { mode: 'dither', ditherAlgo: 'floyd', dpi: 254, contrast: 15, sharpen: 0.5, bgRemove: 'isnet', subjectLine: true, subjectLineMm: 0.25, faceBoost: true, faceStrength: 1, mouthStrength: 0.8, noseStrength: 0.4, chinStrength: 0.4, cheekStrength: 0.2 },
   },
+  {
+    group: 'Porträts & Personen', name: 'Porträt – helle, glatte Haut',
+    desc: 'Für Porträts, die graviert fleckig oder zu dunkel wirken: Der Farbfilter „Rot“ hellt die Haut auf, Rötungen und kleine Unreinheiten treten zurück. Person freigestellt, Dithering.',
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('levels', { black: 5, mid: 0.9, white: 97 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })], bgRemove: 'modnet', subjectLine: true, subjectLineMm: 0.25 },
+  },
+  {
+    group: 'Porträts & Personen', name: 'Porträt – Linolschnitt',
+    desc: 'Person freigestellt als kräftiger Hochdruck in Schwarz und Weiß: Einzelheiten werden vereinfacht, Licht und Schatten stark getrennt. Gut für Holz und Stempel.',
+    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('median', { radius: 2 }), presetFilter('unsharp', { radius: 7, amount: 2 })], bgRemove: 'modnet', threshold: 105, turdSize: 12, alphaMax: 1.2, optTolerance: 0.4, subjectLine: true, subjectLineMm: 0.4 },
+  },
 
   // ---- Tiere ----
   {
@@ -1019,6 +1100,11 @@ const BUILTIN_PRESETS = [
     group: 'Tiere', name: 'Silhouette (gefüllt)',
     desc: 'Für jedes Motiv: komplett schwarz gefüllte Silhouette ohne Innendetails.',
     settings: { mode: 'vector', bgRemove: 'birefnet', brightness: -100, threshold: 254, turdSize: 30, alphaMax: 1.2, optTolerance: 0.4 },
+  },
+  {
+    group: 'Tiere', name: 'Haustier – Linolschnitt (Fell)',
+    desc: 'Tier freigestellt in Schwarz und Weiß: Fellzeichnung, Augen und Schnurrhaare als kräftige Striche wie in Holz geschnitten.',
+    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('median', { radius: 2 }), presetFilter('unsharp', { radius: 10, amount: 3 })], bgRemove: 'birefnet', threshold: 115, turdSize: 12, alphaMax: 1.2, optTolerance: 0.4, subjectLine: true, subjectLineMm: 0.4 },
   },
 
   // ---- Fotos & Landschaft ----
@@ -1067,6 +1153,26 @@ const BUILTIN_PRESETS = [
     desc: 'Für alte Fotos ohne Personen im Vordergrund: Rauschen und Kratzer entfernen, KI-Vergrößerung, dann Dithering.',
     settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, upscale: true, contrast: 20, sharpen: 0.4, restoreDenoise: true, restoreScratches: true, scratchSensitivity: 50 },
   },
+  {
+    group: 'Fotos & Landschaft', name: 'Flaues / nebliges Foto – plastisch',
+    desc: 'Für Dunst, Nebel, Gegenlicht und blasse Fotos: nutzt den ganzen Umfang von Schwarz bis Weiß und arbeitet Formen heraus.',
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('levels', { black: 12, white: 88 }), presetFilter('unsharp', { radius: 20, amount: 0.7 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
+  },
+  {
+    group: 'Fotos & Landschaft', name: 'Verrauschtes / dunkles Handyfoto',
+    desc: 'Für Aufnahmen am Abend oder in Innenräumen: entfernt die Körnung, hellt auf und schärft danach.',
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('median', { radius: 3 }), presetFilter('exposure', { stops: 1 }), presetFilter('gamma', { gamma: 1.4 }), presetFilter('unsharp', { radius: 2, amount: 1.2 })] },
+  },
+  {
+    group: 'Fotos & Landschaft', name: 'Vergilbtes Foto / altes Dokument',
+    desc: 'Für vergilbte Abzüge, Postkarten und Urkunden: Der Farbfilter „Rot“ macht gelbes und braunes Papier wieder weiß, die Zeichnung bleibt dunkel.',
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('levels', { black: 10, mid: 1.3, white: 85 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })] },
+  },
+  {
+    group: 'Fotos & Landschaft', name: 'Landschaft – dramatischer Himmel',
+    desc: 'Für blauen Himmel mit Wolken, wie mit Rotfilter fotografiert: Der Himmel wird dunkel, die Wolken bleiben hell und treten hervor.',
+    settings: { mode: 'dither', ditherAlgo: 'stucki', dpi: 300, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('unsharp', { radius: 15, amount: 0.8 }), presetFilter('gamma', { gamma: 1.3 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
+  },
 
   // ---- Material ----
   {
@@ -1088,6 +1194,11 @@ const BUILTIN_PRESETS = [
     group: 'Material', name: 'Acryl – Flächengravur',
     desc: 'Für Grafiken auf Acryl: klare Flächen als Vektor. Für Rückseitengravur in LightBurn spiegeln.',
     settings: { mode: 'vector', threshold: 128, turdSize: 6, alphaMax: 1, optTolerance: 0.2, workRes: 2000 },
+  },
+  {
+    group: 'Material', name: 'Schiefer / Glas – leuchtende Konturen',
+    desc: 'Nur die Kanten des Fotos werden graviert und erscheinen auf dunklem Material hell, Flächen bleiben leer. Schnell, auch für unruhige Motive, ohne KI.',
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 300, filters: [presetFilter('median', { radius: 2 }), presetFilter('edges', { strength: 3, dark: true }), presetFilter('levels', { black: 25, white: 85 })] },
   },
 
   // ---- Schneiden & Relief ----
@@ -1126,6 +1237,11 @@ const BUILTIN_PRESETS = [
     desc: 'Plastischste Tiefe mit Depth Anything V2 Large und höchster Auflösung. Download ca. 1,3 GB, braucht ca. 3,5 GB RAM, ca. 30 s. Lizenz CC BY-NC 4.0 – nicht für verkaufte Gravuren.',
     settings: { mode: 'relief', depthModel: 'large', depthRes: '1022', dpi: 254, blur: 0.5, contrast: 10 },
   },
+  {
+    group: 'Schneiden & Relief', name: 'Relief in Höhenstufen (Schichten)',
+    desc: 'Tiefenkarte in 8 ebenen Stufen wie bei einem Schichtmodell oder einer Höhenkarte. Die Zahl der Stufen steht im Filter „Tonstufen“.',
+    settings: { mode: 'relief', depthRes: '770', dpi: 254, filters: [presetFilter('blur', { radius: 3 }), presetFilter('posterize', { levels: 8 })] },
+  },
   // ---- Wellen (Sinuswellen-Linienkunst) ----
   // Getestet mit Porträt, Katze, Pavian, S/W-Foto, Kaffeetasse, Bergpanorama, Eiffelturm und Pferde-Silhouette.
   // Gamma > 1 hellt die Mitteltöne auf – sonst wirken sie fast so dicht wie Schwarz (jede Welle deckt Fläche).
@@ -1161,6 +1277,62 @@ const BUILTIN_PRESETS = [
     desc: 'Dunkle Flächen einer Grafik werden mit gleichmäßigen Wellen gefüllt, Weiß bleibt leer – Wellen-Effekt für Logos und Schattenrisse.',
     settings: { mode: 'sine', sineSkipWhite: true, sineSpacingMm: 1.2, sineAmplitude: 0.45, sineDensity: 1.2, contrast: 40, blur: 0.3 },
   },
+  // ---- Zeichnung (Zeichenstile, art.js) ----
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Kritzelzeichnung',
+    desc: 'Für Porträts, Tiere, Landschaften: lockere Striche, die sich in den Schatten verdichten und den Kanten folgen.',
+    settings: { mode: 'art', artStyle: 'wander', artParams: { wander: { max: 2.5, follow: 50, edge: 1.5, coverage: 80 } }, contrast: 15, gamma: 1.2 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Schraffur wie ein Kupferstich',
+    desc: 'Für Porträts und Gebäude: je dunkler, desto mehr Linienlagen in neuen Richtungen.',
+    settings: { mode: 'art', artStyle: 'hatch', contrast: 15, gamma: 1.3, blur: 0.5 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Spirale',
+    desc: 'Für Gesichter und runde Motive in der Bildmitte: eine einzige Linie von innen nach außen.',
+    settings: { mode: 'art', artStyle: 'spiral', contrast: 20, gamma: 1.3 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Eine einzige Linie',
+    desc: 'Für Porträts und Tiere: ein durchgehender Linienzug ohne Absetzen.',
+    settings: { mode: 'art', artStyle: 'oneline', contrast: 20, gamma: 1.3 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Punkte (Stippling)',
+    desc: 'Für Porträts und Pflanzen: gleichmäßig verteilte Punkte, dichter im Dunkeln.',
+    settings: { mode: 'art', artStyle: 'dots', contrast: 15, gamma: 1.2 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Dreiecksnetz (Low Poly)',
+    desc: 'Für Tiere und Gegenstände: Motiv freigestellt als Netz aus Dreiecken.',
+    settings: { mode: 'art', artStyle: 'mesh', bgRemove: 'isnet', maskLargest: true, contrast: 20 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Mosaik',
+    desc: 'Für kräftige Motive und Dekor: Steine, die den Formen im Bild folgen.',
+    settings: { mode: 'art', artStyle: 'stones', contrast: 20 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Drei Stile nach Helligkeit',
+    desc: 'Für Landschaften und Plakate: Schraffur im Dunkeln, Punkte in der Mitte, Wellenspirale im Hellen – je eine Ebene.',
+    settings: { mode: 'art', artCombine: 'tones', artStyle: 'hatch', artExtra: ['dots', 'spiral', '', '', ''], contrast: 15 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Vier Helligkeitsebenen',
+    desc: 'Für Holz: Kritzellinien auf vier Ebenen verteilt – im G-Code oder in LightBurn bekommt jede ihre eigene Leistung.',
+    settings: { mode: 'art', artStyle: 'flow', artLayers: 4, contrast: 15, gamma: 1.2 },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – SVG-Datei mit Schraffur',
+    desc: 'Nur für geladene SVG-Dateien (Logos, Zeichnungen): Umrisse und Schraffur direkt aus den Pfaden, je Farbe eine Ebene.',
+    settings: { mode: 'art', artStyle: 'svg' },
+  },
+  {
+    group: 'Zeichnung', name: 'Zeichnung – Comic-Raster (Pop-Art)',
+    desc: 'Für Porträts, Tiere und Gegenstände: runde Rasterpunkte in wenigen festen Größen, wie in einem alten Comic-Heft. Helle Stellen bleiben leer.',
+    settings: { mode: 'art', artStyle: 'halftone', artParams: { halftone: { rings: 3 } }, filters: [presetFilter('gray'), presetFilter('median', { radius: 4 }), presetFilter('levels', { black: 10, mid: 1.3, white: 75 }), presetFilter('posterize', { levels: 4 })] },
+  },
   // ---- Farben (Farbflächen je Ebene) ----
   {
     group: 'Farben', use: 'both', name: 'Farbiges Logo – Farbflächen',
@@ -1176,6 +1348,11 @@ const BUILTIN_PRESETS = [
     group: 'Farben', name: 'Foto als Farbposter – 6 Farben',
     desc: 'Foto stark vereinfacht zu 6 ruhigen Farbflächen (Poster-Effekt). Mit Freistellen bleibt nur das Motiv.',
     settings: { mode: 'color', colorCount: 6, colorSkipBg: false, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
+  },
+  {
+    group: 'Farben', name: 'Pop-Art – kräftige Farben',
+    desc: 'Foto als Plakat mit 8 leuchtenden, ruhigen Farbflächen, je Farbe eine Ebene. Im Filter „Farbton / Sättigung“ verschiebt „Farbton“ alle Farben.',
+    settings: { mode: 'color', colorCount: 8, colorSkipBg: false, filters: [presetFilter('median', { radius: 4 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.4, colorMinAreaMm2: 3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
   },
   // Graustufen und Pixel-Look: Überlappung aus, sonst graviert der Laser die Ränder doppelt
   {
@@ -1340,6 +1517,11 @@ const BUILTIN_PRESETS = [
     desc: 'Größte Farbtreue mit bis zu 16 Brother-Garnen für Porträts und Fotos, Motiv freigestellt (BEN2, Download ca. 131 MB), 100 mm breit. Ähnliche Garne werden zusammengelegt (oft 10–12 Farben); viele Farbwechsel und ca. 40.000–50.000 Stiche.',
     settings: { ...EMB_LOGO, colorCount: 16, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, blur: 1.5, colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
   },
+  {
+    group: 'Stickerei – Farben (4–16)', name: 'Stickerei – Pop-Art (6 kräftige Farben)',
+    desc: 'Motiv freigestellt (BEN2, Download ca. 131 MB) in bis zu 6 leuchtenden Brother-Garnen, 100 mm breit. Große, ruhige Flächen und wenige Farbwechsel.',
+    settings: { ...EMB_LOGO, colorCount: 6, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, filters: [presetFilter('median', { radius: 5 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
+  },
   // Pixel-Look ohne Fuge: zusammenhängende Felder als eine Fläche (wenige Fadenschnitte); mit Fuge würde
   // jedes Feld einzeln gestickt (doppelt so viele Stiche und Schnitte). Felder ab 2,5 mm, sonst nur Krümel.
   {
@@ -1355,7 +1537,7 @@ const BUILTIN_PRESETS = [
 ];
 
 // Werte, die zum einzelnen Bild gehören und nicht in Presets gespeichert werden
-const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'perspPoints', 'lightStrokes', 'eraseStrokes', 'scaleLine'];
+const PER_IMAGE_KEYS = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'gcLayers', 'artMap', 'perspPoints', 'lightStrokes', 'eraseStrokes', 'scaleLine'];
 
 function presetSettingsFromCurrent() {
   const out = { ...state.settings };
@@ -1385,11 +1567,13 @@ function applyPreset(key) {
   }
   for (const k of ERASE_TOOL_KEYS) if (!(k in preset.settings)) keep[k] = cur[k];
   state.settings = {
-    ...withDefaults({ ...keep, ...preset.settings }),
+    ...withDefaults(keepGcode({ ...keep, ...preset.settings }, cur)),
     bgSeeds: cur.bgSeeds,
     samPoints: cur.samPoints,
     colorEdits: cur.colorEdits,
     embLayers: cur.embLayers,
+    gcLayers: cur.gcLayers,
+    artMap: cur.artMap,
     perspPoints: cur.perspPoints,
     lightStrokes: cur.lightStrokes,
     eraseStrokes: cur.eraseStrokes,
@@ -1523,10 +1707,10 @@ function bindPresets() {
   for (const b of $$('#preset-tab button')) {
     b.addEventListener('click', () => {
       if (presetTab() === b.dataset.value) return;
-      // Sticken: Foto und Relief liefern keine Stickdatei – auf Fläche wechseln
+      // Sticken: Foto, Zeichnung und Relief liefern keine Stickdatei – auf Fläche wechseln
       if (b.dataset.value === 'emb' && !EMB_MODES.includes(state.settings.mode)) {
         setSetting('mode', 'vector');
-        toast('Zum Sticken auf Modus Fläche gewechselt – Foto und Relief liefern keine Stickdatei.');
+        toast('Zum Sticken auf Modus Fläche gewechselt – Foto, Zeichnung und Relief liefern keine Stickdatei.');
       }
       ui.presetTab = b.dataset.value;
       saveUi();
@@ -1662,6 +1846,8 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.originalViewPending = null;
   state.lastViewBase = null; // altes (restauriertes) Bild nicht im Speicher halten
   state.lastLitBase = null;
+  state.look = null;
+  setFilterBase(null);
   state.lastTextBlocks = null;
   state.lastView = null;
   $('#persp-info').textContent = '';
@@ -1674,9 +1860,9 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.scaleHover = null;
 
   if (settings) {
-    state.settings = withDefaults(settings);
+    state.settings = withDefaults(keepGcode(settings, state.settings));
   } else {
-    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, perspPoints: null, lightStrokes: [], eraseStrokes: [], scaleLine: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel-, Radierstriche und Maßstab gelten nur für ein Bild
+    state.settings = { ...state.settings, bgSeeds: [], samPoints: [], colorEdits: [], embLayers: {}, gcLayers: {}, artMap: null, perspPoints: null, lightStrokes: [], eraseStrokes: [], scaleLine: null }; // Klickpunkte, Farb- und Stickänderungen, Ecken, Pinsel-, Radierstriche und Maßstab gelten nur für ein Bild
     // SVG mit Maßangabe (mm/cm/in): diese Breite übernehmen
     if (svgWidthMm && svgWidthMm >= 1 && svgWidthMm <= 2000) {
       state.settings.widthMm = round1(svgWidthMm);
@@ -1812,6 +1998,9 @@ const Pipeline = (() => {
   const view = makeLane(); // Vorschau des Originals: cutout
   const mix = makeLane(); // Vereinigen mit einem Historie-Ergebnis
   const persp = makeLane(); // Verzerrung korrigieren: Ecken erkennen, Bild entzerren
+  const code = makeLane(); // G-Code erzeugen
+  const look = makeLane(); // Ansicht „Angepasst“
+  const mini = makeLane(); // kleine Vorschau der Filter
 
   return {
     /** Alle laufenden Aufträge sofort abbrechen. */
@@ -1820,6 +2009,19 @@ const Pipeline = (() => {
       view.cancel();
       mix.cancel();
       persp.cancel();
+      code.cancel();
+      look.cancel();
+      mini.cancel();
+    },
+    /** G-Code aus dem Ergebnis-SVG: { text, stats }. */
+    gcode(payload) {
+      return code.call('gcode', payload);
+    },
+    /** Bild nach Freistellen und Bildanpassung als PNG-Bytes. */
+    async filtered(source, mask, s) {
+      const src = await createImageBitmap(source);
+      const m = mask ? await createImageBitmap(mask) : null;
+      return look.call('filtered', { source: src, mask: m, s }, m ? [src, m] : [src]);
     },
     async perspWarp(source, pts, opts, maxPixels) {
       const src = await createImageBitmap(source);
@@ -1832,12 +2034,12 @@ const Pipeline = (() => {
     merge(payload) {
       return mix.call('merge', payload, [payload.bits, payload.gray8].filter(Boolean).map((a) => a.buffer));
     },
-    async render(source, mask, s, lineMask = null, textSource = null) {
+    async render(source, mask, s, lineMask = null, textSource = null, shapes = null) {
       const src = await createImageBitmap(source);
       const m = mask ? await createImageBitmap(mask) : null;
       const lm = lineMask ? await createImageBitmap(lineMask) : null;
       const ts = textSource ? await createImageBitmap(textSource) : null;
-      return work.call('render', { source: src, mask: m, lineMask: lm, textSource: ts, s }, [src, m, lm, ts].filter(Boolean));
+      return work.call('render', { source: src, mask: m, lineMask: lm, textSource: ts, s, shapes }, [src, m, lm, ts].filter(Boolean));
     },
     async cutout(source, mask, markers, boxes = [], hideBackground = false, faceBoxes = []) {
       const src = await createImageBitmap(source);
@@ -1856,6 +2058,16 @@ const Pipeline = (() => {
     async refineMask(mask, opts) {
       const m = await createImageBitmap(mask);
       return work.call('refineMask', { mask: m, opts }, [m]);
+    },
+    /** Filter auf das Arbeitsbild anwenden (ImageBitmap). */
+    async filter(source, filters) {
+      const src = await createImageBitmap(source);
+      return work.call('filter', { source: src, filters }, [src]);
+    },
+    /** Kleine Filter-Vorschau; lists: statt einer Liste mehrere für die Auswahl. Ein neuer Auftrag wartet, bis der alte fertig ist. */
+    async filterMini(source, { filters = null, lists = null }) {
+      const src = await createImageBitmap(source);
+      return lists ? mini.call('filterThumbs', { source: src, lists }, [src]) : mini.call('filter', { source: src, filters }, [src]);
     },
     async light(source, opts) {
       const src = await createImageBitmap(source);
@@ -2063,9 +2275,10 @@ const KEYS = {
   text: (up, maskKey = null, sig = '') => `text:${up}${maskKey ? `:cut:${maskKey}` : ''}${sig ? `:${sig}` : ''}`,
   smooth: (up) => `upscale:smooth:${up}`, // „Glatte Konturen“: Vergrößerung nur für die Fläche
   light: (lit) => `light:${lit}`, // Bereiche aufhellen / Schatten im Gesicht aufhellen
+  filter: (tag) => `filter:${tag}`, // Filter (Kennung samt Filterliste)
 };
 
-const textWanted = (s) => s.textClean && s.mode !== 'relief' && s.mode !== 'sine';
+const textWanted = (s) => s.textClean && s.mode !== 'relief' && s.mode !== 'sine' && s.mode !== 'art';
 
 const TEXT_MODELS = new Set(['text', 'text_v5', 'text_v5_server']);
 /** Modell der Texterkennung (unbekannte Werte aus alten Presets → PP-OCRv4). */
@@ -2156,6 +2369,11 @@ const litTag = (s, withShadow = true) => {
   const sig = lightSig(s, withShadow);
   return sig ? `${upTag(s)}|L${sig}` : upTag(s);
 };
+/** Kennung eines Bildes nach den Filtern; ohne wirksamen Filter unverändert. */
+const filterTag = (s, tag) => {
+  const sig = Filters.sig(s.filters);
+  return sig ? `${tag}|F${sig}` : tag;
+};
 /** Beschriftung des Schritts in der Fortschrittsanzeige. */
 const lightStepLabel = (s) => (brushActive(s) ? 'Bereiche aufhellen' : 'Schatten im Gesicht aufhellen');
 const faceMaskKey = (s) => (s.faceOrder === 'after' ? maskKeyFor(s) : null);
@@ -2212,7 +2430,7 @@ const cacheOf = (s) => (s && s.cache) || state.cache;
 // (Restaurierung und 4×-Vergrößerung belegen je Eintrag Dutzende MB).
 const CACHE_PER_KIND = 6;
 // große Bilder (Restaurierung, 4×-Vergrößerung): nur die letzten zwei behalten
-const CACHE_LIMIT = { restore: 2, upscale: 2, light: 2 };
+const CACHE_LIMIT = { restore: 2, upscale: 2, light: 2, filter: 2 };
 const settledKeys = new WeakMap(); // cache -> Set fertiger Schlüssel
 
 function trimCache(cache, kind) {
@@ -2366,8 +2584,14 @@ function planSteps(s) {
 
   // Bereiche aufhellen / Schatten im Gesicht aufhellen: verändert das Bild, das der Modus umwandelt
   // wie litBitmap: ohne gefundenes Gesicht (letzte Erkennung) kein Schatten im Schlüssel
-  const lit = litTag(s, (state.faceCount ?? 1) > 0);
+  let lit = litTag(s, (state.faceCount ?? 1) > 0);
   if (lit !== up) add('light', lightStepLabel(s), 'light', (work.w * work.h) / 1e6, 300, KEYS.light(lit));
+  // Filter: beim Relief erst nach der Tiefenkarte (siehe unten)
+  const filtered = filterTag(s, lit);
+  if (filtered !== lit && s.mode !== 'relief') {
+    add('filter', 'Filter', filterTimeKey(s), (work.w * work.h) / 1e6, 250, KEYS.filter(filtered));
+    lit = filtered;
+  }
 
   let src = work;
   if (smoothUpscaleApplies(s, work)) {
@@ -2390,6 +2614,7 @@ function planSteps(s) {
     const sc = Number(s.depthRes) / Math.max(work.w, work.h);
     const model = AI.depthModel(s.depthModel);
     add('depth', MODEL_NAMES[model], model, (work.w * sc * work.h * sc) / 1e6, DEPTH_SEED_MS[model], KEYS.depth(up, s.depthRes, model));
+    if (filtered !== lit) add('filter', 'Filter', filterTimeKey(s), (work.w * sc * work.h * sc) / 1e6, 250);
   }
   if (s.subjectLine && !maskKey && s.mode !== 'relief') {
     add('contour', 'Motivkontur', `seg:ai`, 1, SEG_SEED_MS.ai, KEYS.seg('ai', up));
@@ -2397,8 +2622,8 @@ function planSteps(s) {
 
   const out = Processing.targetSize(src.w, src.h, s);
   const mp = (out.w * out.h) / 1e6;
-  const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : '';
-  const renderSeed = { vector: 250, edges: s.edgeMethod === 'ai' ? 300 : 700, dither: 700, relief: 250, sine: 400, color: 900 }[s.mode] + (s.outline ? 1500 : 0);
+  const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : s.mode === 'art' ? `:${s.artCombine}:${s.artStyle}` : '';
+  const renderSeed = { vector: 250, edges: s.edgeMethod === 'ai' ? 300 : 700, dither: 700, relief: 250, sine: 400, art: 1200, color: 900 }[s.mode] + (s.outline ? 1500 : 0);
   add('render', 'Bildverarbeitung', `render:${s.mode}${variant}${s.outline ? '+outline' : ''}`, mp, renderSeed);
   if (!(s.outline && s.outlineOnly) && (s.mode === 'vector' || s.mode === 'edges' || s.mode === 'color')) {
     add('trace', 'Vektorisierung', `trace:${s.mode}${variant}`, mp, 1000);
@@ -2493,14 +2718,25 @@ async function runProcess() {
 
     // Bereiche aufhellen/abdunkeln und Schatten im Gesicht aufhellen (nach der Gesichtserkennung,
     // vor dem Modus – wirkt so auch auf die KI-Strichzeichnung)
-    const lit = await litBitmap(s, work);
+    let lit = await litBitmap(s, work);
     if (stale()) return;
+    // Filter verändern das Bild vor dem Modus – beim Relief erst die Tiefenkarte
+    if (s.mode !== 'relief') {
+      setFilterBase(lit, mask);
+      lit = await filteredBitmap(s, lit);
+      if (stale()) return;
+    }
     // Pipette und Farbklick (Modus Farben) lesen das Bild, das wirklich umgewandelt wird
     state.lastLitBase = lit !== work ? lit : null;
 
     // 3. KI-Quelle je nach Modus (Strichzeichnung, Tiefenkarte) oder das Bild selbst
-    const source = await contentSource(s, lit, mask);
+    let source = await contentSource(s, lit, mask);
     if (stale()) return;
+    if (s.mode === 'relief') {
+      setFilterBase(source, mask);
+      source = await filteredBitmap(s, source);
+      if (stale()) return;
+    }
 
     // Motivkontur ohne Freistellen: Grenze per schneller KI ermitteln, Hintergrund bleibt erhalten
     let lineMask = null;
@@ -2510,16 +2746,20 @@ async function runProcess() {
     }
 
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
-    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits } =
-      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit)));
+    let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits, artLayers, artNote } =
+      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit), svgShapes(s)));
     if (stale()) return;
+    // Ansicht „Angepasst“. KI-Linien: source ist schon die Strichzeichnung, auf die auch die Bildanpassung wirkt –
+    // gezeigt wird das Bild, das die KI bekommt
+    if (s.mode === 'edges' && s.edgeMethod === 'ai') setLook(lit, mask, { ...s, brightness: 0, contrast: 0, gamma: 1, blur: 0, sharpen: 0, invert: false, faceBoost: false });
+    else setLook(source, mask, s);
     const widthMm = Math.max(0.1, s.widthMm);
     const heightMm = (widthMm * h) / w;
     const mmPerPx = widthMm / w;
     // Immer die tatsächliche Auflösung: wurde das Bild wegen der Pixelgrenze verkleinert, stimmt s.dpi
     // nicht mehr – Rasterdateien wären in LightBurn sonst kleiner als das SVG
     const dpi = w / (widthMm / 25.4);
-    const dpiWarn = (s.mode === 'dither' || s.mode === 'relief' || s.mode === 'sine') && dpi < s.dpi * 0.98 ? `${Math.round(dpi)}/${s.dpi}` : null;
+    const dpiWarn = (s.mode === 'dither' || s.mode === 'relief' || s.mode === 'sine' || s.mode === 'art') && dpi < s.dpi * 0.98 ? `${Math.round(dpi)}/${s.dpi}` : null;
     if (dpiWarn && state.dpiWarn !== dpiWarn) {
       toast(`Auflösung auf ${Math.round(dpi)} DPI begrenzt (Arbeitsspeicher). Die Größe in mm bleibt korrekt.`);
     }
@@ -2550,7 +2790,9 @@ async function runProcess() {
     // Pixel-Look: die Farbpfade kommen fertig aus dem Raster, vektorisiert wurde nur die Motivkontur
     const colorD = colorPaths ? [...colorPaths, ...(fillRes.value || [])] : fillRes.value || [];
     const colors = colorLayers ? colorSvgLayers(colorLayers, colorD, colorContour) : null;
-    const fillPath = colors ? null : fillRes.value;
+    // Zeichnung: je Ebene (Stil, Ton, Bereich) eine eigene Ebene im SVG, die Motivkontur kommt als letzte dazu
+    const layers = artLayers ? artSvgLayers(artLayers, fillRes.value, s.artStrokeMm / mmPerPx, !!(s.outline && s.outlineOnly)) : null;
+    const fillPath = colors || layers ? null : fillRes.value;
     // Farben: Rasterexporte, Vorschaubild und Herausziehen zeigen genau die vektorisierten Flächen
     const rgba8 = colors ? rasterizeColors(colors, w, h) : null;
     if (colorLayers && !colors.some((c) => c.d) && !(s.outline && s.outlineOnly)) {
@@ -2564,7 +2806,8 @@ async function runProcess() {
 
     const stroke = strokePath != null ? { d: strokePath, width: s.sineStrokeMm / mmPerPx } : null;
     if (stroke && !stroke.d) toast('Keine Wellen – das Bild ist vollständig weiß.', true);
-    const doc = { w, h, widthMm, fillPath, imageB64, stroke, colors, outline };
+    if (layers && !layers.length && !(s.outline && s.outlineOnly)) toast(artNote || 'Keine Linien – das Bild ist vollständig weiß.', true);
+    const doc = { w, h, widthMm, fillPath, imageB64, stroke, colors, layers, outline };
     const svg = Encoders.svgDocument(doc);
     const previewSvg = Encoders.svgDocument({ ...doc, preview: true });
 
@@ -2573,6 +2816,7 @@ async function runProcess() {
     state.baseResult = {
       w, h, bits, gray8, alpha8, rgba8, svg, widthMm, heightMm, dpi, mode: s.mode,
       colorLayers: colorLayers || null, // Modus Farben: Ebenen für die Farbliste
+      artNote: artNote || '', // Hinweis des Zeichenstils
       emb: embSource({ mode: s.mode, colors, fillPath, stroke, outline, outlineOnly: !!(s.outline && s.outlineOnly), mmPerPx }),
       // Relief: eigene Option „Weißen Hintergrund transparent“ (gilt für PNG/SVG)
       transparent: s.mode === 'relief' ? !!alpha8 : s.transparent,
@@ -2697,6 +2941,31 @@ function rasterizeColors(colors, w, h) {
     ctx.fill(new Path2D(c.d), 'evenodd');
   }
   return ctx.getImageData(0, 0, w, h).data;
+}
+
+/** Modus Zeichnung: Ebenen fürs SVG, dazu die Motivkontur als gefüllter Ring in der nächsten freien Farbe. */
+function artSvgLayers(artLayers, contourPath, width, outlineOnly) {
+  if (outlineOnly) return [];
+  const out = artLayers.filter((l) => l.d).map((l) => ({ id: l.id, label: l.label, color: l.color, items: [{ kind: 'stroke', d: l.d, width }] }));
+  const ring = String(contourPath || '').trim();
+  if (ring) out.push({ id: 'motivkontur', label: 'Motivkontur', color: Art.LAYER_COLORS[artLayers.length % Art.LAYER_COLORS.length], items: [{ kind: 'fill', d: ring }] });
+  return out;
+}
+
+/** Formen der geladenen SVG-Datei für den Stil „SVG-Zeichnung“ – null bei anderen Bildern oder anderen Stilen. */
+function svgShapes(s) {
+  const src = s.source;
+  if (s.mode !== 'art' || src.ext !== 'svg' || !artSlots(s).some((id) => Art.has(id) && Art.style(id).svgOnly)) return null;
+  if (src.bitmap !== src.raw.bitmap) return null; // entzerrt: die Formen lägen daneben
+  if (!src.svgGeo) {
+    try {
+      src.svgGeo = SvgGeo.extract(src.bytes, src.bitmap.width / src.bitmap.height);
+    } catch (err) {
+      console.error(err);
+      src.svgGeo = { shapes: [], hasText: false };
+    }
+  }
+  return src.svgGeo.shapes;
 }
 
 /* ---- Stickdateien (PES/DST/EXP) ---- */
@@ -3942,6 +4211,35 @@ async function litBitmap(s, work) {
   }
 }
 
+/** Laufzeiten getrennt lernen: Weichzeichner & Co. brauchen viel länger als reine Kennlinien. */
+const filterTimeKey = (s) => `filter:${[...new Set(Filters.active(s.filters).map((f) => f.t))].sort().join('+')}`;
+
+/**
+ * Bild nach den Filtern (zwischengespeichert), ohne wirksamen Filter das Bild selbst. Danach hängen KI-Strichzeichnung
+ * und Vergrößerung am Schlüssel des gefilterten Bildes (s.litTag).
+ */
+async function filteredBitmap(s, bitmap) {
+  const before = litTag(s), tag = filterTag(s, before);
+  if (tag === before) return bitmap;
+  const run = () => {
+    throwIfStale(s); // wie litBitmap: ein veralteter Durchlauf belegt die Worker-Spur nicht
+    return Pipeline.filter(bitmap, Filters.active(s.filters));
+  };
+  try {
+    // Tiefenkarte: nicht zwischenspeichern – bei wenig Arbeitsspeicher kann sie von einem anderen Modell stammen
+    if (s.mode === 'relief') return await Run.track('filter', run());
+    const out = await Run.track('filter', cached(KEYS.filter(tag), run, s));
+    s.litTag = tag;
+    return out;
+  } catch (err) {
+    if (isCancelled(err)) throw err;
+    console.error(err);
+    toast(`Filter fehlgeschlagen: ${cleanError(err)}`, true);
+    Run.skip('filter');
+    return bitmap;
+  }
+}
+
 /** Bild, das tatsächlich umgewandelt wird: Original, KI-Strichzeichnung oder KI-Tiefenkarte. */
 async function contentSource(s, bitmap, mask) {
   const up = litTag(s); // bitmap ist das aufgehellte Arbeitsbild (litBitmap)
@@ -4061,6 +4359,8 @@ function resetImageState() {
   state.originalViewPending = null;
   state.lastViewBase = null;
   state.lastLitBase = null;
+  state.look = null;
+  setFilterBase(null);
   state.lastTextBlocks = null;
   state.lastView = null;
   resetOriginalDrag();
@@ -4414,7 +4714,7 @@ function setLightPaint(on) {
       setScaleTool(false);
       armEyedrop(null, true);
       hideLoupe();
-      if (state.viewMode === 'result') setViewMode('split');
+      if (!shows('original')) setViewMode('split');
     }
     updatePickUi();
     renderMarkers();
@@ -6138,13 +6438,23 @@ function bindFullscreen() {
 /* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
 /* ------------------------------------------------------------------ */
 
-/** Ansicht der Vorschau: 'split' (geteilt), 'original' oder 'result'. */
+/**
+ * Ansicht der Vorschau: 'split' (geteilt), 'original', 'filtered' (Bild nach Freistellen und Bildanpassung),
+ * 'result' oder 'overlay' (Ergebnis über dem Original).
+ */
 function setViewMode(mode) {
+  const stitches = (state.viewMode === 'overlay') !== (mode === 'overlay') && state.settings.embPreview && !!state.result;
   state.viewMode = mode;
   for (const b of $$('#view-mode button')) b.classList.toggle('active', b.dataset.value === mode);
   $('#panes').dataset.view = mode;
   fitPanesUnderBoxes(); // Lage der Werkzeug-Kästen hängt von der Ansicht ab
+  if (stitches) showPreview(state.result); // über dem Original liegen die Flächen, nicht die Stiche
+  renderUnderLayer();
+  refreshLook();
 }
+
+/** Zeigt die aktuelle Ansicht dieses Bild ('original' bzw. 'result')? */
+const shows = (pane) => state.viewMode === 'split' || state.viewMode === pane || (pane === 'result' && state.viewMode === 'overlay');
 
 /**
  * Ansicht für ein Werkzeug (Entzerren, Maßstab: Original; Maß prüfen, Radieren: Ergebnis). Am Handy zeigt
@@ -6158,7 +6468,7 @@ function toolView(on, mode) {
         if (state.toolPrevView == null) state.toolPrevView = state.viewMode;
         setViewMode(mode);
       }
-    } else if (state.viewMode === (mode === 'original' ? 'result' : 'original')) setViewMode('split');
+    } else if (!shows(mode)) setViewMode('split');
     return;
   }
   if (state.perspEdit || state.scaleTool || state.checkTool || state.erasePaint) return; // nächstes Werkzeug aktiv
@@ -6810,6 +7120,7 @@ function scheduleDragPrepare(delay = 250) {
   if (fs0.fmtPng) exts.push('png');
   if (fs0.fmtJpg) exts.push('jpg');
   if (fs0.fmtBmp) exts.push('bmp');
+  if (fs0.fmtGcode) exts.push('gcode');
   if (state.result && state.result.emb) {
     if (fs0.fmtPes) exts.push('pes');
     if (fs0.fmtDst) exts.push('dst');
@@ -6845,14 +7156,17 @@ function scheduleDragPrepare(delay = 250) {
 /**
  * Dateien zum Herausziehen bzw. Senden an LightBurn: gewählte Exportformate, ohne Auswahl das SVG.
  * embroidery: auch PES/DST/EXP (nur beim Herausziehen – LightBurn kann damit nichts anfangen).
+ * lightburn: SVG in LightBurn-Farben, ohne G-Code.
  */
 async function handoverFiles(r, s, embroidery = false, lightburn = false) {
   const files = [];
   const emb = embroidery ? await embroideryFiles(r, s) : [];
   // LightBurn: jede Ebene in eigener LightBurn-Farbe (sonst landen gleiche/ähnliche Farben in einer Ebene)
-  if (s.fmtSvg || (!laserFormats(s) && !emb.length)) files.push({ ext: 'svg', data: lightburn ? lightBurnSvg(r) : r.svg });
+  const other = lightburn ? s.fmtPng || s.fmtJpg || s.fmtBmp : laserFormats(s); // LightBurn bekommt keinen G-Code
+  if (s.fmtSvg || (!other && !emb.length)) files.push({ ext: 'svg', data: lightburn ? lightBurnSvg(r) : r.svg });
   files.push(...(await buildRasterFiles(r, { png: s.fmtPng, jpg: s.fmtJpg, bmp: s.fmtBmp })));
   files.push(...emb);
+  if (s.fmtGcode && !lightburn) files.push({ ext: 'gcode', data: (await gcodeOf(r, s)).text });
   return files;
 }
 
@@ -6956,7 +7270,10 @@ async function dragIcon(r) {
  * Alles abbrechen: laufende Berechnung (Worker), KI-Prozess, Vektorisierung und
  * Modell-Downloads. Das letzte fertige Ergebnis bleibt stehen.
  */
+let cancelSeq = 0; // zählt die Abbrüche von Hand
+
 async function cancelAll() {
+  cancelSeq++;
   const gen = ++state.generation; // laufende Durchläufe gelten als veraltet
   state.cancelledAt = performance.now();
   clearTimeout(processTimer);
@@ -7029,6 +7346,7 @@ function bindResultDrag() {
     if (!(e.ctrlKey || e.metaKey) || !state.result) return; // nur Strg/Cmd + Ziehen, sonst wird verschoben
     if (!dragReady || !resultIsCurrent(state.result)) {
       if (!resultIsCurrent(state.result) && !$('#busy').classList.contains('on')) scheduleProcess(0);
+      else if (!dragReady && state.settings.fmtGcode && !state.result.gcodeCache) scheduleDragPrepare(0); // G-Code war abgebrochen
       toast('Die Dateien werden noch vorbereitet – bitte gleich noch einmal ziehen.');
       return;
     }
@@ -7070,8 +7388,11 @@ async function exportCurrent() {
     if (s.fmtSvg) files.push({ ext: 'svg', data: r.svg });
     files.push(...(await buildRasterFiles(r, { png: s.fmtPng, jpg: s.fmtJpg, bmp: s.fmtBmp })));
     files.push(...(await embroideryFiles(r, s)));
+    if (s.fmtGcode) files.push({ ext: 'gcode', data: (await gcodeOf(r, s)).text });
     written = await window.api.exportFiles({ baseName: baseName(), files });
   } catch (err) {
+    if (err.user) return; // abgebrochen – „Berechnung abgebrochen“ steht schon da
+    if (err.cancelled) return toast('Die G-Code-Einstellungen wurden geändert – bitte noch einmal exportieren.');
     return toast(`Export fehlgeschlagen: ${cleanError(err)}`, true);
   }
   if (!written) return;
@@ -7325,7 +7646,7 @@ function renderHistory() {
     }
     const meta = document.createElement('div');
     meta.className = 'meta';
-    const mode = { dither: 'Foto', edges: 'Linien', relief: 'Relief', sine: 'Wellen', color: 'Farben' }[e.settings?.mode] || 'Fläche';
+    const mode = { dither: 'Foto', edges: 'Linien', relief: 'Relief', sine: 'Wellen', art: 'Zeichnung', color: 'Farben' }[e.settings?.mode] || 'Fläche';
     const size = e.settings?.widthMm && e.width ? ` · ${round1(e.settings.widthMm)}×${round1((e.settings.widthMm * e.height) / e.width)} mm` : '';
     meta.textContent = `${mode}${size}`;
     const date = document.createElement('div');
@@ -7453,8 +7774,9 @@ async function showPreview(r) {
   const s = state.settings;
   if (state.scaleTool) syncScaleUi(); // neues Ergebnis: gestickte Länge neu bestimmen
   if (state.checkTool) syncCheckUi();
-  // Radieren: die Flächen zeigen (die Stichvorschau hat andere Maße)
-  if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint && !state.checkTool) {
+  syncArtUi();
+  // Radieren, Überlagert: die Flächen zeigen (die Stichvorschau hat andere Maße)
+  if (s.embPreview && embFormats(s) && r.emb && !state.erasePaint && !state.checkTool && state.viewMode !== 'overlay') {
     try {
       const blob = await stitchPreviewBlob(r, s);
       if (r !== state.result) return;
@@ -8502,6 +8824,672 @@ function bindMerge() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Filter: Liste, Auswahl mit Vorschaubildern, kleine Vorschau         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Kleine Vorschau: base = Bild vor den Filtern (höchstens 1000 px), shown = Bild nach den Filtern. Gerechnet wird im
+ * Worker und nur, wenn der Abschnitt zu sehen ist; beim Ziehen eines Reglers immer nur der neueste Stand.
+ */
+const filterView = { base: null, from: null, mask: null, shown: null, sig: null, busy: false, again: false, visible: false, compare: false, thumbsSig: null, seq: 0 };
+
+/** Ausgangsbild der Filter-Vorschau setzen (null = kein Bild). Freigestellter Hintergrund ist durchsichtig. */
+function setFilterBase(bitmap, mask = null) {
+  const v = filterView;
+  if (bitmap && v.from === bitmap && v.mask === mask) return;
+  v.seq++;
+  v.from = bitmap;
+  v.mask = mask;
+  v.sig = v.thumbsSig = null;
+  if (!bitmap) {
+    v.base = v.shown = null;
+    drawFilterPreview();
+    return;
+  }
+  const f = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+  const c = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * f)), Math.max(1, Math.round(bitmap.height * f)));
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+  if (mask) {
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(mask, 0, 0, c.width, c.height);
+  }
+  v.base = c;
+  refreshFilterPreview();
+}
+
+function drawFilterPreview() {
+  const v = filterView, canvas = $('#filter-preview');
+  // ohne Filter und mit geschlossener Auswahl bleibt der Abschnitt kurz
+  $('#filter-view').hidden = !v.base || (!Filters.clean(state.settings.filters).length && $('#filter-gallery').hidden);
+  if (!v.base) return;
+  const any = Filters.active(state.settings.filters).length > 0;
+  const img = v.compare || !any ? v.base : v.shown || v.base;
+  if (canvas.width !== img.width || canvas.height !== img.height) { canvas.width = img.width; canvas.height = img.height; }
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  $('#filter-badge').textContent = v.compare || !any ? 'Ohne Filter' : 'Mit Filtern';
+  $('#filter-note').textContent = any ? 'Halten = ohne Filter' : 'Noch kein Filter aktiv';
+}
+
+/** Vorschau und (falls offen) Auswahl neu rechnen, wenn sich etwas geändert hat. */
+async function refreshFilterPreview() {
+  const v = filterView;
+  drawFilterPreview();
+  if (!v.base || !v.visible) return;
+  if (v.busy) { v.again = true; return; }
+  v.busy = true;
+  try {
+    do {
+      v.again = false;
+      const seq = v.seq, list = Filters.active(state.settings.filters), sig = Filters.sig(list);
+      if (v.sig !== sig) {
+        const img = list.length ? await Pipeline.filterMini(v.base, { filters: list }) : null;
+        if (seq !== v.seq) { v.again = !!v.base; continue; }
+        v.shown = img;
+        v.sig = sig;
+        drawFilterPreview();
+      }
+      if (!v.again && !$('#filter-gallery').hidden && v.thumbsSig !== sig) {
+        const imgs = await Pipeline.filterMini(v.base, { lists: Filters.FILTERS.map((f) => [...list, { t: f.id, on: true, p: Filters.defaults(f.id) }]) });
+        if (seq !== v.seq) { v.again = !!v.base; continue; }
+        v.thumbsSig = sig;
+        $$('#filter-gallery canvas').forEach((c, i) => {
+          c.width = imgs[i].width;
+          c.height = imgs[i].height;
+          c.getContext('2d').drawImage(imgs[i], 0, 0);
+        });
+      }
+    } while (v.again);
+  } catch (err) {
+    // „Abbrechen“ beendet auch diesen Worker. Die Vorschau ist klein und gehört nicht zur Berechnung: kurz danach neu holen
+    if (isCancelled(err)) setTimeout(refreshFilterPreview, 300);
+    else console.error(err);
+  } finally {
+    v.busy = false;
+  }
+}
+
+let filterUiKey = null; // für welche Liste die Karten gerade gebaut sind
+
+/** Liste der Filter an die Einstellungen anpassen. */
+function syncFilterUi() {
+  const list = Filters.clean(state.settings.filters), host = $('#filter-list');
+  const key = list.map((f) => f.t).join();
+  if (filterUiKey !== key) {
+    filterUiKey = key;
+    host.replaceChildren(...list.map((f, i) => filterCard(f, i, list.length)));
+  }
+  list.forEach((f, i) => {
+    const card = host.children[i];
+    card.classList.toggle('off', !f.on);
+    card.querySelector('.filter-on').checked = f.on;
+    for (const c of card.querySelectorAll('[data-param]')) c.set(f.p[c.dataset.param]);
+  });
+  $('#btn-filter-clear').hidden = !list.length;
+  refreshFilterPreview();
+}
+
+/** Liste ändern: fn bekommt eine eigene Kopie. */
+function editFilters(fn) {
+  const list = Filters.clean(state.settings.filters);
+  fn(list);
+  setSetting('filters', list);
+}
+
+function filterCard(f, i, count) {
+  const def = Filters.get(f.t), card = document.createElement('div');
+  card.className = 'filter-card';
+  const head = document.createElement('div');
+  head.className = 'filter-head';
+  const label = document.createElement('label'), on = document.createElement('input');
+  label.className = 'check';
+  label.title = `${def.desc} Häkchen aus = Filter überspringen.`;
+  on.type = 'checkbox';
+  on.className = 'filter-on';
+  on.addEventListener('change', () => editFilters((l) => { l[i].on = on.checked; }));
+  label.append(on, ` ${def.name}`);
+  head.append(label);
+  const swap = (d) => (l) => { [l[i], l[i + d]] = [l[i + d], l[i]]; };
+  for (const [sign, title, off, fn] of [
+    ['↑', 'Nach oben: früher anwenden', i === 0, swap(-1)],
+    ['↓', 'Nach unten: später anwenden', i === count - 1, swap(1)],
+    ['⧉', 'Verdoppeln', false, (l) => l.splice(i + 1, 0, structuredClone(l[i]))],
+    ['✕', 'Entfernen', false, (l) => l.splice(i, 1)],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'icon-btn';
+    b.textContent = sign;
+    b.title = title;
+    b.setAttribute('aria-label', `${def.name}: ${title}`);
+    b.disabled = off;
+    b.addEventListener('click', () => editFilters(fn));
+    head.append(b);
+  }
+  card.append(head);
+  for (const q of def.params) {
+    const c = paramControl(q, (v) => editFilters((l) => { l[i].p[q.key] = v; }));
+    c.dataset.param = q.key;
+    card.append(c);
+  }
+  return card;
+}
+
+function showFilterGallery(on) {
+  $('#filter-gallery').hidden = !on;
+  $('#btn-filter-add').setAttribute('aria-expanded', String(on));
+  $('#btn-filter-add').textContent = on ? 'Auswahl schließen' : '+ Filter hinzufügen';
+  refreshFilterPreview();
+}
+
+function bindFilters() {
+  const gallery = $('#filter-gallery');
+  for (const f of Filters.FILTERS) {
+    const b = document.createElement('button'), name = document.createElement('span');
+    b.type = 'button';
+    b.className = 'filter-thumb';
+    b.title = f.desc;
+    name.textContent = f.name.replace('korrektur', '\u00adkorrektur'); // Trennstelle für die schmale Kachel
+    b.append(document.createElement('canvas'), name);
+    b.addEventListener('click', () => {
+      editFilters((l) => l.push({ t: f.id, on: true, p: Filters.defaults(f.id) }));
+      showFilterGallery(false);
+      $('#filter-list').lastElementChild?.scrollIntoView({ block: 'nearest' });
+    });
+    gallery.append(b);
+  }
+  $('#btn-filter-add').addEventListener('click', () => showFilterGallery(gallery.hidden));
+  $('#btn-filter-clear').addEventListener('click', () => setSetting('filters', []));
+  $('#btn-filter-large').addEventListener('click', () => {
+    if (MOBILE.matches) setMobileTab('view');
+    setViewMode('filtered');
+  });
+  // Vorher/Nachher: solange gedrückt (Maus, Finger, Leertaste)
+  const compare = $('#btn-filter-compare');
+  const hold = (on) => { if (filterView.compare !== on) { filterView.compare = on; drawFilterPreview(); } };
+  compare.addEventListener('pointerdown', (e) => { if (e.button === 0) hold(true); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur', 'keyup']) compare.addEventListener(ev, () => hold(false));
+  compare.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') hold(true); });
+  compare.addEventListener('contextmenu', (e) => e.preventDefault()); // langes Drücken am Handy
+  new IntersectionObserver((entries) => {
+    filterView.visible = entries[entries.length - 1].isIntersecting;
+    if (filterView.visible) refreshFilterPreview();
+  }).observe($('#filter-group'));
+}
+
+/* ------------------------------------------------------------------ */
+/* Modus Zeichnung: Stil, Regler, Kombination                         */
+/* ------------------------------------------------------------------ */
+
+/** Verwendete Stile in der Reihenfolge ihrer Plätze (Platz 1 = artStyle); '' = leer. */
+function artSlots(s) {
+  const n = { stack: 2, tones: 2, map: 5 }[s.artCombine] || 0;
+  return [s.artStyle, ...Array.from({ length: n }, (_, i) => (s.artExtra && s.artExtra[i]) || '')];
+}
+
+/** Auswahlliste mit allen Stilen, nach Gruppen. */
+function artOptions(select, empty = null) {
+  select.replaceChildren();
+  if (empty !== null) select.append(new Option(empty, ''));
+  for (const name of [...new Set(Art.STYLES.map((st) => st.group))]) {
+    const g = document.createElement('optgroup');
+    g.label = name;
+    for (const st of Art.STYLES) if (st.group === name) g.append(new Option(st.name, st.id));
+    select.append(g);
+  }
+}
+
+function fillArtStyles() {
+  artOptions($('#art-style'));
+}
+
+const artFmt = (q, v) => {
+  const digits = (String(q.step).split('.')[1] || '').length;
+  return `${Number(v).toFixed(digits).replace('.', ',')}${q.unit ? ` ${q.unit}` : ''}`;
+};
+
+/** Wert eines Reglers setzen; die Vorgabe wird nicht gespeichert (undefined löscht ebenso). */
+function setArtParam(id, q, v) {
+  const own = { ...(state.settings.artParams[id] || {}) };
+  if (v === undefined || v === q.def) delete own[q.key];
+  else own[q.key] = v;
+  const all = { ...state.settings.artParams };
+  if (Object.keys(own).length) all[id] = own;
+  else delete all[id];
+  setSetting('artParams', all);
+}
+
+/** Bedienelement eines Reglers (Aufbau wie in index.html, damit Aussehen und −/+-Knöpfe gleich sind); change(Wert). */
+function paramControl(q, change) {
+  const label = document.createElement('label');
+  label.title = q.title || '';
+  const text = document.createElement('span');
+  let input;
+  if (q.type === 'chk') {
+    label.className = 'check';
+    input = document.createElement('input');
+    input.type = 'checkbox';
+    label.append(input, ` ${q.label}`);
+    input.addEventListener('change', () => change(input.checked));
+  } else if (q.type === 'num') {
+    label.className = 'slider';
+    const out = document.createElement('output');
+    text.append(`${q.label} `, out);
+    input = document.createElement('input');
+    input.type = 'range';
+    Object.assign(input, { min: q.min, max: q.max, step: q.step });
+    label.append(text, input);
+    input.addEventListener('input', () => change(Number(input.value)));
+    input.addEventListener('dblclick', () => change(q.def)); // wie bei den übrigen Reglern
+    label.update = (v) => { out.textContent = artFmt(q, v); };
+  } else {
+    label.className = 'field';
+    text.textContent = q.label;
+    input = document.createElement(q.type === 'sel' ? 'select' : 'input');
+    if (q.type === 'sel') for (const [v, name] of q.options) input.append(new Option(name, v));
+    else { input.type = 'text'; input.maxLength = 200; }
+    label.append(text, input);
+    input.addEventListener('change', () => change(input.value));
+  }
+  label.set = (v) => {
+    if (q.type === 'chk') input.checked = v;
+    else if (document.activeElement !== input || String(input.value) !== String(v)) input.value = v;
+    label.update?.(v);
+  };
+  return label;
+}
+
+let artUiKey = ''; // welche Stile gerade Regler haben
+
+/** Bedienelemente des Modus Zeichnung an die Einstellungen anpassen. */
+function syncArtUi() {
+  const s = state.settings;
+  if (s.mode !== 'art') return;
+  const style = Art.style(s.artStyle);
+  $('#art-desc').textContent = style.desc || '';
+  const slots = artSlots(s), box = $('#art-slots');
+  // weitere Stile
+  const want = `${s.artCombine}|${(s.artMap && s.artMap.colors || []).join()}`;
+  if (box.dataset.for !== want) {
+    box.dataset.for = want;
+    box.replaceChildren();
+    const names = { stack: ['Zweiter Stil', 'Dritter Stil'], tones: ['Mittlere Stellen', 'Helle Stellen'], map: [2, 3, 4, 5, 6].map((i) => `Bereich ${i}`) }[s.artCombine] || [];
+    names.forEach((name, i) => {
+      if (s.artCombine === 'map' && s.artMap && i + 1 >= s.artMap.colors.length) return;
+      const label = document.createElement('label');
+      label.className = 'field';
+      const text = document.createElement('span'), sel = document.createElement('select');
+      text.append(...artSwatch(i + 1), name);
+      artOptions(sel, '– leer –');
+      sel.addEventListener('change', () => {
+        const list = Array.from({ length: 5 }, (_, k) => state.settings.artExtra[k] || '');
+        list[i] = sel.value;
+        setSetting('artExtra', list);
+      });
+      label.dataset.slot = String(i);
+      label.append(text, sel);
+      box.append(label);
+    });
+  }
+  for (const label of box.children) label.querySelector('select').value = slots[Number(label.dataset.slot) + 1] || '';
+  $('#art-style-label').replaceChildren(...artSwatch(0), { one: 'Stil', stack: 'Erster Stil', tones: 'Dunkle Stellen', map: 'Bereich 1' }[s.artCombine] || 'Stil');
+  $('#art-map-info').textContent = s.artMap
+    ? `Farbkarte mit ${s.artMap.colors.length} Farbe${s.artMap.colors.length === 1 ? '' : 'n'} geladen.`
+    : 'Noch keine Farbkarte geladen.';
+  $('#btn-art-map-clear').disabled = !s.artMap;
+
+  // Regler: je verwendetem Stil ein Abschnitt, bei mehreren einklappbar
+  const used = [...new Set(slots)].filter((id) => Art.has(id)), host = $('#art-params');
+  if (artUiKey !== used.join()) {
+    artUiKey = used.join();
+    host.replaceChildren();
+    for (const id of used) {
+      const st = Art.style(id);
+      const part = document.createElement(used.length > 1 ? 'details' : 'div');
+      part.className = 'art-part';
+      part.dataset.style = id;
+      if (used.length > 1) {
+        const sum = document.createElement('summary');
+        sum.textContent = `Regler: ${st.name}`;
+        part.append(sum);
+      }
+      for (const q of st.params) {
+        const c = paramControl(q, (v) => setArtParam(id, q, v));
+        c.dataset.param = q.key;
+        part.append(c);
+      }
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'btn btn-small art-reset';
+      reset.textContent = 'Regler zurücksetzen';
+      reset.title = `Regler von „${st.name}“ auf die Vorgaben setzen`;
+      reset.addEventListener('click', () => {
+        const all = { ...state.settings.artParams };
+        delete all[id];
+        setSetting('artParams', all);
+      });
+      part.append(reset);
+      host.append(part);
+    }
+  }
+  for (const part of host.children) {
+    const st = Art.style(part.dataset.style), p = Art.paramsOf(st.id, s.artParams);
+    for (const q of st.params) {
+      const c = part.querySelector(`[data-param="${q.key}"]`);
+      c.set(p[q.key]);
+      c.hidden = !!q.if && !q.if[1].includes(p[q.if[0]]);
+    }
+    part.querySelector('.art-reset').disabled = !s.artParams[st.id];
+  }
+
+  // „Je Farbe eine Ebene“ der SVG-Zeichnung ersetzt die Ebenen nach Helligkeit
+  if (style.svgOnly && Art.paramsOf(style.id, s.artParams).colors) $('#art-layers').hidden = true;
+
+  // Hinweise: Stil braucht ein SVG, Ergebnis der letzten Berechnung
+  const notes = [];
+  if (state.source && used.some((id) => Art.style(id).svgOnly)) {
+    if (state.source.ext !== 'svg') notes.push('„SVG-Zeichnung“ braucht eine SVG-Datei als Bild – für Fotos einen anderen Stil wählen.');
+    else if (s.perspective) notes.push('„SVG-Zeichnung“ und „Verzerrung korrigieren“ gehen nicht zusammen.');
+    else if (state.source.svgGeo) {
+      if (!state.source.svgGeo.shapes.length) notes.push('In der SVG-Datei wurden keine Flächen oder Linien gefunden.');
+      if (state.source.svgGeo.hasText) notes.push('Text im SVG wird nicht gezeichnet – vorher in Pfade umwandeln.');
+    }
+  }
+  if (used.some((id) => Art.style(id).svgOnly) && Filters.active(s.filters).length) notes.push('Filter wirken nicht auf „SVG-Zeichnung“ – sie zeichnet die Pfade selbst.');
+  if (state.baseResult?.artNote && state.baseResult.mode === 'art') notes.push(state.baseResult.artNote);
+  $('#art-note').textContent = notes.join(' ');
+  $('#art-note').hidden = !notes.length;
+}
+
+/** Farbfeld der Farbkarte vor dem Namen eines Bereichs. */
+function artSwatch(i) {
+  const s = state.settings, c = s.artCombine === 'map' && s.artMap && s.artMap.colors[i];
+  if (!c) return [];
+  const el = document.createElement('i');
+  el.className = 'swatch-dot';
+  el.style.background = c;
+  return [el];
+}
+
+/** Farbkarte: Bild mit bis zu sechs Farben in gleicher Form wie das Original. */
+async function loadArtMap() {
+  const res = await window.api.openImage();
+  if (!res) return;
+  const bytes = new Uint8Array(res.data);
+  let bitmap;
+  try {
+    bitmap = isSvgFile(res.name, bytes) ? (await rasterizeSvg(bytes)).bitmap : await createImageBitmap(new Blob([bytes]));
+  } catch {
+    toast('Diese Farbkarte kann nicht gelesen werden.', true);
+    return;
+  }
+  const src = state.source?.bitmap;
+  if (src && Math.abs(bitmap.width / bitmap.height / (src.width / src.height) - 1) > 0.03) {
+    toast('Die Farbkarte hat ein anderes Seitenverhältnis als das Bild – sie wird darauf gestreckt.');
+  }
+  const f = Math.min(1, 500 / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * f)), h = Math.max(1, Math.round(bitmap.height * f));
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false; // keine Mischfarben an den Rändern
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  setSetting('artMap', Art.encodeMap(ctx.getImageData(0, 0, w, h).data, w, h));
+}
+
+function bindArt() {
+  $('#btn-art-seed').addEventListener('click', () => setSetting('artSeed', 1 + Math.floor(Math.random() * 99999)));
+  $('#btn-art-map').addEventListener('click', loadArtMap);
+  $('#btn-art-map-clear').addEventListener('click', () => setSetting('artMap', null));
+}
+
+/* ------------------------------------------------------------------ */
+/* G-Code                                                             */
+/* ------------------------------------------------------------------ */
+
+/** G-Code eines Ergebnisses: { text, stats }. Gleiche Einstellungen werden nur einmal gerechnet. */
+function gcodeOf(r, s) {
+  const gc = Object.fromEntries(Object.keys(s).filter((k) => k.startsWith('gc')).map((k) => [k, s[k]]));
+  const sig = JSON.stringify(gc);
+  if (r.gcodeCache && r.gcodeCache.sig === sig) return r.gcodeCache.job;
+  const entry = { sig, done: null, job: null };
+  r.gcodeCache = entry;
+  const at = cancelSeq;
+  entry.job = Pipeline.gcode({ svg: r.svg, mmPerPx: r.widthMm / r.w, s: gc, name: baseName() }).then((res) => {
+    entry.done = res;
+    if (r === state.result) syncGcodeUi();
+    return res;
+  }, (err) => {
+    if (r.gcodeCache === entry) r.gcodeCache = null;
+    if (isCancelled(err)) { err.cancelled = true; if (at !== cancelSeq) err.user = true; }
+    if (r === state.result) syncGcodeUi();
+    throw err;
+  });
+  return entry.job;
+}
+
+const fmtMinutes = (sec) => {
+  const m = Math.round(sec / 60);
+  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
+  return m < 90 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+};
+
+/** Ebenen des Ergebnisses mit eigener Leistung (ohne Umrisslinie, die eigene Felder hat). */
+function gcodeLayers(r) {
+  if (!r) return [];
+  if (!r.gcodeLayers) r.gcodeLayers = Gcode.layersOf(r.svg);
+  return r.gcodeLayers;
+}
+
+function syncGcodeUi() {
+  const s = state.settings;
+  if (!s.fmtGcode) return;
+  const r = state.result, all = gcodeLayers(r), layers = all.filter((l) => l.key !== 'umriss'), box = $('#gc-layers');
+  $('#gc-cut').hidden = !(s.outline || all.length > layers.length);
+  // eine einzelne Ebene nur zeigen, wenn sie eigene Werte hat – sonst gelten einfach die Felder darüber
+  const own = layers.some((l) => s.gcLayers[l.slot]), many = layers.length > 1 || own;
+  box.hidden = !many;
+  const key = many ? JSON.stringify(layers) : '';
+  if (box.dataset.for !== key) {
+    box.dataset.for = key;
+    box.replaceChildren();
+    if (many) {
+      const head = document.createElement('div');
+      head.className = 'gc-row gc-head';
+      for (const t of ['Ebene', '%', 'mm/min', '×']) { const e = document.createElement('span'); e.textContent = t; head.append(e); }
+      box.append(head);
+      for (const l of layers) {
+        const row = document.createElement('div');
+        row.className = 'gc-row';
+        row.dataset.key = l.key;
+        const name = document.createElement('span'), dot = document.createElement('i');
+        dot.className = 'swatch-dot';
+        dot.style.background = l.color;
+        name.title = l.label;
+        name.append(dot, l.label);
+        row.append(name);
+        for (const [k, min, max, title] of [['power', 0, 100, 'Leistung in %'], ['speed', 1, 100000, 'Tempo in mm/min'], ['passes', 0, 50, 'Durchgänge (0 = Ebene auslassen)']]) {
+          const input = document.createElement('input');
+          input.type = 'number';
+          Object.assign(input, { min, max, step: 1, title: `${l.label}: ${title}`, ariaLabel: `${l.label}: ${title}` });
+          input.dataset.gc = k;
+          input.addEventListener('change', () => {
+            const v = Number(input.value), cur = { ...(state.settings.gcLayers[l.slot] || {}) };
+            // leeres Feld: wieder die Vorgabe
+            if (input.value.trim() === '' || !Number.isFinite(v)) delete cur[k];
+            else cur[k] = Math.min(max, Math.max(min, k === 'passes' ? Math.round(v) : v));
+            const next = { ...state.settings.gcLayers };
+            if (Object.keys(cur).length) next[l.slot] = cur; else delete next[l.slot];
+            setSetting('gcLayers', next);
+          });
+          row.append(input);
+        }
+        box.append(row);
+      }
+    }
+  }
+  for (const row of box.querySelectorAll('[data-key]')) {
+    const l = layers.find((x) => x.key === row.dataset.key), v = Gcode.layerSettings(l, s), own = s.gcLayers[l.slot] || {};
+    for (const input of row.querySelectorAll('input')) {
+      const k = input.dataset.gc;
+      if (document.activeElement !== input) input.value = v[k];
+      input.classList.toggle('manual', k in own);
+    }
+  }
+  $('#btn-gc-layers-reset').hidden = !own;
+  const done = r && r.gcodeCache && r.gcodeCache.done, info = $('#gc-info');
+  if (!done) { info.textContent = !r ? '' : r.gcodeCache ? 'G-Code wird berechnet …' : 'Laserzeit und Fahrbereich stehen hier, sobald der G-Code berechnet ist.'; return; }
+  const { seconds, burnMm, lines, bounds } = done.stats;
+  const mm = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  info.textContent = !bounds ? 'Der G-Code ist leer – alle Ebenen haben 0 Durchgänge oder das Ergebnis ist leer.'
+    : `Laserzeit grob ${fmtMinutes(seconds)} (ohne Beschleunigen) · ${burnMm >= 1000 ? `${mm(burnMm / 1000)} m` : `${mm(burnMm)} mm`} gebrannt · ${lines.toLocaleString('de-DE')} Zeilen · Fahrbereich X ${mm(bounds[0])} … ${mm(bounds[2])}, Y ${mm(bounds[1])} … ${mm(bounds[3])} mm.`
+      + (s.gcOrigin !== 'center' && bounds[0] < -0.05 ? ` Der Überlauf fährt links über den Nullpunkt hinaus – Werkstück mindestens ${mm(-bounds[0])} mm vom Rand des Arbeitsbereichs entfernt auflegen.` : '');
+}
+
+function bindGcode() {
+  $('#btn-gc-layers-reset').addEventListener('click', () => setSetting('gcLayers', {}));
+}
+
+/* ------------------------------------------------------------------ */
+/* Testvorlagen                                                       */
+/* ------------------------------------------------------------------ */
+
+const TEST_KEY = 'pic2laser.testsheet';
+const TEST_DEFAULTS = {
+  kind: 'align', title: 'Ausrichtung', w: 100, h: 60, text: 4.5, mark: 9, border: true,
+  title2: 'Linienabstand', from: 0.05, to: 0.25, count: 7, cols: 7, size: 10, gapX: 3, gapY: 4, label: 2.2,
+  power: 30, speed: 1500, stroke: 0.1,
+};
+const testSheet = (() => { try { return { ...TEST_DEFAULTS, ...JSON.parse(localStorage.getItem(TEST_KEY) || '{}') }; } catch { return { ...TEST_DEFAULTS }; } })();
+
+function testSheetLines() {
+  const t = testSheet;
+  return t.kind === 'align'
+    ? TestSheet.alignment({ w: t.w, h: t.h, title: t.title, text: t.text, mark: t.mark, border: t.border })
+    : TestSheet.spacing({ from: t.from, to: t.to, count: t.count, cols: t.cols, size: t.size, gapX: t.gapX, gapY: t.gapY, title: t.title2, label: t.label });
+}
+
+function testSheetSvg(r, margin = 0) {
+  const u = 20; // Einheiten je mm
+  const d = Linework.toPath(r.polys.map((q) => q.map((v) => v * u)));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${round3(r.w + 2 * margin)}mm" height="${round3(r.h + 2 * margin)}mm" viewBox="${-margin * u} ${-margin * u} ${round3((r.w + 2 * margin) * u)} ${round3((r.h + 2 * margin) * u)}">
+  <path d="${d}" fill="none" stroke="#000000" stroke-width="${testSheet.stroke * u}" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`;
+}
+const round3 = (v) => Math.round(v * 1000) / 1000;
+
+let testSheetUrl = null;
+function renderTestSheet() {
+  const t = testSheet, dlg = $('#test-dialog');
+  for (const b of $$('#test-kind button')) b.classList.toggle('active', b.dataset.value === t.kind);
+  for (const el of dlg.querySelectorAll('[data-test-kind]')) el.hidden = el.dataset.testKind !== t.kind;
+  for (const el of dlg.querySelectorAll('[data-test]')) {
+    if (document.activeElement === el && el.type !== 'checkbox') continue;
+    if (el.type === 'checkbox') el.checked = !!t[el.dataset.test]; else el.value = t[el.dataset.test];
+  }
+  const r = testSheetLines();
+  if (testSheetUrl) URL.revokeObjectURL(testSheetUrl);
+  testSheetUrl = URL.createObjectURL(new Blob([testSheetSvg(r, Math.max(r.w, r.h) * 0.03)], { type: 'image/svg+xml' }));
+  $('#test-preview').src = testSheetUrl;
+  const mm = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const { stats } = testSheetGcode(r);
+  $('#test-info').textContent = `${mm(r.w)} × ${mm(r.h)} mm · Laserzeit grob ${fmtMinutes(stats.seconds)}${r.steps ? ` · Abstände ${r.steps.map((v) => String(round3(v)).replace('.', ',')).join(' / ')} mm` : ''}`;
+}
+
+function testSheetGcode(r) {
+  const t = testSheet, name = t.kind === 'align' ? 'Ausrichtungstest' : 'Linienabstandstest';
+  return Gcode.build({ w: r.w, h: r.h, name, layers: [{ key: 'test', label: name, power: t.power, speed: t.speed, passes: 1, lines: r.polys }] },
+    { ...Gcode.optionsOf(state.settings), overscan: 0 });
+}
+
+function bindTestSheets() {
+  const dlg = $('#test-dialog');
+  const save = () => { try { localStorage.setItem(TEST_KEY, JSON.stringify(testSheet)); } catch { /* nur Komfort */ } renderTestSheet(); };
+  $('#btn-test').addEventListener('click', () => { renderTestSheet(); dlg.showModal(); });
+  for (const b of $$('#test-kind button')) b.addEventListener('click', () => { testSheet.kind = b.dataset.value; save(); });
+  for (const el of dlg.querySelectorAll('[data-test]')) {
+    el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+      if (el.type === 'checkbox') testSheet[el.dataset.test] = el.checked;
+      else if (el.type === 'number') {
+        const v = Number(el.value);
+        if (el.value.trim() === '' || !Number.isFinite(v) || v < Number(el.min) || v > Number(el.max)) return; // während der Eingabe
+        testSheet[el.dataset.test] = v;
+      } else testSheet[el.dataset.test] = el.value.slice(0, 80);
+      save();
+    });
+    el.addEventListener('blur', renderTestSheet); // ungültige Eingabe zurücknehmen
+  }
+  $('#btn-test-reset').addEventListener('click', () => { Object.assign(testSheet, TEST_DEFAULTS, { kind: testSheet.kind }); save(); });
+  const fileName = () => (testSheet.kind === 'align' ? 'Ausrichtungstest' : 'Linienabstandstest');
+  const run = async (fn) => { try { await fn(); } catch (err) { toast(`Testvorlage fehlgeschlagen: ${cleanError(err)}`, true); } };
+  const exportAs = (ext) => run(async () => {
+    const r = testSheetLines();
+    const written = await window.api.exportFiles({ baseName: fileName(), files: [{ ext, data: ext === 'svg' ? testSheetSvg(r) : testSheetGcode(r).text }] });
+    if (written) toast(WEB ? `${written[0]} heruntergeladen` : 'Testvorlage gespeichert', false, WEB ? null : { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(written[0]) });
+  });
+  $('#btn-test-svg').addEventListener('click', () => exportAs('svg'));
+  $('#btn-test-gcode').addEventListener('click', () => exportAs('gcode'));
+  $('#btn-test-lightburn').addEventListener('click', () => run(async () => {
+    const res = await window.api.lightburnSend({ baseName: fileName(), files: [{ ext: 'svg', data: testSheetSvg(testSheetLines()) }] });
+    toast(res.ok ? 'Testvorlage an LightBurn gesendet' : res.message, !res.ok);
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Ansichten „Überlagert“ und „Angepasst“                             */
+/* ------------------------------------------------------------------ */
+
+/** Ansicht „Überlagert“: Original deckungsgleich unter das Ergebnis legen (ohne den Rand der Umrisslinie). */
+function renderUnderLayer() {
+  const layer = $('#under-layer'), img = $('#img-result'), fr = eraseFrame();
+  const on = state.viewMode === 'overlay' && !!state.source && !!fr && !!img.naturalWidth && !!state.result;
+  layer.hidden = !on;
+  if (!on) return;
+  let under = layer.firstElementChild;
+  if (!under) { under = new Image(); under.alt = ''; under.draggable = false; layer.append(under); }
+  if (under.src !== state.source.url) under.src = state.source.url;
+  const iw = img.clientWidth, ih = img.clientHeight, sc = Math.min(iw / img.naturalWidth, ih / img.naturalHeight);
+  const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  Object.assign(under.style, {
+    left: `${img.offsetLeft + (iw - dw) / 2 + (fr.pad / fr.tw) * dw}px`,
+    top: `${img.offsetTop + (ih - dh) / 2 + (fr.pad / fr.th) * dh}px`,
+    width: `${(fr.w / fr.tw) * dw}px`,
+    height: `${(fr.h / fr.th) * dh}px`,
+  });
+}
+
+/** Bild, Maske und Einstellungen des letzten Durchlaufs für die Ansicht „Angepasst“ merken. */
+function setLook(source, mask, s) {
+  state.look = { source, mask, s: { ...s }, for: state.source };
+  refreshLook();
+}
+
+/** Ansicht „Angepasst“ neu rechnen – nur, wenn sie gerade zu sehen ist. */
+async function refreshLook() {
+  const look = state.look, img = $('#img-look');
+  if (state.viewMode !== 'filtered') return;
+  if (!look || look.for !== state.source) { img.removeAttribute('src'); return; }
+  if (look.shown) return;
+  look.shown = true;
+  try {
+    const bytes = await Pipeline.filtered(look.source, look.mask, look.s);
+    if (look !== state.look) return;
+    if (state.lookUrl) URL.revokeObjectURL(state.lookUrl);
+    state.lookUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+    img.src = state.lookUrl;
+  } catch (err) {
+    look.shown = false;
+    if (!isCancelled(err)) console.error(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Ansicht                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -8714,7 +9702,7 @@ function setZoomValue(value, anchor = null) {
  * dort rückt nur das Bild mit dem Kasten.
  */
 function fitPanesUnderBoxes() {
-  const panes = $$('#pane-original, #pane-result');
+  const panes = $$('#pane-original, #pane-look, #pane-result');
   const pads = panes.map((pane) => {
     const box = [...pane.querySelectorAll(':scope > .scale-box')].find((b) => !b.hidden);
     return box && pane.offsetParent ? Math.round(box.offsetTop + box.offsetHeight + 6) : 0;
@@ -8753,6 +9741,7 @@ function fitPanesUnderBoxes() {
  */
 function renderMarkers() {
   renderEraseLayer();
+  renderUnderLayer();
   renderCheckLayer();
   const layer = $('#marker-layer');
   const img = $('#img-original');
@@ -9149,6 +10138,7 @@ new MutationObserver((muts) => {
 bindInfoToggles();
 bindStages();
 bindAppMenu();
+fillArtStyles(); // vor bindControls: die Auswahl braucht ihre Einträge
 bindModelsDialog();
 bindDialogs();
 bindEmbDialog();
@@ -9173,7 +10163,7 @@ window.api.history.onChanged?.(onHistoryChanged);
 bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
-$('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); });
+$('#img-result').addEventListener('load', () => { renderEraseLayer(); renderCheckLayer(); renderUnderLayer(); });
 window.addEventListener('resize', () => { fitPanesUnderBoxes(); renderMarkers(); });
 // Kästen ändern ihre Höhe auch durch Text (z. B. Messwert, der umbricht): Abstand darunter nachziehen
 if (typeof ResizeObserver !== 'undefined') {
@@ -9183,6 +10173,10 @@ if (typeof ResizeObserver !== 'undefined') {
 for (const b of $$('#view-mode button')) b.addEventListener('click', () => requestAnimationFrame(renderMarkers));
 bindDragDrop();
 bindView();
+bindArt();
+bindFilters();
+bindGcode();
+bindTestSheets();
 syncControls();
 setZoomValue(1);
 refreshHistory();

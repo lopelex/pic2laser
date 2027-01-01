@@ -29,6 +29,35 @@ const Tour = (() => {
   const frame = (x, y, w, h, fill = C.panel2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${fill}" stroke="${C.border}"/>`;
   const checker = (id) => `<pattern id="${id}" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#2c3039"/><rect width="6" height="6" fill="#353a45"/><rect x="6" y="6" width="6" height="6" fill="#353a45"/></pattern>`;
 
+  // Linien für die Bilder zum Modus Zeichnung (Mittelpunkt 0/0)
+  const n1 = (v) => Math.round(v * 10) / 10;
+  const SCRIBBLE = 'M' + Array.from({ length: 21 }, (_, i) => `${i % 2 ? 22 : -22} ${n1(-22 + i * 2.2)}`).join('L');
+  // parallele Linien im Winkel deg, Versatz von from bis to
+  const lines = (step, deg, from, to) => {
+    const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+    let d = '';
+    for (let o = from; o <= to; o += step) d += `M${n1(-60 * c - o * s)} ${n1(-60 * s + o * c)}L${n1(60 * c - o * s)} ${n1(60 * s + o * c)}`;
+    return d;
+  };
+  // Dunkelheit einer von links oben beleuchteten Kugel (Radius 38)
+  const ballTone = (x, y) => Math.max(0.08, Math.min(1, 0.5 + (x + y) / 76));
+  // Spirale, die in dunklen Bereichen stärker ausschlägt
+  const spiral = () => {
+    const pts = [];
+    for (let a = 0; a < 9 * 2 * Math.PI; a += 0.09) {
+      const r = a * 0.65, tone = ballTone(r * Math.cos(a), r * Math.sin(a));
+      const q = r + Math.sin(a * r * 1.1) * 1.7 * tone;
+      pts.push(`${n1(q * Math.cos(a))} ${n1(q * Math.sin(a))}`);
+    }
+    return 'M' + pts.join('L');
+  };
+  // gleichmäßig verteilte Punkte, Größe nach Dunkelheit
+  const dotBall = () => Array.from({ length: 330 }, (_, i) => {
+    const r = 38 * Math.sqrt((i + 0.5) / 330), a = i * 2.39996;
+    const x = r * Math.cos(a), y = r * Math.sin(a);
+    return `<circle cx="${n1(x)}" cy="${n1(y)}" r="${(0.35 + 1.45 * ballTone(x, y)).toFixed(2)}" fill="#111"/>`;
+  }).join('');
+
   const ART = {
     // Foto → Laservorlage → Gravur auf Holz
     welcome: svg(`
@@ -79,25 +108,47 @@ const Tour = (() => {
       ${t(273, 134, 'Einfügen: Strg/Cmd+V')}
     `),
 
-    // dasselbe Motiv in sechs Modi
+    // dasselbe Motiv in sieben Modi
     modes: svg(`
       <defs>
         <pattern id="tm-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.3" fill="#111"/></pattern>
         <pattern id="tm-waves" width="12" height="6" patternUnits="userSpaceOnUse"><path d="M0 3 q3 -3 6 0 t6 0" stroke="#111" stroke-width="1.3" fill="none"/></pattern>
         <linearGradient id="tm-relief" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#333"/></linearGradient>
         <clipPath id="tm-left"><rect x="-30" y="-30" width="30" height="60"/></clipPath>
+        <clipPath id="tm-heart"><path d="${HEART}"/></clipPath>
       </defs>
       ${[['Fläche', `<path d="${HEART}" fill="#111"/>`],
          ['Linien', `<path d="${HEART}" fill="none" stroke="#111" stroke-width="2"/><path d="M-10 -6 q4 -6 9 -2" stroke="#111" stroke-width="1.5" fill="none"/>`],
          ['Foto', `<path d="${HEART}" fill="url(#tm-dots)"/>`],
          ['Wellen', `<path d="${HEART}" fill="url(#tm-waves)"/>`],
+         ['Zeichnung', `<g clip-path="url(#tm-heart)"><path d="${SCRIBBLE}" fill="none" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></g>`],
          ['Farben', `<path d="${HEART}" fill="#e2483b"/><path d="${HEART}" fill="#f2b33d" clip-path="url(#tm-left)"/>`],
          ['Relief', `<path d="${HEART}" fill="url(#tm-relief)"/>`]]
         .map(([name, art], i) => {
-          const x = 8 + (i % 3) * 104, y = i < 3 ? 4 : 78;
-          return `<g transform="translate(${x} ${y})"><rect width="96" height="68" rx="8" fill="#fff"/><g transform="translate(48 30) scale(.95)">${art}</g></g>${t(x + 48, y + 64, name, { fill: '#333', size: 10, weight: 600 })}`;
+          const x = i < 4 ? 5 + i * 78.5 : 44 + (i - 4) * 78.5, y = i < 4 ? 4 : 78; // vier oben, drei mittig darunter
+          return `<g transform="translate(${x} ${y})"><rect width="74" height="68" rx="8" fill="#fff"/><g transform="translate(37 30) scale(.95)">${art}</g></g>${t(x + 37, y + 64, name, { fill: '#333', size: 10, weight: 600 })}`;
         }).join('')}
     `, 150),
+
+    // Filter: dieselbe Kugel im Original, mit Tonstufen und als Kanten
+    filters: svg(`
+      <defs><radialGradient id="tf-g" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#9a9a9a"/><stop offset="1" stop-color="#1c1c1c"/></radialGradient>
+        <clipPath id="tf-c"><circle r="34"/></clipPath></defs>
+      ${[['Original', '<circle r="34" fill="url(#tf-g)"/>'],
+         ['Tonstufen', '<g clip-path="url(#tf-c)"><circle r="34" fill="#222"/><circle cx="-6" cy="-7" r="33" fill="#777"/><circle cx="-10" cy="-12" r="23" fill="#bbb"/><circle cx="-12" cy="-15" r="12" fill="#fff"/></g>'],
+         ['Kanten', '<circle r="34" fill="none" stroke="#111" stroke-width="2"/><path d="M-4 27A33 33 0 0 0 27 -4" fill="none" stroke="#999" stroke-width="1.5"/>']]
+        .map(([name, art], i) => `<g transform="translate(${8 + i * 104} 16)"><rect width="96" height="88" rx="8" fill="#fff"/><g transform="translate(48 44)">${art}</g></g>${t(56 + i * 104, 122, name, { fill: C.text })}`).join('')}
+    `, 132),
+
+    // Zeichnung: Kugel in drei Stilen (Schraffur, Spirale, Punkte)
+    art: svg(`
+      <defs><clipPath id="ta-c"><circle r="38"/></clipPath></defs>
+      ${[['Schraffur', `<g clip-path="url(#ta-c)"><path d="${lines(4, 45, -40, 40)}${lines(4, -45, -6, 40)}" stroke="#111" stroke-width="1"/></g>`],
+         ['Spirale', `<path d="${spiral()}" fill="none" stroke="#111" stroke-width="1.1"/>`],
+         ['Punkte', dotBall()]]
+        .map(([name, art], i) => `<g transform="translate(${8 + i * 104} 16)"><rect width="96" height="92" rx="8" fill="#fff"/><g transform="translate(48 46)">${art}</g></g>${t(56 + i * 104, 126, name, { fill: C.text })}`).join('')}
+      ${t(160, 142, 'dunkel = mehr Linie')}
+    `),
 
     // Farben: Bild in Farbebenen zerlegt, Ebenenliste
     colors: svg(`
@@ -593,8 +644,8 @@ const Tour = (() => {
           <thead><tr><th></th><th>Lasern</th><th>Sticken</th></tr></thead>
           <tbody>
             <tr><th>Werkzeug</th><td>Laser brennt ins Material</td><td>Maschine näht mit Garn</td></tr>
-            <tr><th>Modi</th><td>alle sechs, auch Foto und Relief</td><td>Fläche, Linien, Wellen, Farben</td></tr>
-            <tr><th>Dateien</th><td>SVG, PNG, JPG, BMP für LightBurn</td><td>PES, DST, EXP, JEF, VP3 mit fertigen Stichen</td></tr>
+            <tr><th>Modi</th><td>alle sieben, auch Foto, Zeichnung und Relief</td><td>Fläche, Linien, Wellen, Farben</td></tr>
+            <tr><th>Dateien</th><td>SVG, PNG, JPG, BMP für LightBurn, G-Code für GRBL</td><td>PES, DST, EXP, JEF, VP3 mit fertigen Stichen</td></tr>
             <tr><th>Details</th><td>sehr fein, Graustufen möglich</td><td>ab ca. 1 mm, keine Graustufen</td></tr>
             <tr><th>Farben</th><td>eine Ebene je Farbe (optional)</td><td>je Farbe ein Garnwechsel – wenige wählen</td></tr>
             <tr><th>Breite</th><td>ganzes Bild</td><td>nur das gestickte Motiv</td></tr>
@@ -621,6 +672,7 @@ const Tour = (() => {
           <li><b>Linien</b> – Strichzeichnung per KI oder Kantenerkennung</li>
           <li><b>Foto</b> – Fotogravur mit Dithering</li>
           <li><b>Wellen</b> – Porträts als Sinuswellen-Linien</li>
+          <li><b>Zeichnung</b> – 42 Zeichenstile: Schraffur, Spirale, Punkte, Netz …</li>
           <li><b>Farben</b> – je Farbe eine Ebene, z. B. für Stickerei</li>
           <li><b>Relief</b> – Tiefenkarte für 3D-Gravur in Holz</li>
         </ul>`,
@@ -640,6 +692,18 @@ const Tour = (() => {
         </ul>`,
     },
     {
+      title: 'Modus Zeichnung',
+      art: ART.art,
+      target: () => (groupByTitle('Zeichnung') && !groupByTitle('Zeichnung').hidden ? groupByTitle('Zeichnung') : $('#mode [data-value="art"]')),
+      html: `<p><b>Zeichnung</b> verwandelt Fotos in Laserlinien. Jeder der 42 Stile hat eigene Regler in mm.</p>
+        <ul class="tour-list">
+          <li><b>Stile kombinieren</b>: übereinander, nach Helligkeit oder nach einer Farbkarte</li>
+          <li><b>Ebenen nach Helligkeit</b>: dunkle Linien mit mehr, helle mit weniger Leistung lasern</li>
+          <li><b>SVG-Zeichnung</b>: Umrisse und Schraffur direkt aus einer SVG-Datei</li>
+        </ul>
+        <p>Die Ansicht <b>Angepasst</b> über der Vorschau zeigt das Bild, nach dem gezeichnet wird.</p>`,
+    },
+    {
       title: 'Verzerrung korrigieren',
       art: ART.persp,
       target: () => groupByTitle('Verbesserung'),
@@ -657,7 +721,16 @@ const Tour = (() => {
         den Himmel. Der entfernte Bereich wird in der Vorschau rot schraffiert. Mit <b>Maske verfeinern</b>
         verschiebst und glättest du die Schnittkante.</p>
         <p>Freistellen liegt im Bereich <b>Vorbereitung</b> – zusammen mit Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
-        Bildanpassung und Gesichtern. Eingeklappt zeigt seine Kopfzeile, was davon eingeschaltet ist.</p>`,
+        Filtern, Bildanpassung und Gesichtern. Eingeklappt zeigt seine Kopfzeile, was davon eingeschaltet ist.</p>`,
+    },
+    {
+      title: 'Filter',
+      art: ART.filters,
+      target: () => groupByTitle('Filter'),
+      html: `<p>Flaues Foto, Körnung oder zu viele Zwischentöne? <b>+ Filter hinzufügen</b> zeigt dein eigenes Bild mit jedem
+        Filter – ein Klick übernimmt ihn in die Liste.</p>
+        <p>Die Filter laufen <b>von oben nach unten</b>, mit ↑ und ↓ änderst du die Reihenfolge. Die kleine Vorschau folgt den
+        Reglern sofort; <b>gedrückt halten</b> zeigt das Bild ohne Filter.</p>`,
     },
     {
       title: 'Bereiche aufhellen',
@@ -675,7 +748,7 @@ const Tour = (() => {
       art: ART.tune,
       target: () => $('#settings-scroll'),
       html: `<p>Die Einstellungen stehen in der Reihenfolge, in der das Bild verarbeitet wird: <b>Vorbereitung</b>
-        (Restaurieren, Vergrößern, Freistellen, Bildanpassung, Gesichter), die Regler des Modus,
+        (Restaurieren, Vergrößern, Freistellen, Filter, Bildanpassung, Gesichter), die Regler des Modus,
         <b>Vektorisierung</b> und <b>Formen verbessern</b>, dann <b>Schrift &amp; Konturen</b> und <b>Ausgabe</b>.
         Ein Klick auf eine Kopfzeile klappt den Bereich auf oder zu, der Icon-Knopf ⇕ oben rechts klappt
         <b>alle</b> auf oder zu.
@@ -687,16 +760,16 @@ const Tour = (() => {
       title: 'Vorschau',
       art: ART.preview,
       target: () => $('#preview'),
-      html: `<p>Links das Original, rechts das Ergebnis – nebeneinander oder einzeln. <b>Mausrad</b> zoomt auf die
-        Mausposition, Verschieben mit gedrückter Maustaste. In der Statuszeile stehen Größe in mm, DPI und Rechenzeit.</p>`,
+      html: `<p>Links das Original, rechts das Ergebnis – nebeneinander oder einzeln, mit <b>Überlagert</b> auch
+        übereinander. <b>Mausrad</b> zoomt auf die Mausposition, Verschieben mit gedrückter Maustaste. In der Statuszeile stehen Größe in mm, DPI und Rechenzeit.</p>`,
     },
     {
       title: '4 · Größe & Formate',
       art: ART.size,
       target: () => [groupByTitle('Ausgabegröße'), groupByTitle('Exportformate')],
       html: `<p>Gib die <b>Breite oder Höhe in mm</b> an – das Seitenverhältnis bleibt erhalten, die Datei kommt in
-        LightBurn sofort in der richtigen Größe an. Darunter wählst du die Formate: SVG, PNG, JPG, BMP und für
-        Stickmaschinen PES, DST, EXP, JEF und VP3.</p>
+        LightBurn sofort in der richtigen Größe an. Darunter wählst du die Formate: SVG, PNG, JPG, BMP, <b>G-Code</b>
+        für GRBL-Laser (mit Leistung und Tempo je Ebene) und für Stickmaschinen PES, DST, EXP, JEF und VP3.</p>
         <p>Kennst du ein Maß im Bild, etwa einen Lochabstand? Dann drück <b>Maßstab</b>, zieh im Original eine
         Strecke darüber – oder setz beim <b>Kreis</b> drei Punkte auf den Rand einer Bohrung –, trag das echte
         Maß ein und drück <b>Skalieren</b>. Mit <b>Maß prüfen</b> oben rechts im Ergebnis misst du nach.
@@ -785,7 +858,7 @@ const Tour = (() => {
       html: `<p>Alle KI-Funktionen rechnen <b>lokal und offline</b> – deine Bilder verlassen den Rechner nicht.
         Größere Modelle (mit ⤓ markiert) werden beim ersten Gebrauch geladen und lassen sich über das
         <b>Zahnrad</b> oben rechts unter <b>KI-Modelle…</b> wieder entfernen; dort findest du auch
-        <b>Leistung…</b> (GPU und Cache) und <b>Handy-Zugriff…</b>, um Pic2Laser im Browser des Handys zu bedienen.
+        <b>Leistung…</b> (GPU und Cache), <b>Testvorlagen…</b> für Ausrichtung und Linienabstand und <b>Handy-Zugriff…</b>, um Pic2Laser im Browser des Handys zu bedienen.
         Modelle mit <b>NC</b> sind nur für nicht-kommerzielle Zwecke erlaubt.</p>`,
     },
     {
@@ -846,6 +919,7 @@ const Tour = (() => {
           <li><b>Linien</b> – Strichzeichnung</li>
           <li><b>Foto</b> – Fotogravur mit Dithering</li>
           <li><b>Wellen</b> – Porträts als Sinuslinien</li>
+          <li><b>Zeichnung</b> – Schraffur, Spirale, Punkte …</li>
           <li><b>Farben</b> – eine Ebene je Farbe</li>
           <li><b>Relief</b> – Tiefenkarte für 3D-Gravur</li>
         </ul>`,

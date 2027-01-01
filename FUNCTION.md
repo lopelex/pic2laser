@@ -18,7 +18,10 @@ Alle KI-Funktionen laufen lokal und offline.
   (oder Leertaste) übernimmt das Bild in voller Kameraauflösung verlustfrei als PNG als Originalbild.
   Bei mehreren Kameras lässt sich die Kamera wählen, die Auswahl bleibt gespeichert.
 - **Vorschau:** Original und Ergebnis nebeneinander oder einzeln, aktualisiert sich bei jeder
-  Änderung automatisch.
+  Änderung automatisch. *Angepasst* zeigt das Bild nach Freistellen, Filtern, Bildanpassung und Gesichtern in Farbe (Relief: die
+  graue Tiefenkarte; Linien (KI): das Bild vor der KI, ohne Bildanpassung; gerechnet nur, solange
+  die Ansicht offen ist), *Überlagert* das Ergebnis über dem blassen Original (Multiplizieren, Rand der Umrisslinie
+  eingerechnet; statt der Stichvorschau liegen dort die Flächen).
 - **Zoom:** Mausrad zoomt stufenlos (50–1600 %) auf die Mausposition; Trackpad: Pinch zoomt,
   zwei Finger verschieben. Knöpfe + / − / Einpassen.
 - **Verschieben:** In Original und Ergebnis mit gedrückter linker (oder mittlerer) Maustaste.
@@ -34,11 +37,51 @@ Alle KI-Funktionen laufen lokal und offline.
 | **Linien** | Strichzeichnungen | KI-Strichzeichnung (wählbares Modell, s. u.) oder Kantenerkennung (Canny) → Linien als Vektor |
 | **Foto** | Fotogravur | Dithering: Floyd-Steinberg, Atkinson, Jarvis, Stucki, Bayer 8×8 oder Schwellwert |
 | **Wellen** | Fotos und Porträts als Linienkunst | Sinuswellen-Schattierung (WebAssembly) → offene Vektorlinien, dunkel = dichte Wellen |
+| **Zeichnung** | Fotos und SVG-Dateien als Linienkunst | 42 Zeichenstile → offene Vektorlinien, eine oder mehrere Ebenen |
 | **Farben** | Farbige Logos, Grafiken, Stickvorlagen | Farbreduktion (k-Means in Lab) → je Farbe eine vektorisierte Ebene, größte Fläche unten |
 | **Relief** | 3D-Reliefgravur in Holz | KI-Tiefenkarte (Depth Anything V2) als Graustufenbild – hell = erhaben, dunkel = tief |
 
+### Modus Zeichnung
+
+- **Freie Striche:** Wanderlinien, Labyrinth, Kantenstriche, Kästchen und Ovale, Bogenstriche, Fließende Kurven,
+  Kringel, Lange Schwünge, Wirbelstriche, Wellenstriche, Blütenstriche, Künstlerskizze.
+- **Schraffur:** Schraffur in Lagen, Wellenzeilen (auch Zickzack, Sägezahn, Schlaufen), Schlaufenzeilen, Zickzackzeilen.
+- **Gleichmäßige Linien:** Fingerabdruck, Strömung, Kantenlinien, Blütenringe.
+- **Spiralen:** Wellenspirale, Schlaufenspirale, Zickzackspirale.
+- **Raster:** Halbtonraster, Buchstabenzeilen (eigener Text), Strichraster.
+- **Punkte:** Punkte (Stippling), Kurze Striche, Buchstaben, Formen, Blütenteppich, Quadratmosaik, Zellen,
+  Dreiecksnetz, Verästelung, Eine Linie, Schlaufenlinie.
+- **Schraffierte Kacheln:** Steine, Dreiecke, Rechtecke, Bildbereiche.
+- **Vorlage:** SVG-Zeichnung.
+
+- **Grundlage** ist eine Karte der Dunkelheit (höchstens 1400 px lang), auf Wunsch mit gestrecktem Kontrast. Freigestellter
+  Hintergrund und radierte Stellen bleiben leer. Gleiche Einstellungen und gleicher Zufallswert ergeben dieselbe Zeichnung.
+- **Regler je Stil** (`STYLES` in `art.js`) in mm; gespeichert wird nur, was von den Vorgaben abweicht (`artParams`).
+- **Stile kombinieren:** übereinander (bis zu drei), nach Helligkeit (Grenzen bei 62 % und 30 % Dunkelheit) oder nach
+  Farbkarte (bis zu sechs Farben, größte Fläche zuerst; gilt je Bild).
+- **Ebenen nach Helligkeit** (1–6): Linien werden dort geteilt, wo sich der Ton ändert; sehr kurze Stücke bleiben beim Nachbarn.
+- **Ebenenfarben** sind LightBurn-Farben ohne Rot, weil Rot der Umrisslinie gehört. Die Motivkontur ist die letzte Ebene.
+  Rasterexporte und Historien-Vorschau zeigen alles schwarz. Beim Vereinigen wird die Zeichnung zu einer Ebene.
+- **Linien werden geordnet** (kurze Leerwege) und auf 0,02 mm vereinfacht.
+- **SVG-Zeichnung:** `svg-geo.js` löst Stile, Transformationen und `<use>` im Browser auf (ohne Skripte und fremde
+  Inhalte). Deckende Formen, auch weiße, verdecken, was darunter liegt. Nicht übernommen: Text, Bilder, Masken, Beschnitt.
+- Keine Stickdatei, keine Schrifterkennung in diesem Modus.
+
 ## Einstellungen
 
+- **Filter** (`filters.js`, Einstellung `filters`: Liste aus `{ t, on, p }`): laufen von oben nach unten, nach Freistellen und
+  Aufhellen und vor dem Modus. Hinzufügen, verschieben, verdoppeln, ausschalten, entfernen.
+  - *Helligkeit/Kontrast, Belichtung* (±3 Blendenstufen), *Gamma, Tonwertkorrektur* (Schwarzpunkt, Mitteltöne, Weißpunkt),
+    *Farbton/Sättigung, Graustufen* (Farbfilter Rot/Grün/Blau), *Invertieren, Tonstufen* (2–16), *Schwelle, Weichzeichnen,
+    Unscharf maskieren, Median, Kanten finden*.
+  - **Vorschau:** kleines Bild im Abschnitt (höchstens 1000 px, eigener Worker, beim Ziehen nur der neueste Stand, nur
+    gerechnet, solange der Abschnitt zu sehen ist), Gedrückthalten zeigt den Stand ohne Filter. Die Auswahl zeigt je Filter
+    das eigene Bild. Freigestellter Hintergrund ist durchsichtig.
+  - **Radien** gelten für 1000 px der längeren Bildseite – Vorschau und großes Bild sehen gleich aus.
+  - Aufeinanderfolgende Kennlinien werden zu einer verrechnet, damit keine Tonwerte verloren gehen. Durchsichtige Pixel
+    zählen als Weiß und bleiben durchsichtig.
+  - Das gefilterte Bild liegt im Zwischenspeicher; KI-Strichzeichnung und „Glatte Konturen“ rechnen mit ihm. Relief: Filter auf
+    die Tiefenkarte. Maske, Gesichts- und Schrifterkennung verwenden das ungefilterte Bild.
 - **Bildanpassung:** Helligkeit, Kontrast, Gamma, Weichzeichnen, Schärfen, Invertieren.
   Doppelklick auf einen Regler setzt ihn zurück.
 - **Vektorisierung:** Schwellwert (inkl. Automatik per Zauberstab-Knopf/Otsu), Flecken entfernen, Ecken glätten,
@@ -445,17 +488,17 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Presets
 
-- **84 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
+- **109 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
   startet immer mit *Lasern*). Jede Vorlage hat eine kurze Beschreibung.
-  - *Lasern* (55), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
-    Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Farben.
-  - *Sticken* (31): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Farben (4–16) · Pixel-Look – der Vorsatz
+  - *Lasern* (79), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
+    Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Zeichnung (11) · Farben.
+  - *Sticken* (32): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Farben (4–16) · Pixel-Look – der Vorsatz
     „Stickerei – “ entfällt in dieser Liste. Dazu am Ende die beiden Farben-Vorlagen „Farbiges Logo“ und
     „Comic / Illustration – 8 Farben“ als SVG-Ebenen für Stickprogramme (stehen in beiden Listen).
   - Ähnliche Vorlagen gibt es bewusst in beiden Varianten (z. B. Porträt als Tuschezeichnung zum Lasern
     und als Tusche-Porträt mit PES zum Sticken).
-  - Unter *Sticken* sind die Modi Foto und Relief ausgegraut (sie liefern keine Stickdatei); steht der
-    Modus beim Umschalten auf Foto oder Relief, wechselt er auf Fläche. Wird ein solcher Modus z. B. aus
+  - Unter *Sticken* sind die Modi Foto, Zeichnung und Relief ausgegraut (sie liefern keine Stickdatei); steht der
+    Modus beim Umschalten auf einem davon, wechselt er auf Fläche. Wird ein solcher Modus z. B. aus
     der Historie geladen, springt die Liste zurück auf *Lasern*.
   - Eigene Presets erscheinen in der Liste, in der sie gespeichert wurden (`use` in `presets.json`). Ältere
     Presets ohne diese Angabe: unter *Sticken*, wenn ein Stickformat (PES, DST, EXP, JEF, VP3) gewählt ist und der Modus eine
@@ -475,7 +518,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - *Fläche & Wellen:* gefüllte Silhouette (BEN2, 90 mm), Stencil-Porträt, kleiner Schriftzug/Monogramm
     (55 mm, z. B. Mütze), Wellen für Porträt (120 mm), Haustier (110 mm), Landschaft (1,8 mm Abstand) und
     Logo/Silhouette – höchstens etwa 1 Welle/mm, damit der Steppstich der Welle folgt.
-  - *Farben (4–16):* 4 Farben (Logo/Wappen, 90 mm), 6 (Comic/Clipart), 8 (Illustration), 10 (Foto vereinfacht,
+  - *Farben (4–16):* 4 Farben (Logo/Wappen, 90 mm), 6 (Comic/Clipart), 6 kräftige (Pop-Art, BEN2), 8 (Illustration), 10 (Foto vereinfacht,
     freigestellt), 12 (Foto/Landschaft, 110 mm) und 16 (Porträt/Foto, freigestellt) auf Brother-Garne; mehr
     Farben werden stärker geglättet (kleinste Fläche 2–4 mm²). Gleiche Garne werden zusammengelegt.
   - *Pixel-Look:* Pixel-Logo/Icon (Felder 2,5 mm, 90 mm) und Pixel-Motiv für Tier/Figur (BEN2, 6 Farben,
@@ -485,6 +528,13 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   graviert werden): Graustufen-Gravur mit 6 Stufen als Ebenen für LightBurn (Leistung je Ebene), Pixel-Logo/Icon
   (Retro, Felder 1,5 mm, Schrift sauber), Pixel-Porträt in 6 Graustufen (MODNet, Felder 1,5 mm) und Mosaik mit
   Fuge (5 Graustufen, Quadrate 2 mm, Fuge 0,3 mm).
+- **Vorlagen mit Filtern** (15, tragen ihre Filterliste unter „Vorbereitung → Filter“ ein; Helfer `presetFilter` in `app.js`):
+  helles farbiges Logo (Farbfilter Blau), Kreidetafel/helle Schrift auf Dunkel (Invertieren), Skizze/Notiz mit Schatten
+  (Unscharf maskieren mit großem Radius gleicht das Papier aus), Porträt mit heller, glatter Haut (Farbfilter Rot),
+  Linolschnitt für Porträt und Haustier, flaues/nebliges Foto, verrauschtes/dunkles Handyfoto, vergilbtes Foto/Dokument,
+  Landschaft mit dramatischem Himmel, leuchtende Konturen für Schiefer/Glas (Kanten finden), Relief in Höhenstufen
+  (Tonstufen), Comic-Raster (Zeichnung), Pop-Art zum Lasern (8 Farben) und zum Sticken (6 Brother-Garne).
+  Vorlagen ohne Filter leeren die Liste. `test/presets.test.js` prüft alle Vorlagen auf gültige Werte.
 - Darunter Vorlagen für Schilder/Piktogramme (Formen begradigen), pixelige Logos (Glatte Konturen),
   Gummistempel (invertiert), Fahrzeuge mit Schriftzug, Gebäude mit geraden Linien, Ausmalbilder,
   Porträt als Tuschezeichnung oder Bleistiftskizze, freigestelltes Relief als transparentes PNG
@@ -507,6 +557,23 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Name „Nr. Farbname (#rrggbb)“) mit gefülltem Pfad in der Farbe, Reihenfolge von unten nach oben.
   LightBurn legt je Farbe eine Ebene an; Stickprogramme (Ink/Stitch, Hatch, Wilcom, Embrilliance
   StitchArtist) übernehmen Farben und Reihenfolge – dort werden die Sticharten zugewiesen.
+- **G-Code (GRBL)** (`gcode.js`, Endung `.gcode`), in allen Modi und für vereinigte Ergebnisse, gerechnet im Web Worker aus
+  dem fertigen SVG:
+  - Kopf `G21`, `G90`, `M4 S0` (oder `M3`), Leerwege `G0` mit `S0`, Ende `M5`, zurück zum Nullpunkt, `M2`.
+  - **Linien** mit `G1`, Kurven auf 0,01 mm genau in Geraden zerlegt, Reihenfolge nach kurzen Leerwegen.
+  - **Flächen** als waagerechte Zeilen (gerade-ungerade, Zeilenabstand), als Kontur oder beides.
+  - **Rasterbilder** in ihrer eigenen Auflösung, Leistung nach Dunkelheit in 64 Stufen.
+  - **Überlauf** vor und nach jeder Zeile ohne Leistung; Lücken über 10 mm (bzw. vierfacher Überlauf) im Eilgang.
+  - **Ebenen** in der Reihenfolge des SVG mit eigener Leistung, Tempo und Durchgängen (`gcLayers`, je Bild). Ebenen
+    „Ton i/n“ sind von 100 % bis 50 % der Grundleistung abgestuft, Graustufen-Ebenen nach ihrem Anteil; Farbflächen mit
+    weniger als 10 % Dunkelheit haben 0 Durchgänge. Die Umrisslinie kommt zuletzt. Eigene Werte hängen am Namen der
+    Ebene (`slot`), nicht an ihrer Nummer.
+  - Fehlen geladenen Presets oder Historie-Einträgen die `gc…`-Werte, gelten die aktuellen weiter (`keepGcode`).
+  - Angezeigt werden geschätzte Laserzeit (ohne Beschleunigung), gebrannte Länge, Zeilenzahl und Fahrbereich, mit Hinweis,
+    wenn der Überlauf links über den Nullpunkt hinausfährt.
+  - „An LightBurn“ sendet keinen G-Code, sondern das SVG.
+- **Testvorlagen** (⚙ → Testvorlagen…, `testsheet.js`): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder an
+  LightBurn, mit eigener Strichschrift. Werte liegen in `localStorage` (`pic2laser.testsheet`).
 - **Stickdateien PES, DST, EXP, JEF und VP3** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken)“,
   „JEF (Sticken)“, „VP3 (Sticken)“; Hersteller und Maschinen stehen im Tooltip; Modi Fläche, Linien,
   Wellen und Farben, auch mit Umrisslinie und beim Vereinigen zweier Vektor-Ergebnisse; in den Modi Foto
@@ -747,7 +814,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 - **Übersichtliche Seitenleiste:** Längere Erklärungen sind eingeklappt und lassen sich je Abschnitt
   über das ⓘ in der Überschrift einblenden (Zustand wird gemerkt). Statusmeldungen bleiben sichtbar.
   Reihenfolge wie die Verarbeitung: Modus, dann **Vorbereitung** (Restaurieren, Verzerrung korrigieren, KI-Vergrößerung,
-  Freistellen, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus (eigener Bereich, benannt nach dem Modus wie „Linien“
+  Freistellen, Filter, Bildanpassung, Gesichtszüge; anfangs zu), die Regler des Modus (eigener Bereich, benannt nach dem Modus wie „Linien“
   oder „Wellen“; eingeklappt zeigt die Kopfzeile das Verfahren; im Modus Fläche ausgeblendet), **Vektorisierung** und
   **Formen verbessern** (Kopfzeile zeigt geänderte Werte), **Schrift & Konturen** (Schrift & Logos,
   Motivkontur, Umrisslinie als kompakte Checkboxen; wirken auf das Ergebnis) und **Ausgabe**
@@ -1015,6 +1082,12 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ segmentation.js   Masken, Freistellen nach Farbe, Himmel entfernen, Klickpunkte
  ├─ perspective.js    Verzerrung korrigieren: Entzerren (flach/Zylinder), Ecken erkennen (Fenster, Worker, Tests)
  ├─ colors.js         Modus Farben: Farbreduktion, Garnpalette, Aufräumen, Ebenenmasken (nur im Worker)
+ ├─ linework.js       Linien-Werkzeuge: SVG-Pfade auflösen, Schraffur, Beschneiden, Ordnen, Strichschrift (Fenster, Worker, Tests)
+ ├─ filters.js        Filter vor der Umwandlung (Worker; im Fenster nur die Liste der Filter und Regler)
+ ├─ art.js            Modus Zeichnung: alle Zeichenstile mit ihren Reglern (Worker; im Fenster nur die Liste der Stile)
+ ├─ svg-geo.js        Formen einer SVG-Datei für „SVG-Zeichnung“ (nur im Fenster, braucht das DOM)
+ ├─ gcode.js          G-Code aus dem Ergebnis-SVG (Worker), Ebenenliste und Testvorlagen (Fenster)
+ ├─ testsheet.js      Testvorlagen: Ausrichtung und Linienabstand
  ├─ ai.js             Vor-/Nachbereitung aller KI-Modelle, ruft window.api.models.run
  ├─ restore.js        Altes Foto restaurieren
  ├─ encoders.js       SVG/PNG/JPG/BMP mit mm/DPI
@@ -1023,6 +1096,7 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ wire.js           Übertragungsformat (Typed Arrays) für den Handy-Zugriff, auch im Main-Prozess
  ├─ web-api.js        im Browser: window.api über fetch statt preload.js (im Fenster wirkungslos)
  ├─ vendor/qrcode.js  QR-Code-Erzeugung (qrcode-generator, MIT) für den Dialog „Handy-Zugriff“
+ ├─ vendor/delaunator.js  Delaunay-Triangulierung (Mapbox, ISC) für Netz, Zellen, Dreiecke (nur im Worker)
  └─ vendor/qr-decode.js  QR-Code lesen (qr von Paul Miller, MIT) für „QR-Code fotografieren“ im Browser
 ```
 
@@ -1100,6 +1174,13 @@ laufende KI-Jobs (nur wenn der Prozess rechnet) und Downloads ab.
 
 **Neues Preset:** Eintrag in `BUILTIN_PRESETS` (app.js) mit `group`, `name`, `desc` und
 `settings` (nur die vom Standard abweichenden Werte).
+
+**Neuer Filter:** Eintrag in `FILTERS` (filters.js) mit `id`, `name`, `desc`, `params` und entweder `tone(p)` (Kennlinie je
+Kanal) oder `pixels(data, w, h, p)`. Regler, Auswahl und Vorschau entstehen daraus von selbst.
+
+**Neuer Zeichenstil:** Eintrag in `STYLES` (art.js) mit `id`, `group`, `name`, `desc`, `params` und `draw(ctx, p)`. `draw`
+liefert Linienzüge `[x0, y0, x1, y1, …]` in Pixeln der Dunkelheitskarte (`ctx.T`, `ctx.mm` = mm je Pixel). Regler, Auswahl
+und Tests entstehen daraus von selbst.
 
 **Neues KI-Modell**
 1. Eintrag in `MODELS` (src/main/models.js): `label`, `file`, `license`; für Downloads zusätzlich
