@@ -252,10 +252,12 @@ const handlers = {
     return { result: bytes, transfer: [bytes.buffer] };
   },
 
-  /** Filter auf das ganze Bild anwenden (ImageBitmap). */
-  async filter({ source, filters }) {
+  /** Filter auf das ganze Bild anwenden (ImageBitmap). mask: Freistellmaske für Filter, die das Bild auswerten. */
+  async filter({ source, filters, mask = null }) {
     const { data, w, h } = bitmapData(source);
-    const bitmap = pixelsBitmap(Filters.apply(data, w, h, filters), w, h);
+    const seen = mask ? Uint8Array.from(Processing.maskAlpha(mask, w, h), (v) => Math.round(v * 255)) : null;
+    if (mask) mask.close();
+    const bitmap = pixelsBitmap(Filters.apply(data, w, h, filters, seen), w, h);
     return { result: bitmap, transfer: [bitmap] };
   },
 

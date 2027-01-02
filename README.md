@@ -62,8 +62,9 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
     Farben ausblenden, umfärben (Farbwähler mit Pipette und Lupe fürs Original), zusammenführen; optional *Pixel-Look* (Raster aus gleich großen Feldern, mit oder ohne Fuge)
   - *Relief*: KI-Tiefenkarte (Depth Anything V2 Small, wahlweise Base/Large) als Graustufenbild für 3D-Reliefgravur, optional mit transparentem
     weißem/freigestelltem Hintergrund (PNG/SVG)
-- **Filter** vor der Umwandlung, in beliebiger Reihenfolge und mit Live-Vorschau am eigenen Bild: Tonwertkorrektur,
-  Belichtung, Graustufen mit Farbfilter, Tonstufen, Schwelle, Unscharf maskieren, Median, Kanten finden …
+- **Filter** vor der Umwandlung, in beliebiger Reihenfolge und mit Live-Vorschau am eigenen Bild: Auto-Tonwerte, Lokaler
+  Kontrast, Hintergrund ausgleichen (Schatten auf Papier), Flächen glätten, Tonwertkorrektur, Graustufen mit Farbfilter,
+  Farbe ersetzen (Stempel, Karolinien), Tonstufen, Unscharf maskieren, Median, Kanten finden, Tusche …
 - **Freistellen**: Motiv automatisch per KI (schnell / präzise / gut & sparsam / beste Qualität / Porträt & Haare),
   Objekt anklicken (schnell mit MobileSAM, genau mit SAM 2.1), Himmel entfernen (schnell ohne KI oder mit
   KI-geschütztem Motiv per BEN2) oder nach Farbe (Hintergrund vom Rand + Klickpunkte). Beim Objekt-Anklicken schließen Rechtsklick oder Alt+Klick

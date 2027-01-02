@@ -1909,5 +1909,5 @@ const Processing = (() => {
     return out;
   }
 
-  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, gaussBlur, thin };
+  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, gaussBlur, thin, maskAlpha };
 })();

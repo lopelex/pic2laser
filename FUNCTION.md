@@ -84,14 +84,23 @@ Alle KI-Funktionen laufen lokal und offline.
 - **Filter** (`filters.js`, Einstellung `filters`: Liste aus `{ t, on, p }`): laufen von oben nach unten, nach Freistellen und
   Aufhellen und vor dem Modus. Hinzufügen, verschieben, verdoppeln, ausschalten, entfernen.
   - *Helligkeit/Kontrast, Belichtung* (±3 Blendenstufen), *Gamma, Tonwertkorrektur* (Schwarzpunkt, Mitteltöne, Weißpunkt),
-    *Farbton/Sättigung, Graustufen* (Farbfilter Rot/Grün/Blau), *Invertieren, Tonstufen* (2–16), *Schwelle, Weichzeichnen,
-    Unscharf maskieren, Median, Kanten finden*.
+    *Auto-Tonwerte* (Schwarz-/Weißpunkt aus dem Bild, wahlweise mit Mitteltönen und je Farbkanal gegen Farbstich),
+    *Lokaler Kontrast* (CLAHE auf der Helligkeit, 2–16 Felder), *Hintergrund ausgleichen* (teilt durch den geschätzten
+    Untergrund, hell oder dunkel, höchstens vierfach aufgehellt), *Farbton/Sättigung, Farbe ersetzen* (Abstand in CIELAB, bei
+    bunten Farben zählt die Helligkeit weniger; weicher Übergang), *Graustufen* (Farbfilter Rot/Grün/Blau), *Invertieren, Tonstufen* (2–16), *Schwelle, Weichzeichnen,
+    Unscharf maskieren, Median, Flächen glätten* (Domain Transform: glättet unterhalb der Toleranz, Kanten bleiben), *Kanten finden,
+    Tusche* (nach XDoG: dunkle Kantenseiten als Linien, dazu Schatten gefüllt).
   - **Vorschau:** kleines Bild im Abschnitt (höchstens 1000 px, eigener Worker, beim Ziehen nur der neueste Stand, nur
     gerechnet, solange der Abschnitt zu sehen ist), Gedrückthalten zeigt den Stand ohne Filter. Die Auswahl zeigt je Filter
     das eigene Bild. Freigestellter Hintergrund ist durchsichtig.
   - **Radien** gelten für 1000 px der längeren Bildseite – Vorschau und großes Bild sehen gleich aus.
   - Aufeinanderfolgende Kennlinien werden zu einer verrechnet, damit keine Tonwerte verloren gehen. Durchsichtige Pixel
     zählen als Weiß und bleiben durchsichtig.
+  - **Freigestellte Bilder:** Gefiltert wird vor dem Freistellen. Filter, die das Bild auswerten (`area: true`: Auto-Tonwerte,
+    Lokaler Kontrast, Hintergrund ausgleichen, Flächen glätten), bekommen deshalb die Maske mit und messen nur im Motiv. Nur
+    mit ihnen steht die Maske auch im Schlüssel des Zwischenspeichers.
+  - **Pipette bei „Farbe ersetzen“:** liest das Bild, das bei diesem Filter ankommt (`filterInput`), nicht das fertig gefilterte –
+    dort wäre die gesuchte Farbe schon ersetzt.
   - Das gefilterte Bild liegt im Zwischenspeicher; KI-Strichzeichnung und „Glatte Konturen“ rechnen mit ihm. Relief: Filter auf
     die Tiefenkarte. Maske, Gesichts- und Schrifterkennung verwenden das ungefilterte Bild.
 - **Bildanpassung:** Helligkeit, Kontrast, Gamma, Weichzeichnen, Schärfen, Invertieren.
@@ -544,10 +553,11 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Fuge (5 Graustufen, Quadrate 2 mm, Fuge 0,3 mm).
 - **Vorlagen mit Filtern** (15, tragen ihre Filterliste unter „Vorbereitung → Filter“ ein; Helfer `presetFilter` in `app.js`):
   helles farbiges Logo (Farbfilter Blau), Kreidetafel/helle Schrift auf Dunkel (Invertieren), Skizze/Notiz mit Schatten
-  (Unscharf maskieren mit großem Radius gleicht das Papier aus), Porträt mit heller, glatter Haut (Farbfilter Rot),
-  Linolschnitt für Porträt und Haustier, flaues/nebliges Foto, verrauschtes/dunkles Handyfoto, vergilbtes Foto/Dokument,
+  (Hintergrund ausgleichen), Porträt mit heller, glatter Haut (Farbfilter Rot),
+  Linolschnitt für Porträt und Haustier, flaues/nebliges Foto (Auto-Tonwerte, Lokaler Kontrast), verrauschtes/dunkles Handyfoto und
+  vergilbtes Foto/Dokument (Auto-Tonwerte),
   Landschaft mit dramatischem Himmel, leuchtende Konturen für Schiefer/Glas (Kanten finden), Relief in Höhenstufen
-  (Tonstufen), Comic-Raster (Zeichnung), Pop-Art zum Lasern (8 Farben) und zum Sticken (6 Brother-Garne).
+  (Tonstufen), Comic-Raster (Zeichnung), Pop-Art zum Lasern (8 Farben) und zum Sticken (6 Brother-Garne, beide mit Flächen glätten).
   Vorlagen ohne Filter leeren die Liste. `test/presets.test.js` prüft alle Vorlagen auf gültige Werte.
 - Darunter Vorlagen für Schilder/Piktogramme (Formen begradigen), pixelige Logos (Glatte Konturen),
   Gummistempel (invertiert), Fahrzeuge mit Schriftzug, Gebäude mit geraden Linien, Ausmalbilder,
@@ -1192,7 +1202,8 @@ laufende KI-Jobs (nur wenn der Prozess rechnet) und Downloads ab.
 `settings` (nur die vom Standard abweichenden Werte).
 
 **Neuer Filter:** Eintrag in `FILTERS` (filters.js) mit `id`, `name`, `desc`, `params` und entweder `tone(p)` (Kennlinie je
-Kanal) oder `pixels(data, w, h, p)`. Regler, Auswahl und Vorschau entstehen daraus von selbst.
+Kanal) oder `pixels(data, w, h, p, seen)`. Wertet der Filter das ganze Bild aus, `area: true` setzen und nur Pixel mit
+`seen` (Motiv, `null` = alles) messen. Regler, Auswahl und Vorschau entstehen daraus von selbst.
 
 **Neuer Zeichenstil:** Eintrag in `STYLES` (art.js) mit `id`, `group`, `name`, `desc`, `params` und `draw(ctx, p)`. `draw`
 liefert Linienzüge `[x0, y0, x1, y1, …]` in Pixeln der Dunkelheitskarte (`ctx.T`, `ctx.mm` = mm je Pixel). Regler, Auswahl

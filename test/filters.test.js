@@ -113,12 +113,110 @@ test('Jeder Filter: Startwerte verändern das Bild, Ergebnis wiederholbar', () =
 test('Vorschau und großes Bild: gleiche Wirkung bei halber Auflösung', () => {
   const scene = (w) => image(w, w / 8, (x, y) => 128 + 90 * Math.sin((x / w) * 25) * Math.cos((y / w) * 25));
   const big = 2000, small = 1000; // Vorschau und Foto: ab 1000 Pixeln gilt der Maßstab genau
-  for (const [t, p] of [['blur', { radius: 15 }], ['unsharp', { radius: 15, amount: 2 }], ['median', { radius: 6 }], ['edges', { strength: 3 }]]) {
+  for (const [t, p] of [['blur', { radius: 15 }], ['unsharp', { radius: 15, amount: 2 }], ['median', { radius: 6 }], ['edges', { strength: 3 }],
+    ['ink', { width: 4, shade: 40 }], ['auto', { clip: 1, mid: true }], ['clahe', { amount: 3 }], ['flat', { radius: 40 }], ['smooth', { radius: 20, tol: 10 }]]) {
     const a = run(scene(big), big, big / 8, [t, p]), b = run(scene(small), small, small / 8, [t, p]);
     let sum = 0, n = 0;
     for (let y = 20; y < small / 8 - 20; y += 9) for (let x = 20; x < small - 20; x += 9) { sum += Math.abs(px(a, big, 2 * x, 2 * y)[0] - px(b, small, x, y)[0]); n++; }
     assert.ok(sum / n < 6, `${t}: Abweichung ${(sum / n).toFixed(1)}`);
   }
+});
+
+test('Auto-Tonwerte: streckt flaue Bilder, lässt einfarbige in Ruhe, entfernt den Farbstich', () => {
+  const w = 101, dull = image(w, 10, (x) => 100 + Math.round(x / 2)); // 100…150
+  const out = run(dull, w, 10, ['auto', { clip: 0 }]);
+  assert.equal(px(out, w, 0, 0)[0], 0);
+  assert.equal(px(out, w, 100, 0)[0], 255);
+  const plain = image(20, 20, (x, y) => 120 + ((x + y) % 3));
+  assert.deepEqual(run(plain, 20, 20, ['auto']), plain);
+  // dunkles Bild: „Mitteltöne ausgleichen“ bringt den mittleren Wert in die Mitte
+  const dark = image(w, 1, (x) => 255 * (x / 100) ** 2), mid = run(dark, w, 1, ['auto', { clip: 0, mid: true }]);
+  assert.ok(Math.abs(px(mid, w, 50, 0)[0] - 128) < 6);
+  const yellow = image(w, 1, (x) => [x * 2, x * 1.8, x]), [r, g, b] = px(run(yellow, w, 1, ['auto', { clip: 0, cast: true }]), w, 100, 0);
+  assert.deepEqual([r, g, b], [255, 255, 255]);
+  const keep = px(run(yellow, w, 1, ['auto', { clip: 0 }]), w, 50, 0);
+  assert.ok(keep[0] > keep[2] + 50, 'ohne den Haken bleibt die Farbe');
+});
+
+test('Lokaler Kontrast: verstärkt schwache Zeichnung im Dunkeln und im Hellen, Schwarz und Weiß bleiben', () => {
+  const w = 400, d = image(w, 200, (x, y) => (x < 200 ? 40 : 200) + (x % 13)); // feine Rampe, 12 Stufen
+  const out = run(d, w, 200, ['clahe', { amount: 4, tiles: 4 }]);
+  const range = (x) => px(out, w, x + 12, 100)[0] - px(out, w, x, 100)[0];
+  assert.ok(range(39) > 24 && range(338) > 24, `${range(39)} / ${range(338)}`);
+  const bw = image(w, 200, (x) => (x % 40 < 20 ? 0 : 255));
+  assert.deepEqual(run(bw, w, 200, ['clahe']), bw);
+});
+
+test('Hintergrund ausgleichen: Papier wird überall weiß, auch im Schatten; die Zeichnung bleibt dunkel', () => {
+  const w = 600, h = 400, line = (x) => x % 100 >= 48 && x % 100 < 53;
+  const paper = (x) => (x < 300 ? 230 : 110) - x / 20; // harter Schatten ab der Mitte
+  const out = run(image(w, h, (x) => paper(x) * (line(x) ? 0.25 : 1)), w, h, ['flat', { radius: 20 }]);
+  for (const x of [20, 130, 420, 580]) assert.ok(px(out, w, x, 200)[0] > 240, `Papier ${x}: ${px(out, w, x, 200)[0]}`);
+  for (const x of [50, 150, 450, 550]) assert.ok(px(out, w, x, 200)[0] < 80, `Linie ${x}: ${px(out, w, x, 200)[0]}`);
+  // helle Zeichnung auf dunklem, wolkigem Grund
+  const board = run(image(w, h, (x) => (line(x) ? 220 : 30 + x / 12)), w, h, ['flat', { radius: 20, light: false }]);
+  for (const x of [20, 580]) assert.ok(px(board, w, x, 200)[0] < 15);
+  assert.ok(px(board, w, 250, 200)[0] > 180);
+  const grey = image(50, 50, () => 90);
+  assert.ok(run(grey, 50, 50, ['flat', { amount: 0 }]).every((v, i) => v === grey[i]), 'Stärke 0 ändert nichts');
+  assert.ok(run(image(50, 50, () => 0), 50, 50, ['flat']).every((v, i) => v === (i % 4 === 3 ? 255 : 0)), 'Schwarz bleibt Schwarz');
+});
+
+test('Flächen glätten: Unruhe verschwindet, Kante und dünne Linie bleiben scharf', () => {
+  const w = 400, h = 100, d = image(w, h, (x, y) => (x === 100 ? 20 : x < 200 ? 200 : 60) + ((x * 7919 + y * 104729) % 9) - 4);
+  const out = run(d, w, h, ['smooth', { radius: 40, tol: 12 }]);
+  const row = [10, 20, 30, 40, 50, 60].map((x) => px(out, w, x, 50)[0]);
+  assert.ok(Math.max(...row) - Math.min(...row) <= 3, row.join());
+  assert.ok(px(out, w, 199, 50)[0] - px(out, w, 200, 50)[0] > 120, 'Kante');
+  assert.ok(px(out, w, 100, 50)[0] < 70, 'Linie');
+});
+
+test('Farbe ersetzen: trifft die Farbe samt Schattierungen, lässt andere in Ruhe', () => {
+  const d = image(6, 1, (x) => [[200, 40, 40], [150, 30, 30], [20, 20, 20], [250, 250, 250], [40, 60, 200], [128, 128, 128]][x]);
+  const out = run(d, 6, 1, ['swap', { from: '#c82828', to: '#ffffff', tol: 25 }]);
+  assert.deepEqual(px(out, 6, 0, 0), [255, 255, 255, 255]);
+  assert.deepEqual(px(out, 6, 1, 0), [255, 255, 255, 255]);
+  for (const x of [2, 3, 4, 5]) assert.deepEqual(px(out, 6, x, 0), px(d, 6, x, 0), `Farbe ${x}`);
+  // Grau: nur ähnlich helle Töne, nicht alles Unbunte
+  const grey = run(d, 6, 1, ['swap', { from: '#808080', to: '#000000', tol: 20 }]);
+  assert.deepEqual([2, 3, 5].map((x) => px(grey, 6, x, 0)[0]), [20, 250, 0]);
+  // weicher Übergang: dazwischen gibt es Zwischenwerte, ohne ihn nicht
+  const ramp = image(256, 1, (x) => x), steps = (soft) => new Set(run(ramp, 256, 1, ['swap', { from: '#000000', to: '#ffffff', tol: 30, soft }]).filter((v, i) => i % 4 === 0 && i / 4 > 60 && i / 4 < 120)).size;
+  assert.ok(steps(100) > 20);
+  assert.deepEqual(Filters.clean([{ t: 'swap', p: { from: 'rot', to: '#ABCDEF' } }])[0].p, { ...Filters.defaults('swap'), to: '#abcdef' });
+});
+
+test('Tusche: Linie an der Kante, Schatten gefüllt, Flächen weiß', () => {
+  const w = 300, d = image(w, 40, (x) => (x < 100 ? 20 : x < 200 ? 140 : 230));
+  const row = (p) => { const o = run(d, w, 40, ['ink', p]); return (x) => px(o, w, x, 20)[0]; };
+  const both = row({ width: 5, lines: 50, shade: 30 });
+  assert.deepEqual([50, 150, 250].map(both), [0, 255, 255]);
+  assert.ok(Math.min(...[195, 196, 197, 198, 199].map(both)) < 40, 'Linie auf der dunklen Seite');
+  const only = row({ width: 5, lines: 50, shade: 0 });
+  assert.equal(only(50), 255, 'ohne Schatten bleibt die dunkle Fläche leer');
+  const none = row({ width: 5, lines: 0, shade: 30 });
+  assert.equal(none(198), 255, 'ohne Linien nur Schatten');
+});
+
+test('Auswertende Filter messen nur im Motiv – mit Maske wie mit durchsichtigem Hintergrund', () => {
+  const w = 400, h = 300, inside = (x, y) => (x - 200) ** 2 + (y - 150) ** 2 < 100 ** 2;
+  const motif = (x, y) => 90 + ((x * 3 + y * 5) % 60);
+  const bg = (fill) => image(w, h, (x, y) => (inside(x, y) ? motif(x, y) : fill(x, y)));
+  const mask = Uint8Array.from({ length: w * h }, (_, q) => (inside(q % w, Math.floor(q / w)) ? 255 : 0));
+  const cut = image(w, h, (x, y) => { const v = motif(x, y); return inside(x, y) ? [v, v, v, 255] : [0, 0, 0, 0]; });
+  for (const f of Filters.FILTERS.filter((x) => x.area)) {
+    const list = [{ t: f.id }];
+    assert.ok(Filters.usesMask(list));
+    const a = Filters.apply(bg(() => 0), w, h, list, mask), b = Filters.apply(bg((x) => (x % 50) * 5), w, h, list, mask), c = Filters.apply(cut.slice(), w, h, list);
+    for (let y = 0; y < h; y += 7) for (let x = 0; x < w; x += 7) {
+      if (!inside(x, y)) continue;
+      const [v] = px(a, w, x, y);
+      assert.ok(Math.abs(v - px(b, w, x, y)[0]) <= 1 && Math.abs(v - px(c, w, x, y)[0]) <= 1, `${f.name} bei ${x}/${y}`);
+    }
+  }
+  assert.ok(!Filters.usesMask([{ t: 'auto', on: false }, { t: 'blur' }]));
+  // leere Maske: kein Absturz, nichts zu messen
+  for (const f of Filters.FILTERS) Filters.apply(bg(() => 0), w, h, [{ t: f.id }], new Uint8Array(w * h));
 });
 
 test('Ungültige Einstellungen werden bereinigt', () => {

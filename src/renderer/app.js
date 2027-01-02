@@ -1049,7 +1049,7 @@ const BUILTIN_PRESETS = [
   {
     group: 'Logos, Schrift & Grafik', name: 'Skizze / Notiz abfotografiert (mit Schatten)',
     desc: 'Für Zeichnungen und Handschrift, mit dem Handy auf dem Tisch fotografiert: gleicht Schatten und graues Papier aus, übrig bleiben nur die Striche.',
-    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('unsharp', { radius: 20, amount: 3 }), presetFilter('levels', { black: 5, white: 38 })], threshold: 130, turdSize: 12, alphaMax: 1.1, optTolerance: 0.3, workRes: 2500 },
+    settings: { mode: 'vector', filters: [presetFilter('gray'), presetFilter('flat', { radius: 30 }), presetFilter('levels', { black: 20, white: 90 })], threshold: 150, turdSize: 12, alphaMax: 1.1, optTolerance: 0.3, workRes: 2500 },
   },
 
   // ---- Porträts & Personen ----
@@ -1175,17 +1175,17 @@ const BUILTIN_PRESETS = [
   {
     group: 'Fotos & Landschaft', name: 'Flaues / nebliges Foto – plastisch',
     desc: 'Für Dunst, Nebel, Gegenlicht und blasse Fotos: nutzt den ganzen Umfang von Schwarz bis Weiß und arbeitet Formen heraus.',
-    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('levels', { black: 12, white: 88 }), presetFilter('unsharp', { radius: 20, amount: 0.7 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('auto'), presetFilter('clahe', { amount: 2, tiles: 4 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
   },
   {
     group: 'Fotos & Landschaft', name: 'Verrauschtes / dunkles Handyfoto',
     desc: 'Für Aufnahmen am Abend oder in Innenräumen: entfernt die Körnung, hellt auf und schärft danach.',
-    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('median', { radius: 3 }), presetFilter('exposure', { stops: 1 }), presetFilter('gamma', { gamma: 1.4 }), presetFilter('unsharp', { radius: 2, amount: 1.2 })] },
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('median', { radius: 3 }), presetFilter('auto', { mid: true }), presetFilter('unsharp', { radius: 2, amount: 1.2 })] },
   },
   {
     group: 'Fotos & Landschaft', name: 'Vergilbtes Foto / altes Dokument',
     desc: 'Für vergilbte Abzüge, Postkarten und Urkunden: Der Farbfilter „Rot“ macht gelbes und braunes Papier wieder weiß, die Zeichnung bleibt dunkel.',
-    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('levels', { black: 10, mid: 1.3, white: 85 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })] },
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('auto', { clip: 2 }), presetFilter('levels', { black: 3, mid: 1.3, white: 92 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })] },
   },
   {
     group: 'Fotos & Landschaft', name: 'Landschaft – dramatischer Himmel',
@@ -1371,7 +1371,7 @@ const BUILTIN_PRESETS = [
   {
     group: 'Farben', name: 'Pop-Art – kräftige Farben',
     desc: 'Foto als Plakat mit 8 leuchtenden, ruhigen Farbflächen, je Farbe eine Ebene. Im Filter „Farbton / Sättigung“ verschiebt „Farbton“ alle Farben.',
-    settings: { mode: 'color', colorCount: 8, colorSkipBg: false, filters: [presetFilter('median', { radius: 4 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.4, colorMinAreaMm2: 3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
+    settings: { mode: 'color', colorCount: 8, colorSkipBg: false, filters: [presetFilter('median', { radius: 2 }), presetFilter('smooth', { radius: 30, tol: 10 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.4, colorMinAreaMm2: 3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4 },
   },
   // Graustufen und Pixel-Look: Überlappung aus, sonst graviert der Laser die Ränder doppelt
   {
@@ -1560,7 +1560,7 @@ const BUILTIN_PRESETS = [
   {
     group: 'Stickerei – Farben (4–16)', name: 'Stickerei – Pop-Art (6 kräftige Farben)',
     desc: 'Motiv freigestellt (BEN2, Download ca. 131 MB) in bis zu 6 leuchtenden Brother-Garnen, 100 mm breit. Große, ruhige Flächen und wenige Farbwechsel.',
-    settings: { ...EMB_LOGO, colorCount: 6, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, filters: [presetFilter('median', { radius: 5 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
+    settings: { ...EMB_LOGO, colorCount: 6, colorSkipBg: false, bgRemove: 'ben2', maskLargest: true, filters: [presetFilter('median', { radius: 3 }), presetFilter('smooth', { radius: 30, tol: 10 }), presetFilter('hsb', { sat: 80 }), presetFilter('tone', { contrast: 20 })], colorSmoothMm: 0.5, colorMinAreaMm2: 4, colorOverlapMm: 0.3, turdSize: 10, alphaMax: 1.2, optTolerance: 0.4, widthMm: 100 },
   },
   // Pixel-Look ohne Fuge: zusammenhängende Felder als eine Fläche (wenige Fadenschnitte); mit Fuge würde
   // jedes Feld einzeln gestickt (doppelt so viele Stiche und Schnitte). Felder ab 2,5 mm, sonst nur Krümel.
@@ -2102,9 +2102,10 @@ const Pipeline = (() => {
       return work.call('refineMask', { mask: m, opts }, [m]);
     },
     /** Filter auf das Arbeitsbild anwenden (ImageBitmap). */
-    async filter(source, filters) {
+    async filter(source, filters, mask = null) {
       const src = await createImageBitmap(source);
-      return work.call('filter', { source: src, filters }, [src]);
+      const m = mask ? await createImageBitmap(mask) : null;
+      return work.call('filter', { source: src, filters, mask: m }, m ? [src, m] : [src]);
     },
     /** Kleine Filter-Vorschau; lists: statt einer Liste mehrere für die Auswahl. Ein neuer Auftrag wartet, bis der alte fertig ist. */
     async filterMini(source, { filters = null, lists = null }) {
@@ -2411,10 +2412,14 @@ const litTag = (s, withShadow = true) => {
   const sig = lightSig(s, withShadow);
   return sig ? `${upTag(s)}|L${sig}` : upTag(s);
 };
-/** Kennung eines Bildes nach den Filtern; ohne wirksamen Filter unverändert. */
-const filterTag = (s, tag) => {
+/**
+ * Kennung eines Bildes nach den Filtern; ohne wirksamen Filter unverändert. maskKey: Freistellmaske (null = keine) –
+ * sie zählt nur bei Filtern, die das Bild auswerten.
+ */
+const filterTag = (s, tag, maskKey) => {
   const sig = Filters.sig(s.filters);
-  return sig ? `${tag}|F${sig}` : tag;
+  if (!sig) return tag;
+  return `${tag}|F${sig}${maskKey && Filters.usesMask(s.filters) ? `|cut:${maskKey}` : ''}`;
 };
 /** Beschriftung des Schritts in der Fortschrittsanzeige. */
 const lightStepLabel = (s) => (brushActive(s) ? 'Bereiche aufhellen' : 'Schatten im Gesicht aufhellen');
@@ -2629,7 +2634,7 @@ function planSteps(s) {
   let lit = litTag(s, (state.faceCount ?? 1) > 0);
   if (lit !== up) add('light', lightStepLabel(s), 'light', (work.w * work.h) / 1e6, 300, KEYS.light(lit));
   // Filter: beim Relief erst nach der Tiefenkarte (siehe unten)
-  const filtered = filterTag(s, lit);
+  const filtered = filterTag(s, lit, maskKey);
   if (filtered !== lit && s.mode !== 'relief') {
     add('filter', 'Filter', filterTimeKey(s), (work.w * work.h) / 1e6, 250, KEYS.filter(filtered));
     lit = filtered;
@@ -2765,7 +2770,7 @@ async function runProcess() {
     // Filter verändern das Bild vor dem Modus – beim Relief erst die Tiefenkarte
     if (s.mode !== 'relief') {
       setFilterBase(lit, mask);
-      lit = await filteredBitmap(s, lit);
+      lit = await filteredBitmap(s, lit, mask);
       if (stale()) return;
     }
     // Pipette und Farbklick (Modus Farben) lesen das Bild, das wirklich umgewandelt wird
@@ -2776,7 +2781,7 @@ async function runProcess() {
     if (stale()) return;
     if (s.mode === 'relief') {
       setFilterBase(source, mask);
-      source = await filteredBitmap(s, source);
+      source = await filteredBitmap(s, source, mask);
       if (stale()) return;
     }
 
@@ -4269,14 +4274,15 @@ const filterTimeKey = (s) => `filter:${[...new Set(Filters.active(s.filters).map
 
 /**
  * Bild nach den Filtern (zwischengespeichert), ohne wirksamen Filter das Bild selbst. Danach hängen KI-Strichzeichnung
- * und Vergrößerung am Schlüssel des gefilterten Bildes (s.litTag).
+ * und Vergrößerung am Schlüssel des gefilterten Bildes (s.litTag). Freigestellt wird erst später; mask sagt den Filtern,
+ * die das Bild auswerten, welcher Teil zählt.
  */
-async function filteredBitmap(s, bitmap) {
-  const before = litTag(s), tag = filterTag(s, before);
+async function filteredBitmap(s, bitmap, mask) {
+  const before = litTag(s), tag = filterTag(s, before, mask ? s.maskKey : null);
   if (tag === before) return bitmap;
   const run = () => {
     throwIfStale(s); // wie litBitmap: ein veralteter Durchlauf belegt die Worker-Spur nicht
-    return Pipeline.filter(bitmap, Filters.active(s.filters));
+    return Pipeline.filter(bitmap, Filters.active(s.filters), Filters.usesMask(s.filters) ? mask : null);
   };
   try {
     // Tiefenkarte: nicht zwischenspeichern – bei wenig Arbeitsspeicher kann sie von einem anderen Modell stammen
@@ -8262,7 +8268,7 @@ function loupeSize(e, srcPerScreen, span = 0) {
   if (!span && (!e.pointerType || e.pointerType === 'mouse')) return LOUPE_PX;
   return Math.max(LOUPE_PX, Math.min(81, Math.round((span || LOUPE_TOUCH_SPAN) * srcPerScreen) | 1));
 }
-const Eyedrop = { target: null }; // { apply(hex), cancel() } solange die Pipette scharf ist
+const Eyedrop = { target: null }; // { apply(hex), cancel(), base (Bild zum Ablesen, sonst das Arbeitsbild) } solange die Pipette scharf ist
 
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
 function colorPickActive() {
@@ -8299,7 +8305,7 @@ eyedropCanvas.width = eyedropCanvas.height = LOUPE_PX;
 function eyedropSample(img, e, from = null, span = 0) {
   // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
   // (from: andere Quelle, z. B. das unveränderte Foto beim Ecken anpassen)
-  const bmp = from || state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
+  const bmp = from || Eyedrop.target?.base || state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
   const fc = imageFractionClamped(img, e);
   // Ecken anpassen (from): Punkte dürfen etwas außerhalb des Fotos liegen – dann zeigt die Lupe den Rand
   // (außerhalb durchsichtig); Pipette und Farbklick nur im Bild
@@ -8656,6 +8662,7 @@ function buildColorPop() {
     closeColorPop(false);
     input.classList.add('picking');
     armEyedrop({
+      base: input.pickBase?.(),
       apply: (hex) => { input.classList.remove('picking'); setColorInput(input, hex); },
       cancel: () => { input.classList.remove('picking'); if (input.isConnected) openColorPop(input, before); },
     });
@@ -9026,9 +9033,22 @@ function filterCard(f, i, count) {
   for (const q of def.params) {
     const c = paramControl(q, (v) => editFilters((l) => { l[i].p[q.key] = v; }));
     c.dataset.param = q.key;
+    if (q.type === 'col') c.querySelector('input').pickBase = () => filterInput(i);
     card.append(c);
   }
   return card;
+}
+
+/** Bild, das beim Filter an Stelle i ankommt (klein) – daraus liest die Pipette seiner Farbfelder. */
+function filterInput(i) {
+  const base = filterView.base, before = Filters.clean(state.settings.filters).slice(0, i);
+  if (!base || !Filters.active(before).length) return base;
+  const c = new OffscreenCanvas(base.width, base.height), ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(base, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  Filters.apply(img.data, c.width, c.height, before);
+  ctx.putImageData(img, 0, 0);
+  return c;
 }
 
 function showFilterGallery(on) {
@@ -9161,6 +9181,13 @@ function paramControl(q, change) {
     input.addEventListener('input', () => change(Number(input.value)));
     input.addEventListener('dblclick', () => change(q.def)); // wie bei den übrigen Reglern
     label.update = (v) => { out.textContent = artFmt(q, v); };
+  } else if (q.type === 'col') {
+    label.className = 'field color-field';
+    text.textContent = q.label;
+    input = document.createElement('input');
+    input.type = 'color';
+    label.append(text, input);
+    input.addEventListener('change', () => change(input.value));
   } else {
     label.className = 'field';
     text.textContent = q.label;
