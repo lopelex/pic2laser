@@ -893,6 +893,43 @@ details.art-part[open] > summary { color: var(--text); margin-bottom: 4px; }
 .gc-row input.manual { border-color: var(--accent); }
 .gc-head { color: var(--muted); font-size: 11px; }
 
+/* ---------- Laser-Simulation ---------- */
+#btn-gc-sim { margin-bottom: 10px; }
+.sim-beam { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.sim-beam input { width: 58px; padding: 2px 5px; }
+.sim-panel { flex: none; padding: 10px 14px 12px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.sim-panel #sim-time { display: block; height: 20px; }
+/* 8 px = halber Knopf des Reglers: Blöcke und Marken stehen genau über bzw. unter ihrer Zeit */
+.sim-blocks { display: flex; gap: 1px; margin: 0 8px 4px; }
+.sim-blocks[hidden] { display: none; }
+.sim-blocks button {
+  flex: 1 1 0; min-width: 0; padding: 2px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  font-size: 11px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer;
+}
+.sim-blocks button:hover { border-color: #444a56; }
+.sim-blocks button.active { color: var(--text); border-color: var(--accent); }
+.sim-ticks { position: relative; height: 15px; margin: 0 8px 6px; font-size: 10.5px; color: var(--muted); }
+.sim-ticks span { position: absolute; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+.sim-ticks span:first-child { transform: none; margin-left: -4px; }
+.sim-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sim-controls .btn { min-width: 36px; padding: 5px 8px; }
+.sim-controls #sim-play { min-width: 52px; }
+#sim-back, #sim-next { font-size: 18px; line-height: 1; }
+.sim-controls b { margin-left: 8px; font-size: 14px; }
+.sim-speed { display: flex; margin-left: auto; align-items: center; gap: 8px; color: var(--muted); }
+.sim-speed select { width: auto; color: var(--text); }
+#sim-rate { min-width: 56px; color: var(--accent-2); }
+.sim-stats { display: grid; grid-template-columns: 1.6fr .7fr 1.4fr 1.4fr .8fr .8fr; gap: 4px 14px; margin: 10px 0 0; font-size: 12px; }
+.sim-stats > div { min-width: 0; }
+.sim-stats dt { font-size: 11px; color: var(--muted); }
+.sim-stats dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  .sim-panel { padding: 8px 10px 10px; }
+  .sim-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
+  .sim-controls .btn { min-width: 40px; min-height: 38px; }
+  #sim-dialog .emb-view-tools { right: auto; }
+}
+
 /* ---------- Testvorlagen ---------- */
 .test-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 12px; }
 .test-grid [hidden] { display: none; }

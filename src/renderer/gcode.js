@@ -18,7 +18,7 @@ const Gcode = (() => {
    *        images: [{ x, y, px, py (mm je Pixel), w, h, dark: Uint8 (0 = weiß, 255 = volle Leistung) }] }] }
    * o: { mode: 'M4' | 'M3', smax, travel (mm/min), overscan (mm), interval (mm), fill: 'fill' | 'line' | 'both',
    *      bidi, origin: 'bl' | 'center' | 'tl' }
-   * Ergebnis: { text, stats: { seconds, burnMm, travelMm, lines, bounds } }
+   * Ergebnis: { text, stats: { seconds, burnMm, travelMm, lines, bounds, page } } – bounds: Fahrbereich, page: die Seite (G-Code-Koordinaten)
    */
   function build(job, o) {
     const out = [];
@@ -128,7 +128,7 @@ const Gcode = (() => {
     if (known) go(-ox, o.origin === 'center' ? job.h / 2 : o.origin === 'tl' ? 0 : job.h, null); // zurück zum Nullpunkt
     put('M2');
     if (chunk.length) out.push(chunk.join('\n'));
-    return { text: `${out.join('\n')}\n`, stats: { seconds, burnMm: burn, travelMm: move, lines, bounds: b[0] === Infinity ? null : b } };
+    return { text: `${out.join('\n')}\n`, stats: { seconds, burnMm: burn, travelMm: move, lines, bounds: b[0] === Infinity ? null : b, page: [ox, Y(job.h), ox + job.w, Y(0)] } };
   }
 
   /** Ebenen eines Ergebnis-SVG (ohne es ganz zu lesen): [{ key, label, color }], Umrisslinie zuletzt. */

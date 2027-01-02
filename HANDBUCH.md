@@ -692,6 +692,8 @@ Darunter stehen geschätzte Laserzeit und Fahrbereich. Die Schätzung rechnet oh
 Wirklichkeit dauert es länger. Pic2Laser kennt weder Maschine noch Material: **Leistung und Tempo erst an einem
 Reststück testen**, die Datei vor dem ersten Lauf in der Vorschau des Steuerprogramms ansehen.
 
+**Laser simulieren…** spielt den G-Code vorab ab, siehe [Laser-Simulation](#laser-simulation).
+
 ### 6.3 Laser-Presets (Auswahl)
 
 Gegliedert nach Eingangsbild: **Logos, Schrift & Grafik** · **Porträts & Personen** · **Tiere** ·
@@ -988,6 +990,26 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
 - **Schrift** für Beschriftung und Zahlen; weitere lädt Pic2Laser bei der Auswahl (siehe [Schriften](#schriften)).
 - **Leistung** und **Tempo** gelten nur für den G-Code; Lasermodus, S-Wert und Nullpunkt kommen aus dem Abschnitt G-Code.
 - **SVG speichern**, **G-Code speichern** oder **An LightBurn**. Die Werte bleiben gespeichert.
+- **Simulieren…** spielt den G-Code der Vorlage ab.
+
+### Laser-Simulation
+
+Öffnen über **Laser simulieren…** im Abschnitt **G-Code** (erscheint mit dem Exportformat *G-Code*) oder über
+**Simulieren…** bei den Testvorlagen. Zeigt Schritt für Schritt, was der Laser mit der fertigen Datei tut.
+
+- **Zeitachse:** ziehen oder anklicken springt an eine Stelle. Bei mehreren Ebenen stehen darüber Blöcke in der Reihenfolge
+  des Laserns, so breit wie ihre Dauer; ein Klick springt zum Anfang der Ebene.
+- **Zeitraffer:** *Ganzer Auftrag in* 10 s bis 3 min passt das Tempo an, *Festes Tempo* geht von Echtzeit bis 1000×.
+- **‹** und **›** gehen eine einzelne Bewegung zurück oder weiter.
+- **Ausblick** zeigt blass, was noch kommt. **Leerwege** zeigt Fahrten ohne Leistung in Blau: Eilgang, Überlauf und Lücken.
+- **Strahl:** Breite des Laserpunkts auf dem Material. Bleiben beim Hineinzoomen weiße Streifen zwischen den Zeilen, ist der
+  *Zeilenabstand* größer als der Strahl. Der Wert ändert nur die Anzeige.
+- Der graue Rahmen ist die Ausgabegröße, das grüne Kreuz der Nullpunkt. Was links oder rechts über den Rahmen hinausragt, ist
+  Überlauf – dafür braucht die Maschine Platz.
+- Darunter stehen Ebene, Leistung, Tempo, Position, gebrannte Länge und die Zeile im G-Code.
+
+Die Zeiten rechnen ohne Beschleunigen und Bremsen, in Wirklichkeit dauert es länger. Die Helligkeit folgt nur Leistung und
+Durchgängen, nicht dem Tempo oder dem Material: Wie dunkel es wirklich brennt, zeigt nur ein Reststück.
 
 ### Handy-Zugriff
 
@@ -1127,6 +1149,11 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | Stickparameter je Farbe | **Doppelklick** in die Vorschau | ganzes Motiv einpassen |
 | Stickparameter je Farbe | **Klick auf eine Farbe** (mit „Auf gewählte Farbe zoomen“) | Vorschau zoomt auf diese Farbe |
 | Stickparameter je Farbe | **Doppelklick auf einen Regler** | Wert dieser Farbe zurück auf Automatik |
+| Laser-Simulation | **Leertaste** | abspielen und anhalten |
+| Laser-Simulation | **←** / **→** | 1 % der Zeit zurück bzw. weiter |
+| Laser-Simulation | **Umschalt+←** / **Umschalt+→** | eine einzelne Bewegung zurück bzw. weiter |
+| Laser-Simulation | **Pos1** / **Ende** | zum Anfang bzw. Ende |
+| Laser-Simulation | **Mausrad**, **Ziehen**, **Doppelklick** | zoomen, verschieben, einpassen |
 | Handbuch | **Strg/Cmd+F** | ins Suchfeld springen |
 | Handbuch | **Enter** / **Umschalt+Enter** im Suchfeld | nächster / voriger Treffer |
 | Handbuch | **F1** | Handbuch schließen |
