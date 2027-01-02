@@ -416,7 +416,11 @@ ipc.handle('presets-delete', async (_e, name) => {
 models.register(ipc);
 
 /* Zusätzliche Strichschriften */
-fonts.register(ipc);
+// am PC und am Handy gleich anzeigen, egal wo geladen oder entfernt wurde
+fonts.register(ipc, (list) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('fonts-changed', list);
+  webServer.send('fonts-changed', list);
+});
 
 /* ------------------------------------------------------------------ */
 /* Dateien öffnen / exportieren                                       */

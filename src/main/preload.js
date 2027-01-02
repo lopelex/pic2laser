@@ -55,6 +55,12 @@ contextBridge.exposeInMainWorld('api', {
     status: () => ipcRenderer.invoke('font-status'),
     load: (id) => ipcRenderer.invoke('font-load', id),
     remove: (id) => ipcRenderer.invoke('font-remove', id),
+    // Schrift geladen oder entfernt (hier oder am Handy): cb(Status wie status())
+    onChanged: (cb) => {
+      const handler = (_e, list) => cb(list);
+      ipcRenderer.on('fonts-changed', handler);
+      return () => ipcRenderer.removeListener('fonts-changed', handler);
+    },
   },
   openImage: () => ipcRenderer.invoke('open-image'),
   cameraAccess: () => ipcRenderer.invoke('camera-access'),
