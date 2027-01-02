@@ -294,7 +294,7 @@ Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, 
 [qr](https://github.com/paulmillr/qr) (© 2023 Paul Miller, MIT, `src/renderer/vendor/qr-decode.js`). Netz und Zellen im Modus Zeichnung rechnet
 [Delaunator](https://github.com/mapbox/delaunator) (© 2017 Mapbox, ISC, `src/renderer/vendor/delaunator.js`). Die zusätzlichen Schriften
 werden nicht mitgeliefert, sondern bei Bedarf von [svg-fonts](https://gitlab.com/oskay/svg-fonts) (Windell Oskay, Sheldon B. Michaels)
-geladen: die „EMS“-Schriften und Twin Sans unter der SIL Open Font License 1.1, die Hershey-Schriften frei verwendbar
+geladen, über die Kopie in [p5-single-line-font-resources](https://github.com/golanlevin/p5-single-line-font-resources): die „EMS“-Schriften und Twin Sans unter der SIL Open Font License 1.1, die Hershey-Schriften frei verwendbar
 (ursprünglich von Dr. A. V. Hershey, U. S. National Bureau of Standards; Datenformat von James Hurt, Cognition, Inc.). Die KI-Modelle haben eigene Lizenzen, siehe
 [Lizenzen der Modelle](#lizenzen-der-modelle). Mit Pic2Laser erzeugte Bilder und SVGs fallen nicht
 unter die GPL – sie gehören dir.

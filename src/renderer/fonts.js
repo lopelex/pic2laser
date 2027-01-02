@@ -6,18 +6,22 @@
  * Zusätzliche Strichschriften (Einlinien-Schriften) zum Herunterladen: Katalog und Leser für SVG-Schriften.
  * Läuft im Fenster, im Bild-Worker, in den Tests und – nur der Katalog – im Hauptprozess (main/fonts.js).
  *
- * Quelle: svg-fonts von Windell Oskay (Hershey Text), auf einen Stand festgelegt. Die „EMS“-Schriften sind
+ * Ursprung: svg-fonts von Windell Oskay (Hershey Text, gitlab.com/oskay/svg-fonts). Die „EMS“-Schriften sind
  * Einlinien-Fassungen freier Schriften (SIL Open Font License), die Hershey-Schriften sind frei verwendbar,
  * solange A. V. Hershey als Urheber genannt wird. Lizenz und Urheber stehen auch in jeder Datei.
  */
 const Fonts = (() => {
-  const SOURCE = 'https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts';
+  // Der Reihe nach versucht, jeweils auf einen Commit festgelegt. Zuerst eine bitgleiche Kopie über jsDelivr: GitLab
+  // sperrt eine IP-Adresse ohne Anmeldung nach wenigen Downloads für bis zu einer Stunde (HTTP 429).
+  const COPY = 'https://cdn.jsdelivr.net/gh/golanlevin/p5-single-line-font-resources@a444c4a8c0855aeab344f7b1b45d5d8b39003ef6/p5_single_line_svg_fonts/single_line_svg_fonts';
+  const ORIGINAL = 'https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts';
 
-  // id steht in Einstellungen, Presets und Historie – nicht umbenennen. from: Vorlage (Gestalter)
+  // id steht in Einstellungen, Presets und Historie – nicht umbenennen. from: Vorlage (Gestalter),
+  // path: Pfad im Original, copy: abweichender Pfad in der Kopie
   const LIST = [
     // Schlicht
     { id: 'hershey-sans', group: 'Schlicht', name: 'Hershey Sans', path: 'Hershey/HersheySans1.svg', license: 'Hershey', from: 'A. V. Hershey', size: 47206, sha256: '998705d56cf5148e5b6ef8149801edda3e594ff778f65c84e97977e809db5ed3' },
-    { id: 'twin-sans', group: 'Schlicht', name: 'Twin Sans', path: 'Hershey/TwinSans.svg', license: 'OFL-1.1', from: 'Hershey Sans (Keith Packard)', size: 29442, sha256: '38374ea44743db322e67e4afda8bc7d6417e567d5737b7d8260531f7d62609c5' },
+    { id: 'twin-sans', group: 'Schlicht', name: 'Twin Sans', path: 'Hershey/TwinSans.svg', copy: 'EMS/TwinSans.svg', license: 'OFL-1.1', from: 'Hershey Sans (Keith Packard)', size: 29442, sha256: '38374ea44743db322e67e4afda8bc7d6417e567d5737b7d8260531f7d62609c5' },
     { id: 'readability', group: 'Schlicht', name: 'Readability', path: 'EMS/EMSReadability.svg', license: 'OFL-1.1', from: 'Source Sans (Paul D. Hunt, Adobe)', size: 50395, sha256: 'f922afa80fdab77ddc8f960d8ce32ebba907aa483c3d8c661676fe0bed942094' },
     { id: 'readability-italic', group: 'Schlicht', name: 'Readability kursiv', path: 'EMS/EMSReadabilityItalic.svg', license: 'OFL-1.1', from: 'Source Sans (Paul D. Hunt, Adobe)', size: 50185, sha256: '359ba4fbc35a6ea709b2e4b46f2060bd4a024227d9988dfc3dc180178d582028' },
     { id: 'herculean', group: 'Schlicht', name: 'Herculean', path: 'EMS/EMSHerculean.svg', license: 'OFL-1.1', from: 'Poiret One (Denis Masharov)', size: 48390, sha256: '61f138ab57323291e5414a92d8804ae5842b990563ff915253144cd35fd0bbbf' },
@@ -31,7 +35,7 @@ const Fonts = (() => {
     { id: 'felix', group: 'Handschrift', name: 'Felix', path: 'EMS/EMSFelix.svg', license: 'OFL-1.1', from: 'Felipa (Fontstage)', size: 57795, sha256: '6bfa39a9d89ebd015b4319cff0b2aedaba40a5271fb4734c8295555c460de005' },
     { id: 'elfin', group: 'Handschrift', name: 'Elfin', path: 'EMS/EMSElfin.svg', license: 'OFL-1.1', from: 'Mountains of Christmas (Crystal Kluge)', size: 57434, sha256: 'ba925a941a1f329fbb194b5bfd435fb1cf5aa342e44f06579ec04105b6a30a22' },
     // Schreibschrift
-    { id: 'hershey-script', group: 'Schreibschrift', name: 'Hershey Script', path: 'Hershey/HersheyScript1.svg', license: 'Hershey', from: 'A. V. Hershey', size: 69009, sha256: '26854b00c2147c2a0a27dba488d7a696db581603ff43f4b85f07b435246d473f' },
+    { id: 'hershey-script', group: 'Schreibschrift', name: 'Hershey Script', path: 'Hershey/HersheyScript1.svg', copy: 'Hershey/HersheyScript1.txt', license: 'Hershey', from: 'A. V. Hershey', size: 69009, sha256: '26854b00c2147c2a0a27dba488d7a696db581603ff43f4b85f07b435246d473f' },
     { id: 'allure', group: 'Schreibschrift', name: 'Allure', path: 'EMS/EMSAllure.svg', license: 'OFL-1.1', from: 'Allura (Rob Leuschke)', size: 67847, sha256: 'd9ef1032a2059d3b90189b9cacc26124812962503d6e7bdfe8b09b09904ce379' },
     { id: 'brush', group: 'Schreibschrift', name: 'Brush', path: 'EMS/EMSBrush.svg', license: 'OFL-1.1', from: 'Alex Brush (Rob Leuschke)', size: 76584, sha256: '77738f622b5c448a47a4b61ccb4c7680a65cfc77667fa8bc360e389211a9fa59' },
     { id: 'capitol', group: 'Schreibschrift', name: 'Capitol', path: 'EMS/EMSCapitol.svg', license: 'OFL-1.1', from: 'Sacramento (Brian J. Bonislawsky)', size: 71165, sha256: '3ba810c9fe9263db03c9552269042a8e7ee265db3266432f1de23d02d51bcfc5' },
@@ -51,7 +55,7 @@ const Fonts = (() => {
     { id: 'gothic-english', group: 'Fraktur & Zier', name: 'Hershey Gotisch (englisch)', path: 'Hershey/HersheyGothEnglish.svg', license: 'Hershey', from: 'A. V. Hershey', size: 117204, sha256: 'd722e45a9c66b757a3e2c7ed8d92dc06b09ebf87718afbdd30b317b035e2ea28' },
     { id: 'gothic-italian', group: 'Fraktur & Zier', name: 'Hershey Gotisch (italienisch)', path: 'Hershey/HersheyGothItalian.svg', license: 'Hershey', from: 'A. V. Hershey', size: 100417, sha256: '8467b56da845cd3a618559622c160a07280955879233a4d31b6b827f29bb22fa' },
     { id: 'misty-night', group: 'Fraktur & Zier', name: 'Misty Night', path: 'EMS/EMSMistyNight.svg', license: 'OFL-1.1', from: 'Foglihten No03 (gluk)', size: 107261, sha256: '59165c5aca82fa93437ddfb05abc722b2818976cb71dd113bc8204b141d4a3c5' },
-  ].map((f) => ({ ...f, file: `${f.id}.svg`, url: `${SOURCE}/${f.path}` }));
+  ].map((f) => ({ ...f, file: `${f.id}.svg`, urls: [`${COPY}/${f.copy || f.path}`, `${ORIGINAL}/${f.path}`] }));
   const BY_ID = new Map(LIST.map((f) => [f.id, f]));
 
   /** Auswahlliste für Regler: [Wert, Name, Gruppe]; '' = mitgelieferte Strichschrift. */

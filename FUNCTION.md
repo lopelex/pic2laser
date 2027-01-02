@@ -1056,11 +1056,13 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 - **31 zusätzliche Strichschriften** (Zahnrad ⚙ → „Schriften…“) zum Laden und Entfernen wie die KI-Modelle: Dialog mit
   Schriftprobe, Lizenz und Größe je Schrift. Mitgeliefert wird nur die eigene Strichschrift.
-- **Quelle** ist [svg-fonts](https://gitlab.com/oskay/svg-fonts) (Hershey Text), auf einen Commit festgelegt, geprüft per
-  SHA-256. Lizenzen: SIL Open Font License 1.1 bzw. die freie Hershey-Lizenz, beide erlauben gewerbliche Nutzung.
+- **Quelle** ist [svg-fonts](https://gitlab.com/oskay/svg-fonts) (Hershey Text). Geladen wird zuerst eine bitgleiche Kopie
+  über jsDelivr, weil GitLab nach wenigen Downloads je IP-Adresse sperrt (HTTP 429), sonst das Original; beide auf einen
+  Commit festgelegt und per SHA-256 geprüft. Lizenzen: SIL Open Font License 1.1 bzw. die freie Hershey-Lizenz, beide erlauben gewerbliche Nutzung.
 - **Laden bei Bedarf:** Braucht eine Zeichnung (auch aus Preset oder Historie) oder eine Testvorlage eine fehlende Schrift,
   wird sie geladen. Ohne Netz zeichnet die mitgelieferte, mit Hinweis unter dem Stil; der nächste Versuch folgt
-  frühestens nach 30 s. „Abbrechen“ stoppt auch Schrift-Downloads.
+  frühestens nach 30 s. Testvorlagen zeigen dann nur die Vorschau in der mitgelieferten Schrift, Speichern und Senden brechen
+  mit einer Meldung ab. Wird die Schrift später geladen, zeichnet die App neu. „Abbrechen“ stoppt auch Schrift-Downloads.
 - **Gelesen** werden die SVG-Schriften in `fonts.js` (`Fonts.parse`), gemessen in Versalhöhen. Kerning und Ligaturen werden
   nicht ausgewertet, Zeichen, die es in der Schrift nicht gibt, entfallen.
 

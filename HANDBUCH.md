@@ -935,7 +935,8 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   Lizenz und Größe (30–120 KB). Die Buchstaben bestehen aus Linien statt Umrissen, der Laser fährt sie direkt nach.
 - **Laden** bzw. **Entfernen** je Schrift. Geladene Schriften funktionieren danach ohne Internet.
 - Verwendet werden sie in den Zeichenstilen *Buchstabenzeilen* und *Buchstaben* und in den Testvorlagen. Fehlt dort eine
-  gewählte Schrift (z. B. aus einem Preset), lädt Pic2Laser sie von selbst; klappt das nicht, gilt die mitgelieferte.
+  gewählte Schrift (z. B. aus einem Preset), lädt Pic2Laser sie von selbst. Klappt das nicht, zeichnet die Zeichnung mit der
+  mitgelieferten; Testvorlagen lassen sich erst speichern, wenn die Schrift geladen oder eine andere gewählt ist.
 - Alle Schriften sind auch für gewerbliche Gravuren frei.
 
 ### Leistung

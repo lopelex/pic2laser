@@ -30,7 +30,17 @@ function download(id) {
   job.promise = (async () => {
     await fs.mkdir(DIR(), { recursive: true });
     if (job.cancelled) throw new Error('cancelled');
-    await downloadFile(get(id), fileOf(id), () => {}, job);
+    const { urls, sha256 } = get(id);
+    for (const [i, url] of urls.entries()) {
+      try {
+        await downloadFile({ url, sha256 }, fileOf(id), () => {}, job);
+        return;
+      } catch (err) {
+        if (job.cancelled) throw new Error('cancelled');
+        if (i === urls.length - 1) throw err;
+        console.warn(`Schrift ${id}: ${err.message} – nächste Quelle`);
+      }
+    }
   })().finally(() => { if (jobs.get(id) === job) jobs.delete(id); });
   jobs.set(id, job);
   return job.promise;

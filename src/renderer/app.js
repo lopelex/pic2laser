@@ -2662,6 +2662,8 @@ function planSteps(s) {
     add('contour', 'Motivkontur', `seg:ai`, 1, SEG_SEED_MS.ai, KEYS.seg('ai', up));
   }
 
+  if (s.mode === 'art' && artFontIds(s).some((id) => !fontsAvailable.has(id))) add('font', 'Schrift laden', 'font', 1, 1500);
+
   const out = Processing.targetSize(src.w, src.h, s);
   const mp = (out.w * out.h) / 1e6;
   const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : s.mode === 'art' ? `:${s.artCombine}:${s.artStyle}` : '';
@@ -2789,7 +2791,7 @@ async function runProcess() {
 
     // Zeichnung: geladene Schriften der Buchstaben-Stile (nur in s, nicht in den gespeicherten Einstellungen)
     if (s.mode === 'art') {
-      s.artFonts = await artFonts(s);
+      s.artFonts = await Run.track('font', artFonts(s));
       if (stale()) return;
     }
 
@@ -2907,6 +2909,7 @@ async function runProcess() {
       setBusy(false);
       state.processing = false;
       Run.stop();
+      redrawForFonts();
       refreshPerf(); // GPU/CPU je Modell und Cache-Größe aktualisieren
     }
   }
@@ -6828,7 +6831,7 @@ function bindModelsDialog() {
 const fontsAvailable = new Set(); // ids der heruntergeladenen Schriften
 const fontsLoading = new Set(); // ids, die der Dialog gerade lädt
 const fontCache = new Map(); // id -> Promise<Map> (Fonts.parse)
-const fontErrors = new Map(); // id -> { at, message }: fehlgeschlagene Downloads
+const fontErrors = new Map(); // id -> { at }: für die Zeichnung fehlgeschlagen
 const fmtKB = (b) => `${Math.round(b / 1000)} KB`;
 
 /** Gelesene Schrift; fehlt die Datei, lädt der Hauptprozess sie zuerst herunter. */
@@ -6837,13 +6840,20 @@ function loadFont(id) {
     const p = window.api.fonts.load(id).then((svg) => Fonts.parse(svg));
     fontCache.set(id, p);
     p.then(() => {
+      if (fontCache.get(id) !== p) return; // inzwischen entfernt
       fontErrors.delete(id);
-      if (fontsAvailable.has(id) || fontCache.get(id) !== p) return; // inzwischen entfernt
-      fontsAvailable.add(id);
-      renderFonts();
+      if (!fontsAvailable.has(id)) { fontsAvailable.add(id); renderFonts(); }
+      redrawForFonts();
+      if (testSheet.font === id && testFontTry?.failed && $('#test-dialog').open) { testFontTry = null; renderTestSheet(); }
     }, () => { if (fontCache.get(id) === p) fontCache.delete(id); });
   }
   return fontCache.get(id);
+}
+
+/** Wurde eine Schrift, die der letzten Zeichnung gefehlt hat, inzwischen geladen? Dann neu zeichnen. */
+function redrawForFonts() {
+  if (!state.source || state.processing || state.settings.mode !== 'art') return; // runProcess fragt am Ende selbst
+  if (state.baseResult?.fontsMissing?.some((id) => fontsAvailable.has(id) && !fontErrors.has(id))) scheduleProcess(0);
 }
 
 /** Zusätzliche Schriften, die die Zeichnung braucht. */
@@ -6854,11 +6864,12 @@ async function artFonts(s) {
   const out = {};
   await Promise.all(artFontIds(s).map(async (id) => {
     const last = fontErrors.get(id);
-    if (last && performance.now() - last.at < 30000) return; // ohne Netz nicht bei jeder Reglerbewegung neu versuchen
+    if (last && performance.now() - last.at < 30000) { Run.skip('font'); return; } // ohne Netz nicht bei jeder Reglerbewegung neu versuchen
     try {
       out[id] = await loadFont(id);
     } catch (err) {
-      if (isCancelled(err)) return;
+      if (isCancelled(err)) throw err; // z. B. vom Handy aus abgebrochen: runProcess startet neu
+      Run.skip('font');
       fontErrors.set(id, { at: performance.now() });
       toast(`Schrift „${Fonts.get(id).name}“ konnte nicht geladen werden: ${cleanError(err)}`, true);
     }
@@ -6978,11 +6989,6 @@ function openFontsDialog() {
 function bindFontsDialog() {
   $('#btn-fonts').addEventListener('click', openFontsDialog);
   $('#test-dialog .btn-fonts-open').addEventListener('click', openFontsDialog);
-  // wurde eine Schrift im Dialog geladen, die der Zeichnung gefehlt hat: neu zeichnen
-  $('#fonts-dialog').addEventListener('close', () => {
-    const s = state.settings;
-    if (state.source && s.mode === 'art' && state.baseResult?.fontsMissing?.some((id) => fontsAvailable.has(id))) scheduleProcess(0);
-  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -9439,7 +9445,6 @@ function syncArtUi() {
           more.addEventListener('click', openFontsDialog);
           c.querySelector('select').dataset.fonts = '';
           part.append(more);
-          markFontOptions();
         }
       }
       const reset = document.createElement('button');
@@ -9455,6 +9460,7 @@ function syncArtUi() {
       part.append(reset);
       host.append(part);
     }
+    markFontOptions(); // findet nur Auswahllisten, die schon im Dokument stehen
   }
   for (const part of host.children) {
     const st = Art.style(part.dataset.style), p = Art.paramsOf(st.id, s.artParams, use);
@@ -9665,25 +9671,36 @@ const TEST_DEFAULTS = {
 };
 const testSheet = (() => { try { return { ...TEST_DEFAULTS, ...JSON.parse(localStorage.getItem(TEST_KEY) || '{}') }; } catch { return { ...TEST_DEFAULTS }; } })();
 
-let testFont = null; // { id, glyphs } – geladene Schrift der Testvorlagen
+if (testSheet.font && !Fonts.has(testSheet.font)) testSheet.font = ''; // z. B. aus einer neueren Version
 
-/** Gewählte Schrift bereitstellen; geht das nicht, gilt wieder die mitgelieferte. */
+let testFont = null; // { id, glyphs } – geladene Schrift der Testvorlagen
+let testFontTry = null; // { id, failed } – letzter Ladeversuch für die Vorschau
+const testFontReady = () => !testSheet.font || testFont?.id === testSheet.font;
+
+/** Gewählte Schrift bereitstellen. Geht das nicht: Fehler – ausgegeben wird nie in einer anderen Schrift. */
 async function ensureTestFont() {
-  const id = testSheet.font;
-  if (!id || testFont?.id === id) return;
-  try {
-    if (!Fonts.has(id)) throw new Error('unbekannte Schrift');
-    const glyphs = await loadFont(id);
-    if (testSheet.font === id) testFont = { id, glyphs };
-  } catch (err) {
-    if (testSheet.font !== id) return;
-    testSheet.font = '';
-    if (!isCancelled(err)) toast(`Schrift konnte nicht geladen werden: ${cleanError(err)}`, true);
+  while (!testFontReady()) {
+    const id = testSheet.font;
+    try {
+      testFont = { id, glyphs: await loadFont(id) };
+    } catch (err) {
+      if (testSheet.font === id) throw new Error(`Schrift „${Fonts.get(id).name}“ konnte nicht geladen werden${isCancelled(err) ? ' (abgebrochen)' : `: ${cleanError(err)}`}`);
+    }
   }
 }
 
+/** Schrift für die Vorschau laden – je Auswahl und Öffnen des Dialogs ein Versuch, die Auswahl bleibt erhalten. */
+function loadTestFont() {
+  if (testFontReady() || testFontTry?.id === testSheet.font) return;
+  const mine = testFontTry = { id: testSheet.font, failed: false };
+  ensureTestFont().catch((err) => {
+    mine.failed = true;
+    if (testFontTry === mine) toast(err.message, true);
+  }).then(renderTestSheet);
+}
+
 function testSheetLines() {
-  const t = testSheet, font = t.font && testFont?.id === t.font ? testFont.glyphs : null;
+  const t = testSheet, font = t.font && testFontReady() ? testFont.glyphs : null;
   return t.kind === 'align'
     ? TestSheet.alignment({ w: t.w, h: t.h, title: t.title, text: t.text, mark: t.mark, border: t.border, font })
     : TestSheet.spacing({ from: t.from, to: t.to, count: t.count, cols: t.cols, size: t.size, gapX: t.gapX, gapY: t.gapY, title: t.title2, label: t.label, font });
@@ -9709,14 +9726,14 @@ function renderTestSheet() {
     if (document.activeElement === el && el.type !== 'checkbox') continue;
     if (el.type === 'checkbox') el.checked = !!t[el.dataset.test]; else el.value = t[el.dataset.test];
   }
-  if (t.font && testFont?.id !== t.font) ensureTestFont().then(renderTestSheet); // bis dahin die mitgelieferte
+  loadTestFont(); // bis dahin zeigt die Vorschau die mitgelieferte
   const r = testSheetLines();
   if (testSheetUrl) URL.revokeObjectURL(testSheetUrl);
   testSheetUrl = URL.createObjectURL(new Blob([testSheetSvg(r, Math.max(r.w, r.h) * 0.03)], { type: 'image/svg+xml' }));
   $('#test-preview').src = testSheetUrl;
   const mm = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
   const { stats } = testSheetGcode(r);
-  $('#test-info').textContent = `${mm(r.w)} × ${mm(r.h)} mm · Laserzeit grob ${fmtMinutes(stats.seconds)}${r.steps ? ` · Abstände ${r.steps.map((v) => String(round3(v)).replace('.', ',')).join(' / ')} mm` : ''}`;
+  $('#test-info').textContent = `${mm(r.w)} × ${mm(r.h)} mm · Laserzeit grob ${fmtMinutes(stats.seconds)}${r.steps ? ` · Abstände ${r.steps.map((v) => String(round3(v)).replace('.', ',')).join(' / ')} mm` : ''}${testFontReady() ? '' : ` · Schrift „${Fonts.get(t.font).name}“ ${testFontTry?.failed ? 'nicht geladen, Vorschau in der mitgelieferten' : 'wird geladen …'}`}`;
 }
 
 function testSheetGcode(r) {
@@ -9730,7 +9747,7 @@ function bindTestSheets() {
   fillOptions($('#test-font'), Fonts.OPTIONS);
   $('#test-font').dataset.fonts = '';
   const save = () => { try { localStorage.setItem(TEST_KEY, JSON.stringify(testSheet)); } catch { /* nur Komfort */ } renderTestSheet(); };
-  $('#btn-test').addEventListener('click', () => { renderTestSheet(); dlg.showModal(); });
+  $('#btn-test').addEventListener('click', () => { testFontTry = null; renderTestSheet(); dlg.showModal(); });
   for (const b of $$('#test-kind button')) b.addEventListener('click', () => { testSheet.kind = b.dataset.value; save(); });
   for (const el of dlg.querySelectorAll('[data-test]')) {
     el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {

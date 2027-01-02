@@ -546,6 +546,18 @@ Entkreuzen allein (2-opt) bleibt in Anordnungen stecken, in denen zwei weit entf
 **Lösung:** Danach folgen Lin-Kernighan-Schritte, beginnend bei den längsten Strichen. Längster Strich in denselben Tests
 unter 8 mm, die Linie ist insgesamt 2–3 % kürzer; die Rechenzeit steigt um weniger als eine Sekunde.
 
+## Schreibfehler beim Download wurden nicht abgefangen – ✅ behoben
+
+**Ort:** `src/main/download.js` (`downloadFileInner`, vorher in `models.js`)
+
+**So tritt es auf:** Die Platte läuft voll oder der Zielordner ist nicht beschreibbar, während ein KI-Modell geladen wird
+(aus dem Code abgeleitet, nicht nachgestellt).
+
+**Folgen:** Der Fehler des Schreibstroms hatte keinen Empfänger und landete als unbehandelte Ausnahme im Hauptprozess. Wartete
+der Download gerade auf den Strom, endete er nie, und jeder weitere Versuch für dieselbe Datei hing mit.
+
+**Lösung:** Geschrieben wird über ein Datei-Handle; Schreibfehler brechen den Download mit einer normalen Meldung ab.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

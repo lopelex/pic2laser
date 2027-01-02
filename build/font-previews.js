@@ -16,7 +16,7 @@ const SAMPLE = 'Schöne Grüße 123', CAP = 40; // Versalhöhe in Einheiten
 (async () => {
   const out = [];
   for (const f of Fonts.LIST) {
-    const res = await fetch(f.url);
+    const res = await fetch(f.urls[0]);
     if (!res.ok) throw new Error(`${f.id}: HTTP ${res.status}`);
     const bytes = Buffer.from(await res.arrayBuffer());
     const sha = crypto.createHash('sha256').update(bytes).digest('hex');

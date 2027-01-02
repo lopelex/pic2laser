@@ -29,7 +29,7 @@ test('Schriften: Katalog ist vollständig und eindeutig', () => {
   for (const f of Fonts.LIST) {
     assert.match(f.id, /^[a-z-]+$/);
     assert.match(f.sha256, /^[0-9a-f]{64}$/, f.id);
-    assert.match(f.url, /^https:\/\/gitlab\.com\/oskay\/svg-fonts\/-\/raw\/[0-9a-f]{40}\//, f.id); // auf einen Stand festgelegt
+    assert.ok(f.urls.length > 1 && f.urls.every((u) => /^https:\/\/.*[@/][0-9a-f]{40}\/.*\.(svg|txt)$/.test(u)), f.id); // auf einen Commit festgelegt
     assert.ok(f.size > 1000 && f.name && f.group && f.license && f.from, f.id);
     assert.ok(previews.includes(`'${f.id}': [`), `Schriftprobe fehlt: ${f.id} (npm run build:fonts)`);
   }

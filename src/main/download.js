@@ -5,7 +5,6 @@
 const { net } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
-const fsSync = require('fs');
 const crypto = require('crypto');
 
 // Ohne neue Daten so lange → Download gilt als hängend und wird abgebrochen
@@ -42,9 +41,10 @@ async function downloadFile(part, target, onBytes, job) {
 
 async function downloadFileInner(part, target, tmp, onBytes, signal, alive) {
   const res = await net.fetch(part.url, { signal });
+  if (res.status === 429) throw new Error('Der Server nimmt gerade keine weiteren Downloads an – bitte später erneut versuchen (HTTP 429).');
   if (!res.ok) throw new Error(`Download fehlgeschlagen (HTTP ${res.status})`);
   const hash = crypto.createHash('sha256');
-  const out = fsSync.createWriteStream(tmp);
+  const out = await fs.open(tmp, 'w'); // Schreibfehler (z. B. Platte voll) kommen so als Fehler des Downloads an
   let received = 0;
   let lastReport = 0;
   try {
@@ -55,23 +55,17 @@ async function downloadFileInner(part, target, tmp, onBytes, signal, alive) {
       alive();
       hash.update(value);
       received += value.length;
-      if (!out.write(value)) await new Promise((r) => out.once('drain', r));
+      await out.appendFile(value);
       const now = Date.now();
       if (now - lastReport > 150) {
         lastReport = now;
         onBytes(received);
       }
     }
-    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-  } catch (err) {
-    out.destroy();
-    await fs.rm(tmp, { force: true });
-    throw err;
+  } finally {
+    await out.close();
   }
-  if (part.sha256 && hash.digest('hex') !== part.sha256) {
-    await fs.rm(tmp, { force: true });
-    throw new Error('Prüfsumme der heruntergeladenen Datei stimmt nicht.');
-  }
+  if (part.sha256 && hash.digest('hex') !== part.sha256) throw new Error('Prüfsumme der heruntergeladenen Datei stimmt nicht.');
   await fs.rename(tmp, target);
 }
 
