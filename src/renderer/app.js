@@ -4339,7 +4339,7 @@ const ART_DEPTH_RES = 518; // wie die Vorgabe beim Relief (gleicher Zwischenspei
 const artLineRes = () => Math.min(1024, state.sys?.limits?.lineResMax ?? 1024);
 const artLinesOn = (s) => s.mode === 'art' && s.artLines in LINE_HINTS;
 /** Folgen Striche der Form? Nur, wenn ein verwendeter Stil überhaupt eine Strichrichtung hat. */
-const artFormOn = (s) => s.mode === 'art' && ['across', 'along'].includes(s.artForm) && artSlots(s).some((id) => Art.followsForm(id));
+const artFormOn = (s) => s.mode === 'art' && ['across', 'along'].includes(s.artForm) && Art.usedStyles(s).some((id) => Art.followsForm(id));
 
 /**
  * KI-Karten für den Modus Zeichnung: { lines: Strichzeichnung | null, depth: Tiefenkarte | null }.
@@ -9347,8 +9347,12 @@ function syncArtUi() {
   }
 
   // KI: Form nur bei Stilen mit Strichrichtung, Regler der Umrisse nur, wenn es welche gibt
-  $('#art-form').hidden = !used.some((id) => Art.followsForm(id));
+  $('#art-form').hidden = !Art.usedStyles(s).some((id) => Art.followsForm(id));
   $('#art-lines-opts').hidden = !artLinesOn(s);
+  // SVG-Zeichnung allein: die Umrisse sind immer eine eigene Ebene
+  const onlyLayer = Art.onlySvg(s);
+  $('#art-lines-use').hidden = onlyLayer;
+  $('#art-lines-min').hidden = !onlyLayer && s.artLinesUse !== 'layer';
 
   // „Je Farbe eine Ebene“ der SVG-Zeichnung ersetzt die Ebenen nach Helligkeit
   if (style.svgOnly && Art.paramsOf(style.id, s.artParams, use).colors) $('#art-layers').hidden = true;

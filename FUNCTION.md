@@ -83,13 +83,15 @@ Alle KI-Funktionen laufen lokal und offline.
   (`FORM` in `art.js`): Wanderlinien, Kantenstriche, Bogenstriche, Fließende Kurven, Kringel, Lange Schwünge, Künstlerskizze
   (Schattenstriche, Gekritzel), Schraffur in Lagen, Kantenlinien, Strichraster, Kurze Striche, Quadratmosaik und die vier
   Kacheln. Sie ersetzt dort Winkel und Ausrichtung; bei anderen Stilen ist das Feld ausgeblendet, und es wird keine
-  Tiefenkarte gerechnet. Wo die Fläche eben zum Betrachter steht, gelten die Umgebung und der eingestellte Winkel.
+  Tiefenkarte gerechnet. Wo die Fläche eben zum Betrachter steht, gelten die Umgebung und die
+  eigene Richtung des Stils; freie Striche laufen dort wie ohne Form.
 - **KI-Umrisse** (`artLines`): dieselben Modelle wie im Modus Linien (höchstens 1024 px, je nach Leistungsstufe), gerechnet aus dem
   gefilterten und freigestellten Bild; zu jedem Stil und jeder Kombination. Einbau (`artLinesUse`):
   - *als eigene Ebene* „KI-Umrisse“ (Garn schwarz): Mittellinien der Striche, breite dunkle Flächen wie Haare oder Pupillen als
     Rand. **Menge der Umrisse** legt fest, wie schwache Linien noch zählen, **Kürzester Umriss** die Mindestlänge in mm. Die
     Künstlerskizze lässt dann ihre eigenen Umrisse weg.
   - *im Stil der Zeichnung*: das Bild wird an den Umrissen dunkler, der Stil zeichnet sie mit seinen Strichen oder Punkten.
+    Steht die SVG-Zeichnung allein, sind die Umrisse immer eine eigene Ebene (sie richtet sich nicht nach der Helligkeit).
 - Scheitert ein Download oder eine KI-Berechnung, entsteht die Zeichnung ohne Umrisse bzw. ohne Form, mit einem Hinweis.
 - Keine Schrifterkennung in diesem Modus.
 

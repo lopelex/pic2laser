@@ -596,7 +596,7 @@
             </select>
           </label>
           <div id="art-lines-opts">
-            <label class="field" title="Eigene Ebene: dünne Linien in eigener Farbe, in LightBurn mit eigener Leistung. Im Stil: das Bild wird an den Umrissen dunkler, der Stil zeichnet sie mit seinen eigenen Strichen oder Punkten.">
+            <label class="field" id="art-lines-use" title="Eigene Ebene: dünne Linien in eigener Farbe, in LightBurn mit eigener Leistung. Im Stil: das Bild wird an den Umrissen dunkler, der Stil zeichnet sie mit seinen eigenen Strichen oder Punkten.">
               <span>Umrisse einbauen</span>
               <select data-key="artLinesUse">
                 <option value="layer">als eigene Ebene</option>
@@ -607,7 +607,7 @@
               <span>Menge der Umrisse <output data-for="artLinesAmount"></output></span>
               <input type="range" data-key="artLinesAmount" min="0" max="1" step="0.05" />
             </label>
-            <label class="slider" data-if="artLinesUse:layer" title="Kürzere Umrisse entfallen – zum Sticken eher 4 mm und mehr">
+            <label class="slider" id="art-lines-min" title="Kürzere Umrisse entfallen – zum Sticken eher 4 mm und mehr">
               <span>Kürzester Umriss <output data-for="artLinesMinMm"></output></span>
               <input type="range" data-key="artLinesMinMm" min="0" max="20" step="0.5" />
             </label>

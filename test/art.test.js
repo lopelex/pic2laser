@@ -311,3 +311,45 @@ test('Zeichnung: KI-Umrisse im Stil – Striche sammeln sich auf den Linien', ()
     assert.ok(ring || disc || tick, `${p[0]}, ${p[1]}`);
   }
 });
+
+/** Anteil der Strichlänge je Richtung: eher waagerecht */
+const flatShare = (r) => {
+  let flat = 0, all = 0;
+  for (const p of polysOf(r)) for (let i = 2; i < p.length; i += 2) { const dx = Math.abs(p[i] - p[i - 2]), dy = Math.abs(p[i + 1] - p[i - 1]), d = Math.hypot(dx, dy); all += d; if (dx > dy) flat += d; }
+  return flat / all;
+};
+
+test('Zeichnung: ebene Fläche – freie Striche bekommen keine Richtung aufgezwungen', () => {
+  for (const id of ['wander', 'flow', 'sweep']) for (const artForm of ['across', 'along']) {
+    const f = flatShare(render({ artStyle: id, artForm, artStretch: false }, { gray: GREY, depth: depthOf(() => 0.5) }));
+    assert.ok(f > 0.3 && f < 0.7, `${id} ${artForm}: ${f.toFixed(2)} waagerecht`);
+  }
+});
+
+test('Zeichnung: ebene Fläche – kurze Striche, Strichraster und Kacheln behalten ihre eigene Richtung', () => {
+  for (const [id, params, want] of [['dashes', { turn: 'none', angle: 60 }, [60]], ['dashgrid', { turn: 'none', dashAngle: 60 }, [60]], ['regions', { turn: 'alt' }, [45, 135]]]) {
+    const r = render({ artStyle: id, artForm: 'across', artStretch: false, artParams: { [id]: params } }, { gray: GREY, depth: depthOf(() => 0.5) }), seen = new Set();
+    for (const p of polysOf(r)) {
+      if (LW.polyLength(p) < 2) continue;
+      const a = (((Math.atan2(p[3] - p[1], p[2] - p[0]) * 180) / Math.PI) + 180) % 180, hit = want.find((v) => Math.abs(a - v) < 4);
+      assert.ok(hit, `${id}: ${a.toFixed(0)}°`);
+      seen.add(hit);
+    }
+    assert.equal(seen.size, want.length, id);
+  }
+});
+
+test('Zeichnung: KI-Umrisse „im Stil“ werden bei der SVG-Zeichnung zur eigenen Ebene', () => {
+  const s = { artLines: 'contour', artLinesUse: 'tone' };
+  assert.ok(render({ ...s, artStyle: 'svg' }, { lines: LINES }).layers.some((l) => l.label === 'KI-Umrisse' && l.count));
+  assert.ok(!render({ ...s, artStyle: 'svg', artCombine: 'stack', artExtra: ['hatch', ''] }, { lines: LINES }).layers.some((l) => l.label === 'KI-Umrisse'));
+});
+
+test('Zeichnung: gezeichnete Stile – ungenutzte Plätze zählen nicht', () => {
+  const s = { artStyle: 'dots', artExtra: ['mesh', 'cells', 'spiral', 'hatch', ''] };
+  assert.deepEqual(Art.usedStyles({ ...s, artCombine: 'one' }), ['dots']);
+  assert.deepEqual(Art.usedStyles({ ...s, artCombine: 'stack' }), ['dots', 'mesh', 'cells']);
+  assert.deepEqual(Art.usedStyles({ ...s, artCombine: 'map', artMap: null }), ['dots', 'mesh', 'cells']);
+  assert.deepEqual(Art.usedStyles({ ...s, artCombine: 'map', artMap: { w: 1, h: 1, rle: [1, 0], colors: ['#ff0000', '#00ff00'] } }), ['dots', 'mesh']);
+  assert.equal(Art.usedStyles({ ...s, artCombine: 'map', artMap: { w: 1, h: 1, rle: [1, 0], colors: Array(6).fill('#ff0000') } }).length, 5);
+});

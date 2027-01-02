@@ -126,7 +126,8 @@ const Art = (() => {
   /**
    * Strichrichtung aus der Tiefenkarte: θ(x, y, Ersatzwinkel). 'across' läuft das Gefälle hinab, also um die Form herum
    * (wie Reifen um ein Fass), 'along' auf gleicher Tiefe an der Form entlang. Wo die Fläche eben zum Betrachter steht,
-   * gibt es keine Richtung – dort gelten die Umgebung und zuletzt der Ersatzwinkel.
+   * gibt es keine Richtung – dort gelten die Umgebung und zuletzt der Ersatzwinkel. θ.sure(x, y): wie deutlich die
+   * Richtung ist (0 = eben, geht gegen 1).
    */
   function formField(depth, w, h, mode) {
     const side = Math.max(w, h);
@@ -148,10 +149,13 @@ const Art = (() => {
     const a1 = blur(A, w, h, near), b1 = blur(B, w, h, near), a2 = blur(A, w, h, far), b2 = blur(B, w, h, far);
     for (let i = 0; i < A.length; i++) { A[i] = a1[i] + 0.25 * a2[i]; B[i] = b1[i] + 0.25 * b2[i]; }
     const turn = mode === 'along' ? Math.PI / 2 : 0;
-    return (x, y, rest = 0) => {
-      const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1), r = 2 * (rest - turn);
-      return 0.5 * Math.atan2(B[i] + 0.06 * Math.sin(r), A[i] + 0.06 * Math.cos(r)) + turn;
+    const at = (x, y) => clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1), REST = 0.06; // Gewicht des Ersatzwinkels
+    const dir = (x, y, rest = 0) => {
+      const i = at(x, y), r = 2 * (rest - turn);
+      return 0.5 * Math.atan2(B[i] + REST * Math.sin(r), A[i] + REST * Math.cos(r)) + turn;
     };
+    dir.sure = (x, y) => { const i = at(x, y), m = Math.hypot(A[i], B[i]); return m / (m + REST); };
+    return dir;
   }
 
   /** Linienzug entlang glätten (Gauß); die Enden bleiben liegen, geschlossene Züge bleiben geschlossen. */
@@ -218,9 +222,8 @@ const Art = (() => {
     const { w, h, mm, rnd } = ctx;
     const sc = Math.max(4, scaleMm / mm);
     if (kind === 'edge') {
-      if (ctx.form) return ctx.form;
-      const e = ctx.edges(1.2);
-      return (x, y) => e.tan[idx(ctx, x, y)];
+      const e = ctx.edges(1.2), edge = (x, y) => e.tan[idx(ctx, x, y)];
+      return ctx.form ? (x, y) => ctx.form(x, y, edge(x, y)) : edge;
     }
     if (kind === 'wave') {
       const a = rad(angle), c = Math.cos(a), s = Math.sin(a);
@@ -356,6 +359,7 @@ const Art = (() => {
       const run = [x, y];
       for (; steps < (p.run || 400); steps++) {
         let best = null, bs = -Infinity, bi = 0, bh = 0;
+        const along = form ? form(x, y) : 0, pull = form ? 0.5 * form.sure(x, y) : 0;
         for (let i = 0; i < dirs; i++) {
           const len = lo + (hi - lo) * rnd();
           let q, ang, h2;
@@ -395,7 +399,7 @@ const Art = (() => {
           let sc = d;
           if (p.straight > 0 && head !== null) sc += (p.straight / 100) * 0.5 * Math.cos(ang - head);
           if (p.follow > 0) { const e = idx(ctx, x, y); sc += (p.follow / 100) * edge.mag[e] * Math.abs(Math.cos(ang - edge.tan[e])); }
-          if (form) sc += 0.5 * Math.abs(Math.cos(ang - form(x, y)));
+          if (form) sc += pull * Math.abs(Math.cos(ang - along));
           if (p.chance > 0) sc += (p.chance / 100) * 0.4 * (rnd() - 0.5);
           if (sc > bs) { bs = sc; best = q; bi = d; bh = h2 ?? ang; }
         }
@@ -713,7 +717,10 @@ const Art = (() => {
 
   /** Ausrichtung einer Marke nach Auswahl. */
   function turner(ctx, mode, angle) {
-    if (ctx.form) return ctx.form;
+    if (ctx.form) {
+      const own = turner({ ...ctx, form: null }, mode, angle); // gilt, wo die Fläche eben ist
+      return (x, y) => ctx.form(x, y, own(x, y));
+    }
     if (mode === 'random') return () => ctx.rnd() * Math.PI;
     if (mode === 'along' || mode === 'across') { const e = ctx.edges(0.8), o = mode === 'across' ? Math.PI / 2 : 0; return (x, y) => e.tan[idx(ctx, x, y)] + o; }
     return () => rad(angle || 0);
@@ -1174,7 +1181,7 @@ const Art = (() => {
   /* Kacheln                                                            */
   /* ------------------------------------------------------------------ */
 
-  const tileAngle = (ctx, p, k, x, y) => (ctx.form ? (ctx.form(x, y, Math.PI / 4) * 180) / Math.PI : p.turn === 'random' ? ctx.rnd() * 180 : p.turn === 'along' ? (ctx.edges(1.2).tan[idx(ctx, x, y)] * 180) / Math.PI : k & 1 ? 135 : 45);
+  const tileAngle = (ctx, p, k, x, y) => (ctx.form ? (ctx.form(x, y, rad(tileAngle({ ...ctx, form: null }, p, k, x, y))) * 180) / Math.PI : p.turn === 'random' ? ctx.rnd() * 180 : p.turn === 'along' ? (ctx.edges(1.2).tan[idx(ctx, x, y)] * 180) / Math.PI : k & 1 ? 135 : 45);
 
   /** Kacheln als Vielecke [{ poly, d: mittlere Dunkelheit, x, y }] schraffieren. */
   function hatchTiles(ctx, p, tiles) {
@@ -1741,6 +1748,14 @@ const Art = (() => {
     return out;
   }
 
+  /** Stile, die wirklich gezeichnet werden: bei einer Farbkarte nur so viele Plätze, wie sie Farben hat (ohne Karte drei). */
+  function usedStyles(s) {
+    const n = { stack: 3, tones: 3, map: s.artMap ? clamp((s.artMap.colors || []).length, 1, 6) : 3 }[s.artCombine] || 1;
+    return [...new Set([s.artStyle, ...(Array.isArray(s.artExtra) ? s.artExtra : [])].slice(0, n).filter((id) => BY_ID.has(id)))];
+  }
+  /** Nur die SVG-Zeichnung, kein Stil, der nach Helligkeit zeichnet? */
+  const onlySvg = (s) => usedStyles(s).every((id) => BY_ID.get(id).svgOnly);
+
   /**
    * Zeichnung rechnen.
    * o: { gray (Uint8, w × h), w, h, blocked (Uint8 | null: 1 = nichts zeichnen), mmPerPx, s (Einstellungen), svg,
@@ -1755,8 +1770,9 @@ const Art = (() => {
     const combine = ['stack', 'tones', 'map'].includes(s.artCombine) ? s.artCombine : 'one';
     const slots = [s.artStyle, ...(Array.isArray(s.artExtra) ? s.artExtra : [])];
     let note = '';
-    // KI-Umrisse: in den Stil eingearbeitet (die Linien machen das Bild dort dunkel) oder unten als eigene Ebene
-    const inStyle = !!lines && s.artLinesUse === 'tone';
+    // KI-Umrisse: in den Stil eingearbeitet (die Linien machen das Bild dort dunkel) oder unten als eigene Ebene.
+    // Die SVG-Zeichnung richtet sich nicht nach der Helligkeit – steht sie allein, bleibt nur die Ebene.
+    const inStyle = !!lines && s.artLinesUse === 'tone' && !onlySvg(s);
     if (inStyle) {
       const L = resample(lines, tw, th), weak = 0.5 * (1 - clamp(Number(s.artLinesAmount ?? 0.5), 0, 1));
       for (let i = 0; i < T.length; i++) if (!closed[i]) T[i] = Math.max(T[i], clamp((1 - L[i] - weak) / (1 - weak), 0, 1));
@@ -1830,7 +1846,7 @@ const Art = (() => {
     return { layers, note };
   }
 
-  return { STYLES, LAYER_COLORS, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), followsForm: (id) => FORM.has(id), render, encodeMap, decodeMap };
+  return { STYLES, LAYER_COLORS, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), followsForm: (id) => FORM.has(id), usedStyles, onlySvg, render, encodeMap, decodeMap };
 })();
 
 if (typeof module !== 'undefined') module.exports = Art;
