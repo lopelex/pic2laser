@@ -31,9 +31,11 @@ async function downloadFile(part, target, onBytes, job) {
   try {
     return await downloadFileInner(part, target, tmp, (n) => { alive(); onBytes(n); }, ctrl.signal, alive);
   } catch (err) {
+    const cancelled = ctrl.signal.aborted; // vor dem abort() darunter
+    ctrl.abort(); // Verbindung auch nach Schreib- und anderen Fehlern schließen
     await fs.rm(tmp, { force: true });
     if (stalled) throw new Error(`Download hängt (keine Daten seit ${Math.round(stallMs / 1000)} s) – bitte Internetverbindung prüfen.`);
-    throw ctrl.signal.aborted ? new Error('cancelled') : err;
+    throw cancelled ? new Error('cancelled') : err;
   } finally {
     clearTimeout(timer);
     job.ctrl = null;

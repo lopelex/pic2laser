@@ -589,9 +589,9 @@ der Download gerade auf den Strom, endete er nie, und jeder weitere Versuch für
 
 **Lösung:** Geschrieben wird über ein Datei-Handle; Schreibfehler brechen den Download mit einer normalen Meldung ab.
 
-## Review der zusätzlichen Schriften (vor der Veröffentlichung) – ✅ behoben
+## Review der zusätzlichen Schriften – ✅ behoben
 
-**Ort:** `src/renderer/app.js` (`runProcess`, `artFonts`, `loadTestFont`), `src/main/fonts.js`, `src/main/download.js`
+**Ort:** `src/renderer/app.js` (`runProcess`, `artFonts`, `loadTestFont`, `setFontStatus`), `src/main/fonts.js`, `src/main/download.js`
 
 1. **Endlose Neuberechnung:** Fehlte der letzten Zeichnung eine Schrift, die inzwischen geladen war, und scheiterte der
    nächste Durchlauf (z. B. Modell nicht ladbar), startete er sich immer wieder selbst, jedes Mal mit Fehlermeldung.
@@ -602,6 +602,12 @@ der Download gerade auf den Strom, endete er nie, und jeder weitere Versuch für
    geladen. Jetzt gibt es je Auswahl einen neuen Versuch.
 4. **Hängende Verbindung:** Die Zeichnung wartete bis zu zwei Minuten (60 s je Quelle), nach „Abbrechen“ bei der nächsten
    Einstellung erneut. Jetzt sind es 8 s je Quelle, und ein Abbruch von Hand zählt als Fehlversuch.
+5. **Beschädigte Schriftdatei:** Eine leere oder abgeschnittene Datei galt als installiert, die Schrift ließ sich erst nach
+   „Entfernen“ wieder nutzen. Jetzt wird sie beim Lesen per SHA-256 geprüft und bei Bedarf neu geladen.
+6. **Offene Verbindung nach Schreibfehler:** Der Download wurde gemeldet, aber nicht beendet; betraf auch KI-Modelle. Jetzt
+   wird die Verbindung bei jedem Fehler geschlossen.
+7. **Veralteter Stand bei PC und Handy:** Am einen Gerät geladene oder entfernte Schriften zeigte das andere erst nach einem
+   Neustart. Jetzt bekommen beide die Änderung sofort, eine Zeichnung ohne ihre Schrift wird neu gezeichnet.
 
 ## Geprüft, kein Problem
 

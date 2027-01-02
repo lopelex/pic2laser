@@ -6930,8 +6930,7 @@ function loadFont(id) {
       if (fontCache.get(id) !== p) return; // inzwischen entfernt
       fontErrors.delete(id);
       if (!fontsAvailable.has(id)) { fontsAvailable.add(id); renderFonts(); }
-      redrawForFonts();
-      if (testSheet.font === id && testFontTry?.failed && $('#test-dialog').open) { testFontTry = null; renderTestSheet(); }
+      useNewFonts();
     }, () => { if (fontCache.get(id) === p) fontCache.delete(id); });
   }
   return fontCache.get(id);
@@ -6941,6 +6940,12 @@ function loadFont(id) {
 function redrawForFonts() {
   if (!state.source || state.processing || state.settings.mode !== 'art') return; // runProcess fragt nach einem neuen Ergebnis selbst
   if (state.baseResult?.fontsMissing?.some((id) => fontsAvailable.has(id) && !fontErrors.has(id))) scheduleProcess(0);
+}
+
+/** Nach dem Laden einer Schrift: Zeichnung und offene Testvorlage, denen sie gefehlt hat, neu zeichnen. */
+function useNewFonts() {
+  redrawForFonts();
+  if (testFontTry?.failed && fontsAvailable.has(testSheet.font) && $('#test-dialog').open) { testFontTry = null; renderTestSheet(); }
 }
 
 /** Zusätzliche Schriften, die die Zeichnung braucht. */
@@ -6970,14 +6975,17 @@ async function artFonts(s) {
 }
 
 async function refreshFonts() {
-  let list = [];
-  try { list = await window.api.fonts.status(); } catch { /* dann gelten alle als nicht geladen */ }
-  setFontStatus(list);
+  try { setFontStatus(await window.api.fonts.status()); } catch { renderFonts(); /* z. B. Handy ohne Verbindung: letzter Stand */ }
 }
+/** Status übernehmen – auch, wenn die Schrift an einem anderen Gerät geladen oder entfernt wurde. */
 function setFontStatus(list) {
+  const before = new Set(fontsAvailable);
   fontsAvailable.clear();
   for (const f of list) if (f.available) fontsAvailable.add(f.id);
+  for (const id of before) if (!fontsAvailable.has(id)) fontCache.delete(id);
+  for (const id of fontsAvailable) if (!before.has(id)) fontErrors.delete(id);
   renderFonts();
+  useNewFonts();
 }
 
 /** In den Auswahllisten zeigen, welche Schriften noch geladen werden müssen. */
@@ -7043,9 +7051,7 @@ function fontRow(f) {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
-        const list = await window.api.fonts.remove(f.id);
-        fontCache.delete(f.id);
-        setFontStatus(list);
+        setFontStatus(await window.api.fonts.remove(f.id));
       } catch (err) {
         btn.disabled = false;
         toast(`Schrift konnte nicht entfernt werden: ${cleanError(err)}`, true);
@@ -7075,7 +7081,7 @@ function fontRow(f) {
 
 function openFontsDialog() {
   $('#fonts-dialog').showModal();
-  renderFonts();
+  refreshFonts();
 }
 
 function bindFontsDialog() {
@@ -10640,6 +10646,7 @@ refreshPerf();
 bindWebShare();
 bindFullscreen();
 window.api.history.onChanged?.(onHistoryChanged);
+window.api.fonts.onChanged?.(setFontStatus);
 bindMobileTabs();
 bindUpdates();
 $('#img-original').addEventListener('load', renderMarkers);
