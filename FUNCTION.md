@@ -1090,6 +1090,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   frühestens nach 30 s, auch nach „Abbrechen“. Eine Quelle, die 8 s lang nichts schickt, gilt als nicht erreichbar.
   Testvorlagen zeigen dann nur die Vorschau in der mitgelieferten Schrift, Speichern und Senden brechen
   mit einer Meldung ab. Wird die Schrift später geladen, zeichnet die App neu. „Abbrechen“ stoppt auch Schrift-Downloads.
+- **Beschädigte Dateien** (Größe im Status, SHA-256 beim Lesen geprüft) werden beim nächsten Gebrauch neu geladen.
+- **PC und Handy** zeigen denselben Stand: Nach Laden und Entfernen geht `fonts-changed` an Fenster und Handy.
 - **Gelesen** werden die SVG-Schriften in `fonts.js` (`Fonts.parse`), gemessen in Versalhöhen. Kerning und Ligaturen werden
   nicht ausgewertet, Zeichen, die es in der Schrift nicht gibt, entfallen.
 

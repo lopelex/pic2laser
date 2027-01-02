@@ -535,6 +535,7 @@
       status: () => call('font-status'),
       load: (id) => call('font-load', id),
       remove: (id) => call('font-remove', id),
+      onChanged: (cb) => on('fonts-changed', cb),
     },
     openImage,
     cameraAccess: async () => true,
