@@ -98,7 +98,7 @@ Beim ersten Start erklärt eine **Einführungstour** diesen Ablauf. Dieses Handb
 | **An LightBurn** | fügt das Ergebnis ins offene LightBurn-Projekt ein (Strg/Cmd+L). |
 | **Exportieren** | speichert alle gewählten Formate (Strg/Cmd+E). |
 | **Historie** | blendet die Historie-Spalte ein und aus. Solange die Historie leer ist, bleibt die Spalte eingeklappt; der erste Eintrag blendet sie ein. |
-| **⚙ (Zahnrad)** | Menü mit **KI-Modelle…** (Modelle laden und entfernen), **Leistung…** (GPU und Cache), **Testvorlagen…** (Ausrichtung und Linienabstand) und **Handy-Zugriff…**. |
+| **⚙ (Zahnrad)** | Menü mit **KI-Modelle…** (Modelle laden und entfernen), **Schriften…** (weitere Strichschriften), **Leistung…** (GPU und Cache), **Testvorlagen…** (Ausrichtung und Linienabstand) und **Handy-Zugriff…**. |
 | **?** | Hilfe: öffnet dieses Handbuch (wie F1); darin „Tour starten“ für die Einführungstour. |
 
 Die Knöpfe tragen ein Icon vor der Beschriftung. In schmalen Fenstern (unter ca. 1100 px) bleiben nur die
@@ -526,10 +526,10 @@ Flecken vom Hintergrund.
 - Beim Sticken gilt die Breite für das **gestickte Motiv** ohne Rand und Hintergrund (siehe
   [Abschnitt 7](#7-sticken)).
 
-### KI-Modelle und Leistung
+### KI-Modelle, Schriften und Leistung
 
-Stehen nicht in der Seitenleiste, sondern im Menü hinter dem **Zahnrad (⚙)** oben rechts: **KI-Modelle…**
-und **Leistung…**, jeweils mit kurzem Stand (installierte Modelle, GPU und Cache) – siehe
+Stehen nicht in der Seitenleiste, sondern im Menü hinter dem **Zahnrad (⚙)** oben rechts: **KI-Modelle…**,
+**Schriften…** und **Leistung…**, jeweils mit kurzem Stand (installierte Modelle und Schriften, GPU und Cache) – siehe
 [Dialoge](#10-dialoge).
 
 ---
@@ -591,6 +591,10 @@ So gehst du vor:
   rechnen damit aus, wie viel sie zeichnen müssen.
 - **Weiß lassen** hält helle Stellen frei, **Kontrast automatisch strecken** nutzt den vollen Umfang.
   **Neu würfeln** ändert den **Zufallswert** und damit die Verteilung; gleicher Wert = gleiche Zeichnung.
+- **Schrift** (Stile *Buchstabenzeilen* und *Buchstaben*): neben der mitgelieferten Schrift, die nur Großbuchstaben kennt,
+  stehen 31 weitere zur Wahl, auch mit Kleinbuchstaben. Steht „Download“ dahinter, lädt Pic2Laser die Schrift bei der Auswahl
+  einmalig. **Schriften ansehen…** zeigt Schriftproben. Breite Schriften werden kleiner gezeichnet, damit die Zeichen in ihr
+  Feld passen; bei Bedarf *Zeichengröße* erhöhen.
 - **SVG-Zeichnung** braucht eine SVG-Datei als Bild. Umrisse und Schraffur kommen direkt aus den Pfaden, je Farbe
   eine Ebene. Was eine andere Form verdeckt, wird weggelassen. Text vorher in Pfade umwandeln; eingebettete Bilder,
   Masken und Beschnittpfade werden nicht übernommen. Geht nicht zusammen mit *Verzerrung korrigieren*.
@@ -951,6 +955,18 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
 - Unten: Arbeitsspeicher und Leistungsstufe dieses Rechners. Ein Warnhinweis erscheint, wenn ein Modell
   mehr Speicher braucht als frei ist.
 
+### Schriften
+
+Öffnen über **⚙ → Schriften…** oben rechts oder mit **Schriften ansehen…** neben einer Schriftauswahl.
+
+- 31 Strichschriften in den Gruppen Schlicht, Handschrift, Schreibschrift, Serifen, Fraktur & Zier, jede mit Schriftprobe,
+  Lizenz und Größe (30–120 KB). Die Buchstaben bestehen aus Linien statt Umrissen, der Laser fährt sie direkt nach.
+- **Laden** bzw. **Entfernen** je Schrift. Geladene Schriften funktionieren danach ohne Internet.
+- Verwendet werden sie in den Zeichenstilen *Buchstabenzeilen* und *Buchstaben* und in den Testvorlagen. Fehlt dort eine
+  gewählte Schrift (z. B. aus einem Preset), lädt Pic2Laser sie von selbst. Klappt das nicht, zeichnet die Zeichnung mit der
+  mitgelieferten; Testvorlagen lassen sich erst speichern, wenn die Schrift geladen oder eine andere gewählt ist.
+- Alle Schriften sind auch für gewerbliche Gravuren frei.
+
 ### Leistung
 
 Öffnen über **⚙ → Leistung…** oben rechts.
@@ -969,6 +985,7 @@ Steppstich, der Satin wäre dort schmaler als der Faden. Statt einer Datei ersch
   richtig liegt und die Maße stimmen. Einstellbar: Größe, Schrifthöhe, Länge der Marken, Rahmen.
 - **Linienabstand** – Felder mit wachsendem Abstand der Linien und dem Wert darunter. Das hellste Feld, das auf deinem
   Material noch gleichmäßig aussieht, liefert den passenden Linienabstand (DPI = 25,4 / Abstand in mm).
+- **Schrift** für Beschriftung und Zahlen; weitere lädt Pic2Laser bei der Auswahl (siehe [Schriften](#schriften)).
 - **Leistung** und **Tempo** gelten nur für den G-Code; Lasermodus, S-Wert und Nullpunkt kommen aus dem Abschnitt G-Code.
 - **SVG speichern**, **G-Code speichern** oder **An LightBurn**. Die Werte bleiben gespeichert.
 

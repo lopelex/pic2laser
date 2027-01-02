@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI, Perspective, Art, Gcode, SvgGeo, TestSheet, qrcode */
+/* global Processing, Encoders, Segmentation, AI, Perspective, Art, Fonts, FontPreviews, Gcode, SvgGeo, TestSheet, qrcode */
 
 // Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
 // kein Drag & Drop nach außen, Export als Download
@@ -769,7 +769,7 @@ function refreshStages() {
   refreshStagesAll();
 }
 
-/** Zahnrad oben rechts: KI-Modelle und Leistung. */
+/** Zahnrad oben rechts: KI-Modelle, Schriften, Leistung … */
 function bindAppMenu() {
   const btn = $('#btn-app-menu');
   const menu = $('#app-menu');
@@ -2698,6 +2698,8 @@ function planSteps(s) {
     add('contour', 'Motivkontur', `seg:ai`, 1, SEG_SEED_MS.ai, KEYS.seg('ai', up));
   }
 
+  if (s.mode === 'art' && artFontIds(s).some((id) => !fontsAvailable.has(id))) add('font', 'Schrift laden', 'font', 1, 1500);
+
   const out = Processing.targetSize(src.w, src.h, s);
   const mp = (out.w * out.h) / 1e6;
   const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : s.mode === 'art' ? `:${s.artCombine}:${s.artStyle}${artFormOn(s) ? ':form' : ''}` : '';
@@ -2828,6 +2830,12 @@ async function runProcess() {
       if (stale()) return;
     }
 
+    // Zeichnung: geladene Schriften der Buchstaben-Stile (nur in s, nicht in den gespeicherten Einstellungen)
+    if (s.mode === 'art') {
+      s.artFonts = await Run.track('font', artFonts(s));
+      if (stale()) return;
+    }
+
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
     let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits, artLayers, artNote } =
       await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit), svgShapes(s), maps));
@@ -2900,6 +2908,7 @@ async function runProcess() {
       w, h, bits, gray8, alpha8, rgba8, svg, widthMm, heightMm, dpi, mode: s.mode,
       colorLayers: colorLayers || null, // Modus Farben: Ebenen für die Farbliste
       artNote: artNote || '', // Hinweis des Zeichenstils
+      fontsMissing: s.mode === 'art' ? artFontIds(s).filter((id) => !s.artFonts[id]) : [], // nicht ladbare Schriften
       emb: embSource({ mode: s.mode, colors, fillPath, stroke, layers, outline, outlineOnly: !!(s.outline && s.outlineOnly), mmPerPx }),
       // Relief: eigene Option „Weißen Hintergrund transparent“ (gilt für PNG/SVG)
       transparent: s.mode === 'relief' ? !!alpha8 : s.transparent,
@@ -2941,6 +2950,7 @@ async function runProcess() {
       setBusy(false);
       state.processing = false;
       Run.stop();
+      redrawForFonts();
       refreshPerf(); // GPU/CPU je Modell und Cache-Größe aktualisieren
     }
   }
@@ -6899,6 +6909,173 @@ function bindModelsDialog() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Zusätzliche Schriften                                              */
+/* ------------------------------------------------------------------ */
+
+const fontsAvailable = new Set(); // ids der heruntergeladenen Schriften
+const fontsLoading = new Set(); // ids, die der Dialog gerade lädt
+const fontCache = new Map(); // id -> Promise<Map> (Fonts.parse)
+const fontErrors = new Map(); // id -> { at }: für die Zeichnung fehlgeschlagen
+const fmtKB = (b) => `${Math.round(b / 1000)} KB`;
+
+/** Gelesene Schrift; fehlt die Datei, lädt der Hauptprozess sie zuerst herunter. */
+function loadFont(id) {
+  if (!fontCache.has(id)) {
+    const p = window.api.fonts.load(id).then((svg) => Fonts.parse(svg));
+    fontCache.set(id, p);
+    p.then(() => {
+      if (fontCache.get(id) !== p) return; // inzwischen entfernt
+      fontErrors.delete(id);
+      if (!fontsAvailable.has(id)) { fontsAvailable.add(id); renderFonts(); }
+      redrawForFonts();
+      if (testSheet.font === id && testFontTry?.failed && $('#test-dialog').open) { testFontTry = null; renderTestSheet(); }
+    }, () => { if (fontCache.get(id) === p) fontCache.delete(id); });
+  }
+  return fontCache.get(id);
+}
+
+/** Wurde eine Schrift, die der letzten Zeichnung gefehlt hat, inzwischen geladen? Dann neu zeichnen. */
+function redrawForFonts() {
+  if (!state.source || state.processing || state.settings.mode !== 'art') return; // runProcess fragt am Ende selbst
+  if (state.baseResult?.fontsMissing?.some((id) => fontsAvailable.has(id) && !fontErrors.has(id))) scheduleProcess(0);
+}
+
+/** Zusätzliche Schriften, die die Zeichnung braucht. */
+const artFontIds = (s) => Art.fontsOf(artSlots(s), s.artParams, s.artUse);
+
+/** Schriften für die Zeichnung: { [id]: gelesene Schrift }. Was nicht geladen werden kann, fehlt (Hinweis unter dem Stil). */
+async function artFonts(s) {
+  const out = {};
+  await Promise.all(artFontIds(s).map(async (id) => {
+    const last = fontErrors.get(id);
+    if (last && performance.now() - last.at < 30000) { Run.skip('font'); return; } // ohne Netz nicht bei jeder Reglerbewegung neu versuchen
+    try {
+      out[id] = await loadFont(id);
+    } catch (err) {
+      if (isCancelled(err)) throw err; // z. B. vom Handy aus abgebrochen: runProcess startet neu
+      Run.skip('font');
+      fontErrors.set(id, { at: performance.now() });
+      toast(`Schrift „${Fonts.get(id).name}“ konnte nicht geladen werden: ${cleanError(err)}`, true);
+    }
+  }));
+  return out;
+}
+
+async function refreshFonts() {
+  let list = [];
+  try { list = await window.api.fonts.status(); } catch { /* dann gelten alle als nicht geladen */ }
+  setFontStatus(list);
+}
+function setFontStatus(list) {
+  fontsAvailable.clear();
+  for (const f of list) if (f.available) fontsAvailable.add(f.id);
+  renderFonts();
+}
+
+/** In den Auswahllisten zeigen, welche Schriften noch geladen werden müssen. */
+function markFontOptions() {
+  for (const o of $$('select[data-fonts] option')) {
+    const f = Fonts.get(o.value);
+    if (f) o.textContent = fontsAvailable.has(f.id) ? f.name : `${f.name} (Download ${fmtKB(f.size)})`;
+  }
+}
+
+function renderFonts() {
+  markFontOptions();
+  const used = Fonts.LIST.filter((f) => fontsAvailable.has(f.id));
+  const summary = `${used.length} von ${Fonts.LIST.length} zusätzlichen Schriften installiert${used.length ? ` (${fmtKB(used.reduce((n, f) => n + f.size, 0))})` : ''}`;
+  $('#fonts-summary').textContent = summary;
+  $('#fonts-dialog-summary').textContent = summary;
+  if (!$('#fonts-dialog').open) return;
+  const root = $('#font-list');
+  root.replaceChildren();
+  for (const title of new Set(Fonts.LIST.map((f) => f.group))) {
+    const sec = document.createElement('section');
+    sec.className = 'model-group';
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const ul = document.createElement('ul');
+    ul.className = 'model-list';
+    ul.append(...Fonts.LIST.filter((f) => f.group === title).map(fontRow));
+    sec.append(h, ul);
+    root.append(sec);
+  }
+}
+
+function fontRow(f) {
+  const li = document.createElement('li'), have = fontsAvailable.has(f.id), loading = fontsLoading.has(f.id);
+  li.className = 'model-row' + (have ? ' is-installed' : '');
+  const info = document.createElement('div'), name = document.createElement('div'), meta = document.createElement('div');
+  info.className = 'model-info';
+  name.className = 'model-name';
+  name.textContent = f.name;
+  meta.className = 'model-meta';
+  meta.textContent = `Lizenz ${f.license === 'Hershey' ? 'Hershey (frei)' : f.license} · nach ${f.from} · ${fmtKB(f.size)}`;
+  const [w, hgt, d] = FontPreviews[f.id];
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('class', 'font-sample');
+  svg.setAttribute('viewBox', `-2 -2 ${w + 4} ${hgt + 4}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Schriftprobe ${f.name}`);
+  path.setAttribute('d', d);
+  svg.append(path);
+  info.append(name, svg, meta);
+
+  const actions = document.createElement('div'), btn = document.createElement('button');
+  actions.className = 'model-actions';
+  btn.type = 'button';
+  btn.className = 'btn btn-small';
+  if (have) {
+    const badge = document.createElement('span');
+    badge.className = 'model-badge ok';
+    badge.textContent = 'installiert';
+    actions.append(badge);
+    btn.classList.add('btn-ghost');
+    btn.textContent = 'Entfernen';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const list = await window.api.fonts.remove(f.id);
+        fontCache.delete(f.id);
+        setFontStatus(list);
+      } catch (err) {
+        btn.disabled = false;
+        toast(`Schrift konnte nicht entfernt werden: ${cleanError(err)}`, true);
+      }
+    });
+  } else {
+    btn.textContent = loading ? 'Lädt …' : 'Laden';
+    btn.disabled = loading;
+    btn.addEventListener('click', async () => {
+      fontsLoading.add(f.id);
+      renderFonts();
+      try {
+        await loadFont(f.id);
+        toast(`Schrift „${f.name}“ installiert`);
+      } catch (err) {
+        if (!isCancelled(err)) toast(`Download fehlgeschlagen: ${cleanError(err)}`, true);
+      } finally {
+        fontsLoading.delete(f.id);
+        renderFonts();
+      }
+    });
+  }
+  actions.append(btn);
+  li.append(info, actions);
+  return li;
+}
+
+function openFontsDialog() {
+  $('#fonts-dialog').showModal();
+  renderFonts();
+}
+
+function bindFontsDialog() {
+  $('#btn-fonts').addEventListener('click', openFontsDialog);
+  $('#test-dialog .btn-fonts-open').addEventListener('click', openFontsDialog);
+}
+
+/* ------------------------------------------------------------------ */
 /* Webcam-Aufnahme                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -9253,6 +9430,15 @@ function setArtParam(id, q, v) {
   setSetting('artParams', all);
 }
 
+/** Einträge [Wert, Name, Gruppe?] in eine Auswahlliste schreiben. */
+function fillOptions(select, options) {
+  let group = null;
+  for (const [v, name, label] of options) {
+    if (label && group?.label !== label) { group = document.createElement('optgroup'); group.label = label; select.append(group); }
+    (label ? group : select).append(new Option(name, v));
+  }
+}
+
 /** Bedienelement eines Reglers (Aufbau wie in index.html, damit Aussehen und −/+-Knöpfe gleich sind); change(Wert). */
 function paramControl(q, change) {
   const label = document.createElement('label');
@@ -9287,7 +9473,7 @@ function paramControl(q, change) {
     label.className = 'field';
     text.textContent = q.label;
     input = document.createElement(q.type === 'sel' ? 'select' : 'input');
-    if (q.type === 'sel') for (const [v, name] of q.options) input.append(new Option(name, v));
+    if (q.type === 'sel') fillOptions(input, q.options);
     else { input.type = 'text'; input.maxLength = 200; }
     label.append(text, input);
     input.addEventListener('change', () => change(input.value));
@@ -9373,6 +9559,15 @@ function syncArtUi() {
         const c = paramControl(q, (v) => setArtParam(Art.paramKey(id, use), q, v));
         c.dataset.param = q.key;
         part.append(c);
+        if (q.key === 'font') {
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'btn btn-small btn-fonts-open';
+          more.textContent = 'Schriften ansehen…';
+          more.addEventListener('click', openFontsDialog);
+          c.querySelector('select').dataset.fonts = '';
+          part.append(more);
+        }
       }
       const reset = document.createElement('button');
       reset.type = 'button';
@@ -9387,6 +9582,7 @@ function syncArtUi() {
       part.append(reset);
       host.append(part);
     }
+    markFontOptions(); // findet nur Auswahllisten, die schon im Dokument stehen
   }
   for (const part of host.children) {
     const st = Art.style(part.dataset.style), p = Art.paramsOf(st.id, s.artParams, use);
@@ -9599,17 +9795,45 @@ function bindGcode() {
 
 const TEST_KEY = 'pic2laser.testsheet';
 const TEST_DEFAULTS = {
-  kind: 'align', title: 'Ausrichtung', w: 100, h: 60, text: 4.5, mark: 9, border: true,
+  font: '', kind: 'align', title: 'Ausrichtung', w: 100, h: 60, text: 4.5, mark: 9, border: true,
   title2: 'Linienabstand', from: 0.05, to: 0.25, count: 7, cols: 7, size: 10, gapX: 3, gapY: 4, label: 2.2,
   power: 30, speed: 1500, stroke: 0.1,
 };
 const testSheet = (() => { try { return { ...TEST_DEFAULTS, ...JSON.parse(localStorage.getItem(TEST_KEY) || '{}') }; } catch { return { ...TEST_DEFAULTS }; } })();
 
+if (testSheet.font && !Fonts.has(testSheet.font)) testSheet.font = ''; // z. B. aus einer neueren Version
+
+let testFont = null; // { id, glyphs } – geladene Schrift der Testvorlagen
+let testFontTry = null; // { id, failed } – letzter Ladeversuch für die Vorschau
+const testFontReady = () => !testSheet.font || testFont?.id === testSheet.font;
+
+/** Gewählte Schrift bereitstellen. Geht das nicht: Fehler – ausgegeben wird nie in einer anderen Schrift. */
+async function ensureTestFont() {
+  while (!testFontReady()) {
+    const id = testSheet.font;
+    try {
+      testFont = { id, glyphs: await loadFont(id) };
+    } catch (err) {
+      if (testSheet.font === id) throw new Error(`Schrift „${Fonts.get(id).name}“ konnte nicht geladen werden${isCancelled(err) ? ' (abgebrochen)' : `: ${cleanError(err)}`}`);
+    }
+  }
+}
+
+/** Schrift für die Vorschau laden – je Auswahl und Öffnen des Dialogs ein Versuch, die Auswahl bleibt erhalten. */
+function loadTestFont() {
+  if (testFontReady() || testFontTry?.id === testSheet.font) return;
+  const mine = testFontTry = { id: testSheet.font, failed: false };
+  ensureTestFont().catch((err) => {
+    mine.failed = true;
+    if (testFontTry === mine) toast(err.message, true);
+  }).then(renderTestSheet);
+}
+
 function testSheetLines() {
-  const t = testSheet;
+  const t = testSheet, font = t.font && testFontReady() ? testFont.glyphs : null;
   return t.kind === 'align'
-    ? TestSheet.alignment({ w: t.w, h: t.h, title: t.title, text: t.text, mark: t.mark, border: t.border })
-    : TestSheet.spacing({ from: t.from, to: t.to, count: t.count, cols: t.cols, size: t.size, gapX: t.gapX, gapY: t.gapY, title: t.title2, label: t.label });
+    ? TestSheet.alignment({ w: t.w, h: t.h, title: t.title, text: t.text, mark: t.mark, border: t.border, font })
+    : TestSheet.spacing({ from: t.from, to: t.to, count: t.count, cols: t.cols, size: t.size, gapX: t.gapX, gapY: t.gapY, title: t.title2, label: t.label, font });
 }
 
 function testSheetSvg(r, margin = 0) {
@@ -9632,13 +9856,14 @@ function renderTestSheet() {
     if (document.activeElement === el && el.type !== 'checkbox') continue;
     if (el.type === 'checkbox') el.checked = !!t[el.dataset.test]; else el.value = t[el.dataset.test];
   }
+  loadTestFont(); // bis dahin zeigt die Vorschau die mitgelieferte
   const r = testSheetLines();
   if (testSheetUrl) URL.revokeObjectURL(testSheetUrl);
   testSheetUrl = URL.createObjectURL(new Blob([testSheetSvg(r, Math.max(r.w, r.h) * 0.03)], { type: 'image/svg+xml' }));
   $('#test-preview').src = testSheetUrl;
   const mm = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
   const { stats } = testSheetGcode(r);
-  $('#test-info').textContent = `${mm(r.w)} × ${mm(r.h)} mm · Laserzeit grob ${fmtMinutes(stats.seconds)}${r.steps ? ` · Abstände ${r.steps.map((v) => String(round3(v)).replace('.', ',')).join(' / ')} mm` : ''}`;
+  $('#test-info').textContent = `${mm(r.w)} × ${mm(r.h)} mm · Laserzeit grob ${fmtMinutes(stats.seconds)}${r.steps ? ` · Abstände ${r.steps.map((v) => String(round3(v)).replace('.', ',')).join(' / ')} mm` : ''}${testFontReady() ? '' : ` · Schrift „${Fonts.get(t.font).name}“ ${testFontTry?.failed ? 'nicht geladen, Vorschau in der mitgelieferten' : 'wird geladen …'}`}`;
 }
 
 function testSheetGcode(r) {
@@ -9649,8 +9874,10 @@ function testSheetGcode(r) {
 
 function bindTestSheets() {
   const dlg = $('#test-dialog');
+  fillOptions($('#test-font'), Fonts.OPTIONS);
+  $('#test-font').dataset.fonts = '';
   const save = () => { try { localStorage.setItem(TEST_KEY, JSON.stringify(testSheet)); } catch { /* nur Komfort */ } renderTestSheet(); };
-  $('#btn-test').addEventListener('click', () => { renderTestSheet(); dlg.showModal(); });
+  $('#btn-test').addEventListener('click', () => { testFontTry = null; renderTestSheet(); dlg.showModal(); });
   for (const b of $$('#test-kind button')) b.addEventListener('click', () => { testSheet.kind = b.dataset.value; save(); });
   for (const el of dlg.querySelectorAll('[data-test]')) {
     el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
@@ -9668,6 +9895,7 @@ function bindTestSheets() {
   const fileName = () => (testSheet.kind === 'align' ? 'Ausrichtungstest' : 'Linienabstandstest');
   const run = async (fn) => { try { await fn(); } catch (err) { toast(`Testvorlage fehlgeschlagen: ${cleanError(err)}`, true); } };
   const exportAs = (ext) => run(async () => {
+    await ensureTestFont();
     const r = testSheetLines();
     const written = await window.api.exportFiles({ baseName: fileName(), files: [{ ext, data: ext === 'svg' ? testSheetSvg(r) : testSheetGcode(r).text }] });
     if (written) toast(WEB ? `${written[0]} heruntergeladen` : 'Testvorlage gespeichert', false, WEB ? null : { label: 'Im Ordner zeigen', action: () => window.api.showInFolder(written[0]) });
@@ -9675,6 +9903,7 @@ function bindTestSheets() {
   $('#btn-test-svg').addEventListener('click', () => exportAs('svg'));
   $('#btn-test-gcode').addEventListener('click', () => exportAs('gcode'));
   $('#btn-test-lightburn').addEventListener('click', () => run(async () => {
+    await ensureTestFont();
     const res = await window.api.lightburnSend({ baseName: fileName(), files: [{ ext: 'svg', data: testSheetSvg(testSheetLines()) }] });
     toast(res.ok ? 'Testvorlage an LightBurn gesendet' : res.message, !res.ok);
   }));
@@ -10381,6 +10610,7 @@ bindStages();
 bindAppMenu();
 fillArtStyles(); // vor bindControls: die Auswahl braucht ihre Einträge
 bindModelsDialog();
+bindFontsDialog();
 bindDialogs();
 bindEmbDialog();
 bindCameraDialog();
@@ -10422,6 +10652,7 @@ syncControls();
 setZoomValue(1);
 refreshHistory();
 refreshSystem().then(renderModels);
+refreshFonts();
 refreshModels();
 refreshPresets();
 bindTour();

@@ -531,6 +531,11 @@
       run: (id, feeds, outputs) => call('model-run', id, feeds, outputs),
       onProgress: (cb) => on('model-progress', cb),
     },
+    fonts: {
+      status: () => call('font-status'),
+      load: (id) => call('font-load', id),
+      remove: (id) => call('font-remove', id),
+    },
     openImage,
     cameraAccess: async () => true,
     exportFiles: async (payload) => exportFiles(payload),

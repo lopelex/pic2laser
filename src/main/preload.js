@@ -50,6 +50,12 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('model-progress', handler);
     },
   },
+  // zusätzliche Strichschriften; load: lädt sie bei Bedarf herunter und liefert die SVG-Schrift als Text
+  fonts: {
+    status: () => ipcRenderer.invoke('font-status'),
+    load: (id) => ipcRenderer.invoke('font-load', id),
+    remove: (id) => ipcRenderer.invoke('font-remove', id),
+  },
   openImage: () => ipcRenderer.invoke('open-image'),
   cameraAccess: () => ipcRenderer.invoke('camera-access'),
   exportFiles: (payload) => ipcRenderer.invoke('export-files', payload),

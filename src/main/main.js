@@ -6,6 +6,7 @@ const fs = require('fs/promises');
 const crypto = require('crypto');
 
 const models = require('./models');
+const fonts = require('./fonts');
 const lightburn = require('./lightburn');
 const updater = require('./updater');
 const prefs = require('./prefs');
@@ -188,6 +189,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     crashedGpuModel = models.recoverFromGpuCrash();
     models.cleanupPartials();
+    fonts.cleanupPartials();
     cleanupHistoryTmp();
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
     createWindow();
@@ -358,11 +360,12 @@ ipc.handle('trace', (e, image, params, lane) => {
   return (Object.hasOwn(set, lane) ? set[lane] : set.fill).trace(image, params || {});
 });
 
-// „Abbrechen“: Vektorisierung (nur die des eigenen Geräts), KI-Berechnungen und Modell-Downloads stoppen.
+// „Abbrechen“: Vektorisierung (nur die des eigenen Geräts), KI-Berechnungen und Downloads (Modelle, Schriften) stoppen.
 // Der KI-Prozess ist für Fenster und Handy derselbe – dort trifft „Abbrechen“ beide.
 ipc.handle('cancel-all', (e) => {
   for (const t of Object.values(tracersFor(e))) t.cancel();
   models.cancelAll();
+  fonts.cancelAll();
   return true;
 });
 
@@ -411,6 +414,9 @@ ipc.handle('presets-delete', async (_e, name) => {
 
 /* KI-Modelle (Freistellen, Strichzeichnung, Vergrößerung, Tiefenkarte) */
 models.register(ipc);
+
+/* Zusätzliche Strichschriften */
+fonts.register(ipc);
 
 /* ------------------------------------------------------------------ */
 /* Dateien öffnen / exportieren                                       */

@@ -34,7 +34,7 @@
       <button id="btn-lightburn" aria-label="An LightBurn" class="btn" disabled title="Ergebnis ins offene LightBurn-Projekt einfügen (Strg/Cmd+L). LightBurn muss geöffnet sein."><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v6"/><path d="M9 9h6l-1 4h-4z"/><path d="M12 13v3"/><path d="M5 20h14"/><path d="M8 17.5l-2 1M16 17.5l2 1"/></svg><span class="btn-label">An LightBurn</span></button>
       <button id="btn-export" aria-label="Exportieren" class="btn btn-primary" disabled title="Alle gewählten Formate speichern (Strg/Cmd+E)"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg><span class="btn-label">Exportieren</span></button>
       <button id="btn-toggle-history" aria-label="Historie" class="btn btn-ghost" title="Historie ein-/ausblenden"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="btn-label">Historie</span></button>
-      <button id="btn-app-menu" class="btn btn-ghost btn-icon-only" title="Einstellungen: KI-Modelle und Leistung" aria-label="Einstellungen" aria-haspopup="menu" aria-expanded="false"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button id="btn-app-menu" class="btn btn-ghost btn-icon-only" title="Einstellungen: KI-Modelle, Schriften und Leistung" aria-label="Einstellungen" aria-haspopup="menu" aria-expanded="false"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button id="btn-help" class="btn btn-ghost btn-help" title="Hilfe: Handbuch mit allen Funktionen, Dialogen und Tastenkürzeln (F1) – dort auch die Einführungstour" aria-label="Hilfe öffnen">?</button>
     </div>
   </header>
@@ -45,6 +45,10 @@
       <span class="menu-title">KI-Modelle…</span>
       <span class="menu-sub" id="models-summary"></span>
       <span class="menu-sub" id="system-info" hidden></span>
+    </button>
+    <button class="menu-item" id="btn-fonts" role="menuitem" title="Zusätzliche Strichschriften ansehen, laden und entfernen">
+      <span class="menu-title">Schriften…</span>
+      <span class="menu-sub" id="fonts-summary"></span>
     </button>
     <button class="menu-item" id="btn-perf" role="menuitem" title="GPU-Beschleunigung und KI-Cache einstellen">
       <span class="menu-title">Leistung…</span>
@@ -1246,6 +1250,25 @@
     </div>
   </dialog>
 
+  <!-- Zusätzliche Schriften verwalten -->
+  <dialog class="dialog" id="fonts-dialog" aria-labelledby="fonts-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="fonts-title">Schriften</h2>
+        <p class="dialog-sub" id="fonts-dialog-summary"></p>
+      </div>
+      <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="model-groups" id="font-list"></div>
+    </div>
+    <div class="dialog-foot">
+      <p class="hint">Strichschriften für den Laser: Buchstaben aus Linien statt Umrissen. Wählbar in den Zeichenstilen
+        „Buchstabenzeilen“ und „Buchstaben“ und in den Testvorlagen. Wird dort eine fehlende Schrift gewählt, lädt Pic2Laser sie von selbst.</p>
+      <button class="btn" data-close>Schließen</button>
+    </div>
+  </dialog>
+
   <!-- Leistung: GPU & Cache -->
   <dialog class="dialog dialog-narrow" id="perf-dialog" aria-labelledby="perf-title">
     <div class="dialog-head">
@@ -1328,6 +1351,8 @@
               <label class="field" title="0 = ohne Zahlen"><span>Zahlen (mm)</span><input type="number" data-test="label" min="0" max="20" step="0.1" /></label>
             </div>
           </div>
+          <label class="field" title="Schrift der Beschriftung und der Zahlen; weitere werden bei der Auswahl einmalig geladen"><span>Schrift</span><select data-test="font" id="test-font"></select></label>
+          <button type="button" class="btn btn-small btn-fonts-open">Schriften ansehen…</button>
           <div class="row two">
             <label class="field"><span>Leistung (%)</span><input type="number" data-test="power" min="0" max="100" step="1" /></label>
             <label class="field"><span>Tempo (mm/min)</span><input type="number" data-test="speed" min="1" max="100000" step="10" /></label>
@@ -1542,6 +1567,8 @@
   <script src="embroidery.js"></script>
   <script src="filters.js"></script>
   <script src="linework.js"></script>
+  <script src="fonts.js"></script>
+  <script src="font-previews.js"></script>
   <script src="art.js"></script>
   <script src="gcode.js"></script>
   <script src="svg-geo.js"></script>
