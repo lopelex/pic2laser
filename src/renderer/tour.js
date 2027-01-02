@@ -709,6 +709,7 @@ const Tour = (() => {
       html: `<p><b>Zeichnung</b> verwandelt Fotos in Linien zum Lasern oder Sticken. Jeder der 43 Stile hat eigene Regler in mm.</p>
         <ul class="tour-list">
           <li><b>Stile kombinieren</b>: übereinander, nach Helligkeit oder nach einer Farbkarte</li>
+          <li><b>Striche folgen der Form</b> und <b>KI-Umrisse</b>: Schraffur um Gesicht und Körper wie im Kupferstich, dazu klare Konturen</li>
           <li><b>Ebenen nach Helligkeit</b>: dunkle Linien mit mehr, helle mit weniger Leistung lasern</li>
           <li><b>SVG-Zeichnung</b>: Umrisse und Schraffur direkt aus einer SVG-Datei</li>
           <li><b>Grundwerte für Garn</b>: gröbere Linien zum Sticken – stellen sich mit <b>Sticken</b> über den Presets von selbst ein</li>
