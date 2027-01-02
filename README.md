@@ -53,7 +53,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
   - *Zeichnung*: 43 Zeichenstile als offene Vektorlinien – Kritzelstriche, Schraffur, Fingerabdruck, Spiralen,
     Halbtonraster, Stippling, Dreiecksnetz, Einlinien-Bild, Kacheln … – mit eigenen Reglern in mm. Stile lassen sich
     übereinander, nach Helligkeit oder nach einer Farbkarte kombinieren, Linien nach Helligkeit auf bis zu sechs
-    Ebenen verteilen. *SVG-Zeichnung* übernimmt die Pfade einer SVG-Datei ohne Umweg über Pixel.
+    Ebenen verteilen. Auf Wunsch folgen die Striche der **Form** von Gesicht und Körper (KI-Tiefenkarte), und ein KI-Modell
+    zeichnet die **Umrisse** dazu. *SVG-Zeichnung* übernimmt die Pfade einer SVG-Datei ohne Umweg über Pixel.
     *Wellen (klassisch)* ist die Sinuswellen-Schattierung nach [img2laser](https://github.com/0not/img2laser), gerechnet in
     WebAssembly (Rust, `wasm/sine`). Jede Zeichnung lässt sich auch **sticken**: gröbere Grundwerte für Garn, Steppstich,
     je Ebene eine Garnfarbe
@@ -191,7 +192,7 @@ Alle Modelle laufen lokal und offline über onnxruntime (nativ, mit WebAssembly-
 | IS-Net | Freistellen: Motiv – präzise | Apache-2.0 | Download bei Bedarf (179 MB) |
 | BiRefNet lite | Freistellen: Motiv – beste Qualität | MIT | Download bei Bedarf (224 MB) |
 | BEN2 Base (int8-Gewichte von moonbox-dev) | Freistellen: Motiv – gut & sparsam, Himmel entfernen – Motiv geschützt | MIT | Download bei Bedarf (131 MB) |
-| Depth Anything V2 Small | Tiefenkarte (Relief) | Apache-2.0 | Download bei Bedarf (99 MB) |
+| Depth Anything V2 Small | Tiefenkarte (Relief; Zeichnung: Striche folgen der Form) | Apache-2.0 | Download bei Bedarf (99 MB) |
 | Depth Anything V2 Base (ONNX von onnx-community) | Tiefenkarte „fein“ (Relief) | **CC BY-NC 4.0** (nicht kommerziell) | Download bei Bedarf (389 MB) |
 | Depth Anything V2 Large (ONNX von onnx-community) | Tiefenkarte „sehr fein“ (Relief) | **CC BY-NC 4.0** (nicht kommerziell) | Download bei Bedarf (1,3 GB); fp32, da fp16 auf der CPU langsamer ist und mehr Speicher braucht |
 | CodeFormer (ONNX von FaceFusion) | Gesichter restaurieren, mit Regler „Treue zum Original“ | **S-Lab License 1.0** (nicht kommerziell) | Download bei Bedarf (377 MB) |

@@ -1799,15 +1799,8 @@ const Processing = (() => {
     };
   }
 
-  /**
-   * Ruhige Linien: Striche auf ihre Mittellinie reduzieren, Ausläufer und kurze Striche
-   * entfernen, die Mittellinien glätten und mit gleichmäßiger Breite (Median je Strich) neu zeichnen.
-   * smoothPx: Glättung (Gauß-Sigma entlang der Linie), minLenPx: kürzere Striche/Ausläufer entfallen.
-   */
-  function cleanLines(bits, w, h, smoothPx, minLenPx) {
-    const depth2 = backgroundDistance(bits, w, h, 64);
-    const sk = thin(bits, w, h);
-    let { paths, deg } = skeletonPaths(sk, w, h);
+  /** Ausläufer (ein Ende frei, anderes an einer Verzweigung) und kurze Einzelstriche aus den Linienzügen eines Skeletts entfernen. */
+  function pruneSkeleton(paths, deg, w, h, minLenPx) {
     const len = (pts) => {
       let L = 0;
       for (let k = 1; k < pts.length; k++) {
@@ -1817,7 +1810,6 @@ const Processing = (() => {
       }
       return L;
     };
-    // Ausläufer (ein Ende frei, anderes an einer Verzweigung) und kurze Einzelstriche entfernen
     for (let pass = 0; pass < 2; pass++) {
       const nodeUse = new Uint8Array(w * h); // Linienenden je Knoten (höchstens zwei je Nachbar)
       for (const p of paths) {
@@ -1836,6 +1828,37 @@ const Processing = (() => {
         return true;
       });
     }
+    return paths;
+  }
+
+  /** Mittellinien der Striche eines Binärbildes als Kanten zwischen Pixeln [a, b, a, b, …], ohne kurze Ausläufer. */
+  function centerEdges(bits, w, h, minLenPx) {
+    const { paths, deg } = skeletonPaths(thin(bits, w, h), w, h);
+    const e = [];
+    for (const { pts } of pruneSkeleton(paths, deg, w, h, minLenPx)) for (let k = 1; k < pts.length; k++) e.push(pts[k - 1], pts[k]);
+    // An Treppenstufen bilden drei Pixel ein Dreieck, das eine durchgehende Linie zerteilen würde: die Schräge
+    // entfällt, wenn es auch über Eck geht.
+    const key = (a, b) => (a < b ? a * n + b : b * n + a), n = w * h, have = new Set();
+    for (let i = 0; i < e.length; i += 2) have.add(key(e[i], e[i + 1]));
+    const out = [];
+    for (let i = 0; i < e.length; i += 2) {
+      const a = e[i], b = e[i + 1], dy = Math.round((b - a) / w), dx = b - a - dy * w;
+      if (dx && dy && [a + dx, a + dy * w].some((c) => have.has(key(a, c)) && have.has(key(c, b)))) continue;
+      out.push(a, b);
+    }
+    return out;
+  }
+
+  /**
+   * Ruhige Linien: Striche auf ihre Mittellinie reduzieren, Ausläufer und kurze Striche
+   * entfernen, die Mittellinien glätten und mit gleichmäßiger Breite (Median je Strich) neu zeichnen.
+   * smoothPx: Glättung (Gauß-Sigma entlang der Linie), minLenPx: kürzere Striche/Ausläufer entfallen.
+   */
+  function cleanLines(bits, w, h, smoothPx, minLenPx) {
+    const depth2 = backgroundDistance(bits, w, h, 64);
+    const sk = thin(bits, w, h);
+    let { paths, deg } = skeletonPaths(sk, w, h);
+    paths = pruneSkeleton(paths, deg, w, h, minLenPx);
 
     const out = new Uint8Array(w * h);
     const stamp = (x0, y0, x1, y1, r) => {
@@ -1909,5 +1932,7 @@ const Processing = (() => {
     return out;
   }
 
-  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, gaussBlur, thin, maskAlpha };
+  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, centerEdges, gaussBlur, thin, maskAlpha };
 })();
+
+if (typeof module !== 'undefined') module.exports = Processing;
