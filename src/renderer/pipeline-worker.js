@@ -1,13 +1,13 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective, Light, Linework, Art, Gcode, Filters */
+/* global Processing, Encoders, Segmentation, Sine, Colors, Perspective, Light, Linework, Art, Gcode, GcodeSim, Filters */
 
 /**
  * Web Worker für die rechenintensive Bildverarbeitung, damit die Oberfläche
  * während der Berechnung bedienbar bleibt.
  */
 importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'wasm/colors-wasm.js', 'colors.js', 'perspective.js', 'light.js',
-  'linework.js', 'fonts.js', 'vendor/delaunator.js', 'art.js', 'gcode.js', 'filters.js');
+  'linework.js', 'fonts.js', 'vendor/delaunator.js', 'art.js', 'gcode.js', 'gcode-sim.js', 'filters.js');
 
 /** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
 function bitmapData(bitmap, maxSide = 0) {
@@ -237,6 +237,12 @@ const handlers = {
   /** G-Code aus dem fertigen Ergebnis-SVG (siehe gcode.js). */
   async gcode(p) {
     return { result: await Gcode.fromSvg(p), transfer: [] };
+  },
+
+  /** Fertigen G-Code für die Laser-Simulation einlesen (siehe gcode-sim.js). */
+  async gcodeSim({ text, opts }) {
+    const sim = GcodeSim.parse(text, opts);
+    return { result: sim, transfer: Object.values(sim).filter(ArrayBuffer.isView).map((a) => a.buffer) };
   },
 
   /**

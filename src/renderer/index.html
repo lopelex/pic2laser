@@ -1059,6 +1059,7 @@
           </label>
           <label class="check" title="Schneller. Aus: alle Zeilen in dieselbe Richtung, falls hin und zurück versetzt brennen"><input type="checkbox" data-key="gcBidi" /> Zeilen hin und zurück</label>
           <p class="hint" id="gc-info"></p>
+          <button type="button" class="btn btn-small" id="btn-gc-sim" title="Den G-Code mit Zeitachse und Zeitraffer abspielen: Reihenfolge, Leerwege, Überlauf und Dauer vor dem Lasern prüfen">▶ Laser simulieren…</button>
           <p class="hint info">Der G-Code enthält das ganze Ergebnis: Linien fährt der Laser nach, Flächen und Bilder Zeile für Zeile, Leerwege ohne Leistung. Leistung und Tempo hängen vom Laser und Material ab – <b>erst an einem Reststück testen</b> (Zahnrad oben rechts → Testvorlagen). Voraussetzung ist GRBL im Lasermodus ($32=1). In der Ebenenliste hat jede Ebene eigene Werte; 0 Durchgänge lassen sie aus. LightBurn bekommt über „An LightBurn senden“ weiterhin das SVG.</p>
         </section>
 
@@ -1368,9 +1369,66 @@
     <div class="dialog-foot">
       <button type="button" class="btn btn-ghost" id="btn-test-reset" title="Vorgaben wiederherstellen">Zurücksetzen</button>
       <span class="grow"></span>
+      <button type="button" class="btn" id="btn-test-sim" title="G-Code der Vorlage mit Zeitachse abspielen">Simulieren…</button>
       <button type="button" class="btn" id="btn-test-lightburn">An LightBurn</button>
       <button type="button" class="btn" id="btn-test-svg">SVG speichern</button>
       <button type="button" class="btn btn-primary" id="btn-test-gcode">G-Code speichern</button>
+    </div>
+  </dialog>
+
+  <!-- Laser-Simulation: G-Code mit Zeitachse und Zeitraffer (gcode-sim.js) -->
+  <dialog class="dialog emb-dialog" id="sim-dialog" aria-labelledby="sim-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="sim-title">Laser-Simulation</h2>
+        <p class="dialog-sub" id="sim-sub"></p>
+      </div>
+      <button class="icon-btn dialog-close" data-close title="Schließen (Esc)" aria-label="Schließen">✕</button>
+    </div>
+    <div class="emb-view" id="sim-view">
+      <canvas id="sim-canvas"></canvas>
+      <canvas id="sim-head"></canvas>
+      <div class="emb-view-tools">
+        <label class="check" title="Was noch nicht gelasert ist, blass zeigen"><input type="checkbox" id="sim-ahead" /> Ausblick</label>
+        <label class="check" title="Eilgang, Überlauf und Lücken ohne Leistung blau zeigen"><input type="checkbox" id="sim-moves" /> Leerwege</label>
+        <label class="sim-beam" title="Breite des Laserpunkts auf dem Material – zeigt, ob zwischen den Zeilen Lücken bleiben. Ändert nur die Anzeige.">Strahl <input type="number" id="sim-beam" min="0.01" max="2" step="0.01" /> mm</label>
+        <button type="button" class="btn btn-small" id="sim-fit" title="Alles zeigen (Doppelklick)">Einpassen</button>
+      </div>
+      <p class="emb-view-hint">Mausrad = Zoom · Ziehen = Verschieben · Leertaste = Abspielen/Pause · Umschalt+Pfeiltaste = einzelne Bewegung</p>
+      <p class="emb-view-hint emb-view-hint-touch">Zwei Finger = Zoom · ein Finger = Verschieben</p>
+    </div>
+    <div class="sim-panel">
+      <div class="sim-blocks" id="sim-blocks" role="group" aria-label="Ebenen in der Reihenfolge des Laserns"></div>
+      <input type="range" id="sim-time" min="0" max="1000" step="any" value="0" aria-label="Zeitachse" title="Zeitachse: ziehen, um an eine Stelle zu springen" />
+      <div class="sim-ticks" id="sim-ticks" aria-hidden="true"></div>
+      <div class="sim-controls">
+        <button type="button" class="btn" id="sim-start" title="Zum Anfang (Pos1)" aria-label="Zum Anfang">⏮</button>
+        <button type="button" class="btn" id="sim-back" title="Eine Bewegung zurück (Umschalt+←)" aria-label="Eine Bewegung zurück">‹</button>
+        <button type="button" class="btn btn-primary" id="sim-play">▶</button>
+        <button type="button" class="btn" id="sim-next" title="Eine Bewegung weiter (Umschalt+→)" aria-label="Eine Bewegung weiter">›</button>
+        <button type="button" class="btn" id="sim-end" title="Zum Ende (Ende)" aria-label="Zum Ende">⏭</button>
+        <b id="sim-clock"></b>
+        <label class="sim-speed">Zeitraffer
+          <select id="sim-speed">
+            <optgroup label="Ganzer Auftrag in">
+              <option value="fit:10">10 s</option><option value="fit:30">30 s</option><option value="fit:60">1 min</option><option value="fit:180">3 min</option>
+            </optgroup>
+            <optgroup label="Festes Tempo">
+              <option value="1">Echtzeit (1×)</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="30">30×</option>
+              <option value="60">60×</option><option value="120">120×</option><option value="300">300×</option><option value="1000">1000×</option>
+            </optgroup>
+          </select>
+        </label>
+        <span id="sim-rate"></span>
+      </div>
+      <dl class="sim-stats">
+        <div><dt>Ebene</dt><dd id="sim-layer"></dd></div>
+        <div><dt>Leistung</dt><dd id="sim-power"></dd></div>
+        <div><dt>Tempo</dt><dd id="sim-feed"></dd></div>
+        <div><dt>Position</dt><dd id="sim-pos"></dd></div>
+        <div><dt>Gebrannt</dt><dd id="sim-burn"></dd></div>
+        <div><dt>G-Code-Zeile</dt><dd id="sim-line"></dd></div>
+      </dl>
     </div>
   </dialog>
 
@@ -1571,6 +1629,7 @@
   <script src="font-previews.js"></script>
   <script src="art.js"></script>
   <script src="gcode.js"></script>
+  <script src="gcode-sim.js"></script>
   <script src="svg-geo.js"></script>
   <script src="testsheet.js"></script>
   <script src="tour.js"></script>

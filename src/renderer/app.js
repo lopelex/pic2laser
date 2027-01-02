@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Processing, Encoders, Segmentation, AI, Perspective, Art, Fonts, FontPreviews, Gcode, SvgGeo, TestSheet, qrcode */
+/* global Processing, Encoders, Segmentation, AI, Perspective, Art, Fonts, FontPreviews, Gcode, GcodeSim, SvgGeo, TestSheet, qrcode */
 
 // Im Browser (Freigabe im Heimnetz, web-api.js) statt im Desktop-Fenster: keine Dateidialoge,
 // kein Drag & Drop nach außen, Export als Download
@@ -2053,6 +2053,7 @@ const Pipeline = (() => {
   const mix = makeLane(); // Vereinigen mit einem Historie-Ergebnis
   const persp = makeLane(); // Verzerrung korrigieren: Ecken erkennen, Bild entzerren
   const code = makeLane(); // G-Code erzeugen
+  const sim = makeLane(); // G-Code für die Laser-Simulation einlesen
   const look = makeLane(); // Ansicht „Angepasst“
   const mini = makeLane(); // kleine Vorschau der Filter
   const probe = makeLane(); // Bild für die Pipette eines Filters
@@ -2065,6 +2066,7 @@ const Pipeline = (() => {
       mix.cancel();
       persp.cancel();
       code.cancel();
+      sim.cancel();
       look.cancel();
       mini.cancel();
       probe.cancel();
@@ -2072,6 +2074,10 @@ const Pipeline = (() => {
     /** G-Code aus dem Ergebnis-SVG: { text, stats }. */
     gcode(payload) {
       return code.call('gcode', payload);
+    },
+    /** Bewegungen eines G-Codes mit Zeiten (GcodeSim.parse). */
+    gcodeSim(text, opts) {
+      return sim.call('gcodeSim', { text, opts });
     },
     /** Bild nach Freistellen und Bildanpassung als PNG-Bytes. */
     async filtered(source, mask, s) {
@@ -9801,6 +9807,27 @@ function syncGcodeUi() {
 
 function bindGcode() {
   $('#btn-gc-layers-reset').addEventListener('click', () => setSetting('gcLayers', {}));
+  GcodeSim.bind({ prefs: ui.sim, save: (p) => { ui.sim = { ...p }; saveUi(); } });
+  $('#btn-gc-sim').addEventListener('click', () => {
+    const r = state.result;
+    if (!r) return toast('Erst ein Bild laden – simuliert wird der G-Code des Ergebnisses.', true);
+    simulateGcode($('#btn-gc-sim'), () => gcodeOf(r, state.settings), baseName(), gcodeLayers(r));
+  });
+}
+
+/** Laser-Simulation öffnen. job: liefert { text, stats }, colors: Ebenen mit Farbe für die Zeitachse. */
+async function simulateGcode(btn, job, name, colors = []) {
+  const { gcTravel: travel, gcSmax: smax } = state.settings;
+  btn.disabled = true;
+  try {
+    const { text, stats } = await job();
+    if (!stats.bounds) return toast('Der G-Code ist leer – alle Ebenen haben 0 Durchgänge oder das Ergebnis ist leer.', true);
+    await GcodeSim.open({ text, stats, travel, smax, name, colors, parse: Pipeline.gcodeSim });
+  } catch (err) {
+    if (!isCancelled(err)) toast(`Simulation fehlgeschlagen: ${cleanError(err)}`, true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -9917,6 +9944,10 @@ function bindTestSheets() {
   });
   $('#btn-test-svg').addEventListener('click', () => exportAs('svg'));
   $('#btn-test-gcode').addEventListener('click', () => exportAs('gcode'));
+  $('#btn-test-sim').addEventListener('click', () => simulateGcode($('#btn-test-sim'), async () => {
+    await ensureTestFont();
+    return testSheetGcode(testSheetLines());
+  }, fileName()));
   $('#btn-test-lightburn').addEventListener('click', () => run(async () => {
     await ensureTestFont();
     const res = await window.api.lightburnSend({ baseName: fileName(), files: [{ ext: 'svg', data: testSheetSvg(testSheetLines()) }] });
@@ -10515,7 +10546,7 @@ function stepSlider(input, dir) {
 function addSliderSteppers(root = document) {
   const inputs = root.matches?.('input[type=range]') ? [root] : root.querySelectorAll('input[type=range]');
   for (const input of inputs) {
-    if (input.parentElement?.classList.contains('slider-row')) continue;
+    if (input.parentElement?.classList.contains('slider-row') || input.id === 'sim-time') continue; // Zeitachse: eigene Knöpfe
     const row = document.createElement('span');
     row.className = 'slider-row';
     input.before(row);

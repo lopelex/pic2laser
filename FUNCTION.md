@@ -615,6 +615,19 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   - Angezeigt werden geschätzte Laserzeit (ohne Beschleunigung), gebrannte Länge, Zeilenzahl und Fahrbereich, mit Hinweis,
     wenn der Überlauf links über den Nullpunkt hinausfährt.
   - „An LightBurn“ sendet keinen G-Code, sondern das SVG.
+- **Laser-Simulation** (Abschnitt G-Code → „Laser simulieren…“, Testvorlagen → „Simulieren…“, `gcode-sim.js`): liest den
+  fertigen G-Code im Web Worker zurück – gezeigt wird also genau das, was in der Datei steht – und spielt ihn ab.
+  - **Zeitachse** mit Zeitmarken und einem Block je Ebene (Klick springt zum Anfang der Ebene); Regler, Anfang/Ende,
+    einzelne Bewegung vor und zurück.
+  - **Zeitraffer:** ganzer Auftrag in 10 s, 30 s, 1 min oder 3 min (nie langsamer als Echtzeit) oder fest von 1× bis 1000×.
+  - **Zeiten** wie die geschätzte Laserzeit: Vorschub aus `F`, Leerwege mit dem eingestellten Eilgang, ohne Beschleunigen.
+  - **Bild:** jede Linie addiert Leistung × Fläche (`Raster`), deshalb stimmt der Ton in jeder Zoomstufe und weitere
+    Durchgänge werden dunkler. Voll zählt die höchste Leistung der Gravur; die Umrisslinie macht sie nicht blasser. Tempo
+    und Material gehen nicht ein – es ist keine Vorhersage des Brennergebnisses.
+  - **Anzeige:** Ausblick (Kommendes blass), Leerwege (Eilgang, Überlauf, Lücken blau), Strahlbreite in mm, Rahmen der
+    Ausgabegröße, Nullpunkt (grünes Kreuz), Laserkopf; dazu Ebene, Leistung, Tempo, Position, gebrannte Länge, G-Code-Zeile.
+  - Vorwärts wird nur das Neue gezeichnet, rückwärts und beim Zoomen von vorn (1,8 Mio. Zeilen: rund 0,1 s).
+    Die Anzeige-Einstellungen liegen in `localStorage` (`ui.sim`).
 - **Testvorlagen** (⚙ → Testvorlagen…, `testsheet.js`): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder an
   LightBurn, mit eigener oder geladener Strichschrift (Maße nach den echten Linien, damit nichts über den Rand ragt). Werte liegen in `localStorage` (`pic2laser.testsheet`).
 - **Stickdateien PES, DST, EXP, JEF und VP3** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken)“,
@@ -1153,6 +1166,7 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ art.js            Modus Zeichnung: alle Zeichenstile mit ihren Reglern (Worker; im Fenster nur die Liste der Stile)
  ├─ svg-geo.js        Formen einer SVG-Datei für „SVG-Zeichnung“ (nur im Fenster, braucht das DOM)
  ├─ gcode.js          G-Code aus dem Ergebnis-SVG (Worker), Ebenenliste und Testvorlagen (Fenster)
+ ├─ gcode-sim.js      Laser-Simulation: G-Code lesen (Worker), zeichnen und mit Zeitachse abspielen (Fenster)
  ├─ testsheet.js      Testvorlagen: Ausrichtung und Linienabstand
  ├─ ai.js             Vor-/Nachbereitung aller KI-Modelle, ruft window.api.models.run
  ├─ restore.js        Altes Foto restaurieren

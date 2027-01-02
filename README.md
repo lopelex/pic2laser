@@ -111,6 +111,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **Export** als SVG, PNG, JPG und/oder 1-Bit-BMP (Strg+E)
 - **G-Code** für GRBL-Laser in allen Modi: Linien, gefüllte Flächen und Rasterbilder mit Überlauf und Leerfahrten ohne
   Leistung, M3/M4, Leistung, Tempo und Durchgänge je Ebene, Umrisslinie zuletzt; dazu geschätzte Laserzeit
+- **Laser-Simulation:** spielt den G-Code mit Zeitachse, Ebenen und Zeitraffer ab – Reihenfolge, Leerwege, Überlauf und
+  Zeilenabstand vor dem Lasern prüfen
 - **Testvorlagen** (⚙): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder direkt an LightBurn
 - **Schriften** (⚙): 31 zusätzliche Strichschriften (schlicht, Handschrift, Schreibschrift, Serifen, Fraktur) zum Laden bei
   Bedarf, für die Buchstaben-Stile der Zeichnung und die Testvorlagen
@@ -242,6 +244,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/fonts.js`, `font-previews.js` – Katalog und Leser der zusätzlichen Schriften, Schriftproben (`npm run build:fonts`)
 - `src/renderer/svg-geo.js` – Formen einer SVG-Datei für den Stil „SVG-Zeichnung“ auslesen
 - `src/renderer/gcode.js` – G-Code aus dem Ergebnis-SVG
+- `src/renderer/gcode-sim.js` – Laser-Simulation: G-Code einlesen, zeichnen und mit Zeitachse abspielen
 - `src/renderer/testsheet.js` – Testvorlagen (Ausrichtung, Linienabstand)
 - `src/renderer/encoders.js` – SVG-, PNG-, JPG- und BMP-Ausgabe mit DPI-Angaben
 - `src/renderer/embroidery.js` – Stickdateien: Füll- und Steppstich aus den Vektorpfaden, PES-, DST-, EXP-, JEF- und VP3-Ausgabe
@@ -264,7 +267,7 @@ Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), 
 `potrace`), die Farbtrennung (`test/colors-separate.test.js`: gespeicherte Referenzwerte, und ob die
 WASM-Module zum Rust-Quelltext passen), „Ruhige Linien“ (`test/clean-lines.test.js`),
 die Zeichenstile (`test/art.test.js`, `test/linework.test.js`: jeder Stil zeichnet, bleibt im Bild und ist wiederholbar),
-die zusätzlichen Schriften (`test/fonts.test.js`), die Filter (`test/filters.test.js`), den G-Code samt Testvorlagen (`test/gcode.test.js`: mit einem eigenen Leser zurückgelesen) sowie die Stickdateien
+die zusätzlichen Schriften (`test/fonts.test.js`), die Filter (`test/filters.test.js`), den G-Code samt Testvorlagen (`test/gcode.test.js`: mit einem eigenen Leser zurückgelesen), die Laser-Simulation (`test/gcode-sim.test.js`: Zeit und Länge wie beim Schreiben, Bild beim Abspielen) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
