@@ -12,7 +12,7 @@ const STALL_MS = 60000;
 
 /**
  * Lädt eine Datei, prüft die SHA-256-Prüfsumme und legt sie erst danach ab.
- * part: { url, sha256 }; job.ctrl ist währenddessen der AbortController zum Abbrechen (Fehler „cancelled“).
+ * part: { url, sha256, stallMs? }; job.ctrl ist währenddessen der AbortController zum Abbrechen (Fehler „cancelled“).
  */
 async function downloadFile(part, target, onBytes, job) {
   // eindeutige Zwischendatei: ein abgebrochener und ein neu gestarteter Download derselben Datei stören sich nicht
@@ -20,18 +20,19 @@ async function downloadFile(part, target, onBytes, job) {
   const ctrl = new AbortController();
   job.ctrl = ctrl;
   // Zeitüberwachung: hängt die Verbindung, wird abgebrochen statt ewig zu warten
+  const stallMs = part.stallMs || STALL_MS;
   let stalled = false;
   let timer = null;
   const alive = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { stalled = true; ctrl.abort(); }, STALL_MS);
+    timer = setTimeout(() => { stalled = true; ctrl.abort(); }, stallMs);
   };
   alive();
   try {
     return await downloadFileInner(part, target, tmp, (n) => { alive(); onBytes(n); }, ctrl.signal, alive);
   } catch (err) {
     await fs.rm(tmp, { force: true });
-    if (stalled) throw new Error('Download hängt (keine Daten seit 60 s) – bitte Internetverbindung prüfen.');
+    if (stalled) throw new Error(`Download hängt (keine Daten seit ${Math.round(stallMs / 1000)} s) – bitte Internetverbindung prüfen.`);
     throw ctrl.signal.aborted ? new Error('cancelled') : err;
   } finally {
     clearTimeout(timer);

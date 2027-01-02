@@ -78,4 +78,9 @@ test('Zeichnung: Buchstaben in geladener Schrift, ohne sie mit Hinweis in der mi
   }
   assert.deepEqual(Art.fontsOf(['lettergrid', 'dots', ''], { lettergrid: { font: id } }, 'laser'), [id]);
   assert.deepEqual(Art.fontsOf(['lettergrid'], { lettergrid: { font: 'gibtsnicht' } }, 'laser'), []);
+  // Farbkarte mit drei Farben: der Stil im verdeckten fünften Bereich wird nicht gezeichnet und braucht keine Schrift
+  const s = { artCombine: 'map', artStyle: 'dots', artExtra: ['hatch', 'hatch', 'hatch', 'lettergrid'], artMap: { colors: ['#000', '#777', '#fff'] } };
+  const fontsIn = (colors) => Art.fontsOf(Art.usedStyles({ ...s, artMap: { colors } }), { lettergrid: { font: id } }, 'laser');
+  assert.deepEqual(fontsIn(['#000', '#777', '#fff']), []);
+  assert.deepEqual(fontsIn(['#000', '#333', '#555', '#777', '#fff']), [id]);
 });
