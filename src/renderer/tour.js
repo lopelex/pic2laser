@@ -741,7 +741,7 @@ const Tour = (() => {
       title: 'Filter',
       art: ART.filters,
       target: () => groupByTitle('Filter'),
-      html: `<p>Flaues Foto, Körnung oder zu viele Zwischentöne? <b>+ Filter hinzufügen</b> zeigt dein eigenes Bild mit jedem
+      html: `<p>Flaues Foto, Schatten auf dem Papier oder Körnung? <b>+ Filter hinzufügen</b> zeigt dein eigenes Bild mit jedem
         Filter – ein Klick übernimmt ihn in die Liste.</p>
         <p>Die Filter laufen <b>von oben nach unten</b>, mit ↑ und ↓ änderst du die Reihenfolge. Die kleine Vorschau folgt den
         Reglern sofort; <b>gedrückt halten</b> zeigt das Bild ohne Filter.</p>`,

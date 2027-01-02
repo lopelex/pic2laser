@@ -874,6 +874,10 @@ details.art-part[open] { padding-bottom: 8px; }
 details.art-part > summary { padding: 7px 0; cursor: pointer; font-size: 12px; color: var(--muted); }
 details.art-part[open] > summary { color: var(--text); margin-bottom: 4px; }
 .art-part label[hidden] { display: none; }
+.color-field { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.color-field input[type=color] { width: 44px; height: 24px; flex: none; padding: 2px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+.color-field input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.color-field input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .row.two > .field { min-width: 0; }
 #gcode-group .row.two, .test-grid .row.two { align-items: flex-end; }
 #art-desc, .art-note, #art-map-info, .test-grid .hint { margin-bottom: 10px; }

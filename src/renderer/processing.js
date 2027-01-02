@@ -1932,7 +1932,7 @@ const Processing = (() => {
     return out;
   }
 
-  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, centerEdges, gaussBlur, thin };
+  return { faceFeatureRegions, faceFeatureLevels, process, processColor, rgbaToCanvas, ditherGray, bitsToCanvas, grayToCanvas, resultCanvas, otsu, targetSize, toGray, sharpen, adjust, silhouette, dilate, distanceTransformSq, labelParts, addSubjectLine, cleanLines, centerEdges, gaussBlur, thin, maskAlpha };
 })();
 
 if (typeof module !== 'undefined') module.exports = Processing;

@@ -328,7 +328,17 @@ Filter verändern das Bild, **bevor** der Modus es umwandelt. Du stellst dir die
 
 - **Helligkeit / Kontrast, Belichtung, Gamma, Tonwertkorrektur** – Tonwerte ändern. Bei flauen Fotos hilft die
   Tonwertkorrektur: *Schwarzpunkt* hoch, *Weißpunkt* herunter.
+- **Auto-Tonwerte** – sucht Schwarz- und Weißpunkt selbst und passt sich jedem Foto an. *Mitteltöne ausgleichen* hellt
+  dunkle Bilder auf, *Farbstich entfernen* hilft bei vergilbtem Papier.
+- **Lokaler Kontrast** – verstärkt den Kontrast in jedem Bildteil für sich: Zeichnung in Fell, Haaren, Wolken und dunkler
+  Kleidung. Wird Himmel oder Haut körnig, *Stärke* senken.
+- **Hintergrund ausgleichen** – entfernt Schatten und Lichtverläufe bei abfotografierten Zeichnungen, Schrift und Gravuren.
+  *Größe* größer wählen als die breiteste dunkle Stelle, sonst wird ihre Mitte hell. Für Kreidetafeln *Heller Hintergrund*
+  ausschalten. Nicht für Fotos gedacht.
 - **Farbton / Sättigung** – Farben verschieben, kräftiger oder blasser machen.
+- **Farbe ersetzen** – macht aus einer Farbe eine andere: Stempel, Karolinien, Flecken oder farbiges Papier weiß, helle
+  Schrift schwarz. *Diese Farbe* anklicken, im Farbwähler die **Pipette** nehmen und im Original auf die Stelle klicken.
+  Bleiben Reste, *Toleranz* erhöhen. Für mehrere Farben den Filter verdoppeln (⧉).
 - **Graustufen** – mit *Farbfilter*: „Rot“ macht Haut hell und den Himmel dunkel, „Blau“ umgekehrt.
 - **Invertieren** – Negativ.
 - **Tonstufen** – wenige Helligkeitsstufen wie bei einem Plakat; beim Relief werden daraus Terrassen.
@@ -336,7 +346,12 @@ Filter verändern das Bild, **bevor** der Modus es umwandelt. Du stellst dir die
 - **Weichzeichnen, Unscharf maskieren** – verwischen bzw. schärfen. Unscharf maskieren mit großem Radius macht flaue
   Bereiche plastischer.
 - **Median** – entfernt Körnung und kleine Flecken, Kanten bleiben scharf.
+- **Flächen glätten** – macht unruhige Stellen zu glatten Flächen, kräftige Kanten und dünne Linien bleiben. Das ergibt
+  weniger kleine Farbflecken beim Lasern und Sticken. Höhere *Toleranz* = stärker vereinfacht. Davor ein kleiner *Median*
+  hilft bei Körnung.
 - **Kanten finden** – nur die Kanten, Flächen werden leer.
+- **Tusche** – kräftige Linien und schwarz gefüllte Schatten wie im Holzschnitt, gut für *Fläche*. *Strichbreite* größer =
+  ruhiger, *Linien* höher = mehr Einzelheiten, *Schatten* höher = mehr Schwarz (0 = nur Linien).
 
 Gut zu wissen:
 
@@ -344,6 +359,8 @@ Gut zu wissen:
 - Erst nach den Filtern kommt die **Bildanpassung**. Die kleine Vorschau zeigt nur die Filter, *Angepasst* beides.
 - Bei **Linien (KI)** bekommt die KI schon das gefilterte Bild. Beim **Relief** wirken die Filter auf die fertige Tiefenkarte.
 - Freistellen, Gesichts- und Schrifterkennung sehen das Bild ohne Filter. Auf die *SVG-Zeichnung* wirken Filter nicht.
+- Ist das Motiv freigestellt, richten sich *Auto-Tonwerte*, *Lokaler Kontrast* und *Hintergrund ausgleichen* nur nach dem
+  Motiv.
 - Filter werden in Presets und in der Historie mitgespeichert. Der Median braucht bei sehr großen Fotos einige Sekunden.
 
 ### Bildanpassung
@@ -1067,7 +1084,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Maß prüfen, dann Ziehen bzw. drei Klicks im Ergebnis** | Strecke oder Kreisdurchmesser in der Ausgabe nachmessen | ändert nichts; Esc beendet |
 | **Alt** beim Setzen oder Ziehen eines Messpunkts | ohne Einrasten an Kanten setzen | Maßstab und Maß prüfen |
 | **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
-| **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste und Aufnäher-Rand; Esc oder Rechtsklick bricht ab |
+| **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste, Aufnäher-Rand und Filter „Farbe ersetzen“; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
 | **Strg/Cmd gedrückt halten + Original ziehen** | Original herausziehen | aufbereitetes Original als PNG (restauriert, vergrößert, freigestellt) |
 
