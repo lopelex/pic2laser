@@ -589,6 +589,20 @@ der Download gerade auf den Strom, endete er nie, und jeder weitere Versuch für
 
 **Lösung:** Geschrieben wird über ein Datei-Handle; Schreibfehler brechen den Download mit einer normalen Meldung ab.
 
+## Review der zusätzlichen Schriften (vor der Veröffentlichung) – ✅ behoben
+
+**Ort:** `src/renderer/app.js` (`runProcess`, `artFonts`, `loadTestFont`), `src/main/fonts.js`, `src/main/download.js`
+
+1. **Endlose Neuberechnung:** Fehlte der letzten Zeichnung eine Schrift, die inzwischen geladen war, und scheiterte der
+   nächste Durchlauf (z. B. Modell nicht ladbar), startete er sich immer wieder selbst, jedes Mal mit Fehlermeldung.
+   Neu gezeichnet wird jetzt nur noch nach einem neuen Ergebnis.
+2. **Schriften verdeckter Bereiche:** Bei „nach Farbkarte“ wurden auch Schriften von Bereichen geladen, die die aktuelle
+   Karte gar nicht hat. Jetzt zählen nur die gezeichneten Stile.
+3. **Testvorlagen:** Eine gescheiterte Schrift wurde nach einem Wechsel zur mitgelieferten und zurück nicht noch einmal
+   geladen. Jetzt gibt es je Auswahl einen neuen Versuch.
+4. **Hängende Verbindung:** Die Zeichnung wartete bis zu zwei Minuten (60 s je Quelle), nach „Abbrechen“ bei der nächsten
+   Einstellung erneut. Jetzt sind es 8 s je Quelle, und ein Abbruch von Hand zählt als Fehlversuch.
+
 ## Geprüft, kein Problem
 
 - **Verarbeitungs-Worker:** Nach `Pipeline.cancel()` mit `worker = null` erzeugt `call()` ihn

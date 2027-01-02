@@ -2747,6 +2747,7 @@ async function runProcess() {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   if (gen !== state.generation) return;
 
+  let finished = false; // neues Ergebnis da
   try {
     const t0 = performance.now();
     const stale = () => gen !== state.generation;
@@ -2930,6 +2931,7 @@ async function runProcess() {
     const kb = ((state.result || state.baseResult).svg.length / 1024).toFixed(0);
     $('#status').textContent =
       `${w} × ${h} px · ${round1(totalW)} × ${round1(totalH)} mm · ${Math.round(dpi)} DPI · SVG ${kb} KB · ${ms} ms`;
+    finished = true;
   } catch (err) {
     if (gen !== state.generation) return;
     if (isCancelled(err)) {
@@ -2950,7 +2952,8 @@ async function runProcess() {
       setBusy(false);
       state.processing = false;
       Run.stop();
-      redrawForFonts();
+      // nur nach einem neuen Ergebnis: ein gescheiterter Durchlauf lässt das alte stehen und würde sich endlos wiederholen
+      if (finished) redrawForFonts();
       refreshPerf(); // GPU/CPU je Modell und Cache-Größe aktualisieren
     }
   }
@@ -6936,23 +6939,28 @@ function loadFont(id) {
 
 /** Wurde eine Schrift, die der letzten Zeichnung gefehlt hat, inzwischen geladen? Dann neu zeichnen. */
 function redrawForFonts() {
-  if (!state.source || state.processing || state.settings.mode !== 'art') return; // runProcess fragt am Ende selbst
+  if (!state.source || state.processing || state.settings.mode !== 'art') return; // runProcess fragt nach einem neuen Ergebnis selbst
   if (state.baseResult?.fontsMissing?.some((id) => fontsAvailable.has(id) && !fontErrors.has(id))) scheduleProcess(0);
 }
 
 /** Zusätzliche Schriften, die die Zeichnung braucht. */
-const artFontIds = (s) => Art.fontsOf(artSlots(s), s.artParams, s.artUse);
+const artFontIds = (s) => Art.fontsOf(Art.usedStyles(s), s.artParams, s.artUse);
 
 /** Schriften für die Zeichnung: { [id]: gelesene Schrift }. Was nicht geladen werden kann, fehlt (Hinweis unter dem Stil). */
 async function artFonts(s) {
-  const out = {};
+  const out = {}, seq = cancelSeq;
   await Promise.all(artFontIds(s).map(async (id) => {
     const last = fontErrors.get(id);
     if (last && performance.now() - last.at < 30000) { Run.skip('font'); return; } // ohne Netz nicht bei jeder Reglerbewegung neu versuchen
     try {
       out[id] = await loadFont(id);
     } catch (err) {
-      if (isCancelled(err)) throw err; // z. B. vom Handy aus abgebrochen: runProcess startet neu
+      if (isCancelled(err)) {
+        // hier von Hand abgebrochen: nicht bei der nächsten Einstellung gleich wieder warten.
+        // Sonst (z. B. vom Handy aus) startet runProcess neu
+        if (cancelSeq !== seq) fontErrors.set(id, { at: performance.now() });
+        throw err;
+      }
       Run.skip('font');
       fontErrors.set(id, { at: performance.now() });
       toast(`Schrift „${Fonts.get(id).name}“ konnte nicht geladen werden: ${cleanError(err)}`, true);
@@ -9821,7 +9829,8 @@ async function ensureTestFont() {
 
 /** Schrift für die Vorschau laden – je Auswahl und Öffnen des Dialogs ein Versuch, die Auswahl bleibt erhalten. */
 function loadTestFont() {
-  if (testFontReady() || testFontTry?.id === testSheet.font) return;
+  if (testFontReady()) { testFontTry = null; return; } // wird die gescheiterte danach wieder gewählt: neuer Versuch
+  if (testFontTry?.id === testSheet.font) return;
   const mine = testFontTry = { id: testSheet.font, failed: false };
   ensureTestFont().catch((err) => {
     mine.failed = true;

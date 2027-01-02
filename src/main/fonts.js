@@ -14,6 +14,7 @@ const { LIST, get } = require('../renderer/fonts.js');
 const { downloadFile, cleanupPartials } = require('./download');
 
 const DIR = () => path.join(app.getPath('userData'), 'fonts');
+const STALL_MS = 8000; // je Quelle: die Dateien sind klein und die Zeichnung wartet darauf
 const jobs = new Map(); // id -> { ctrl, promise }
 
 function fileOf(id) {
@@ -33,7 +34,7 @@ function download(id) {
     const { urls, sha256 } = get(id);
     for (const [i, url] of urls.entries()) {
       try {
-        await downloadFile({ url, sha256 }, fileOf(id), () => {}, job);
+        await downloadFile({ url, sha256, stallMs: STALL_MS }, fileOf(id), () => {}, job);
         return;
       } catch (err) {
         if (job.cancelled) throw new Error('cancelled');

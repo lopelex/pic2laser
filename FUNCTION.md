@@ -1087,7 +1087,8 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Commit festgelegt und per SHA-256 geprüft. Lizenzen: SIL Open Font License 1.1 bzw. die freie Hershey-Lizenz, beide erlauben gewerbliche Nutzung.
 - **Laden bei Bedarf:** Braucht eine Zeichnung (auch aus Preset oder Historie) oder eine Testvorlage eine fehlende Schrift,
   wird sie geladen. Ohne Netz zeichnet die mitgelieferte, mit Hinweis unter dem Stil; der nächste Versuch folgt
-  frühestens nach 30 s. Testvorlagen zeigen dann nur die Vorschau in der mitgelieferten Schrift, Speichern und Senden brechen
+  frühestens nach 30 s, auch nach „Abbrechen“. Eine Quelle, die 8 s lang nichts schickt, gilt als nicht erreichbar.
+  Testvorlagen zeigen dann nur die Vorschau in der mitgelieferten Schrift, Speichern und Senden brechen
   mit einer Meldung ab. Wird die Schrift später geladen, zeichnet die App neu. „Abbrechen“ stoppt auch Schrift-Downloads.
 - **Gelesen** werden die SVG-Schriften in `fonts.js` (`Fonts.parse`), gemessen in Versalhöhen. Kerning und Ligaturen werden
   nicht ausgewertet, Zeichen, die es in der Schrift nicht gibt, entfallen.
