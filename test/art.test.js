@@ -223,3 +223,91 @@ test('SVG-Zeichnung liegt allein und kombiniert an derselben Stelle', () => {
   one.forEach((v, i) => assert.ok(Math.abs(v - stack[i]) < 0.02, `${one} / ${stack}`));
   assert.ok(Math.abs(one[0] - 0.1 * W) < 0.02, `links bei ${one[0]}`);
 });
+
+/* ---- KI-Karten: Umrisse und Form ---- */
+
+/** Künstliche Tiefenkarte, f(x, y) mit x, y von 0 bis 1 → 0…1. */
+const depthOf = (f, w = 120, h = 80) => ({ w, h, data: Uint8Array.from({ length: w * h }, (_, i) => Math.round(255 * f((i % w) / w, ((i / w) | 0) / h))) });
+/** stehende Säule über die ganze Bildbreite */
+const COLUMN = depthOf((x) => Math.sqrt(Math.max(0, 1 - (2 * x - 1) ** 2)));
+/** Anteil der Linienlänge, der eher waagerecht läuft (ohne den Scheitel der Säule, dort ist sie eben) */
+const level = (r) => {
+  let flat = 0, all = 0;
+  for (const p of polysOf(r)) for (let i = 2; i < p.length; i += 2) {
+    if (Math.abs(p[i] - W / 2) < 25) continue;
+    const dx = Math.abs(p[i] - p[i - 2]), dy = Math.abs(p[i + 1] - p[i - 1]), d = Math.hypot(dx, dy);
+    all += d; if (dx > dy) flat += d;
+  }
+  return flat / all;
+};
+const GREY = new Uint8ClampedArray(W * H).fill(150);
+
+test('Zeichnung: Striche folgen der Form – um eine Säule herum oder an ihr entlang', () => {
+  const draw = (artStyle, artForm, params) => level(render({ artStyle, artForm, artStretch: false, artParams: { [artStyle]: params } }, { gray: GREY, depth: COLUMN }));
+  for (const [id, params, limit] of [['hatch', { layers: 1 }, 0.9], ['edgelines', {}, 0.9], ['dashes', {}, 0.9], ['regions', {}, 0.85], ['wander', { max: 2 }, 0.65]]) {
+    const across = draw(id, 'across', params), along = draw(id, 'along', params);
+    assert.ok(across > limit, `${id} herum: ${across.toFixed(2)}`);
+    assert.ok(along < 1 - limit, `${id} entlang: ${along.toFixed(2)}`);
+  }
+});
+
+test('Zeichnung: Form wirkt bei allen Stilen mit Strichrichtung, bei den übrigen nicht', () => {
+  for (const st of Art.STYLES) {
+    const a = drawn(st.id), b = render({ artStyle: st.id, artForm: 'across' }, { depth: COLUMN });
+    assert.ok(b.layers[0].count > 0 && !/NaN|Infinity/.test(b.layers[0].d), st.id);
+    if (Art.followsForm(st.id)) assert.notEqual(a.layers[0].d, b.layers[0].d, st.id);
+    else assert.deepEqual(a, b, st.id);
+  }
+  // ohne Tiefenkarte (Download abgelehnt) bleibt alles beim Alten
+  assert.deepEqual(render({ artStyle: 'hatch', artForm: 'across' }), drawn('hatch'));
+});
+
+test('Zeichnung: ebene Fläche – die Schraffur behält ihren eingestellten Winkel', () => {
+  const r = render({ artStyle: 'hatch', artForm: 'across', artStretch: false, artParams: { hatch: { layers: 1, angle: 30 } } }, { gray: GREY, depth: depthOf(() => 0.5) });
+  for (const p of polysOf(r)) {
+    const a = (Math.atan2(p[p.length - 1] - p[1], p[p.length - 2] - p[0]) * 180) / Math.PI;
+    assert.ok(Math.abs((((a % 180) + 180) % 180) - 30) < 3, `${a}`);
+  }
+});
+
+/** Strichzeichnung in eigener Auflösung: Ring (r = 50, 6 px breit), ein kurzer Strich und eine volle Scheibe (r = 30). */
+const LINES = { w: 480, h: 320, data: new Uint8Array(480 * 320).fill(255) };
+for (let y = 0; y < 320; y++) for (let x = 0; x < 480; x++) {
+  const ring = Math.abs(Math.hypot(x - 120, y - 160) - 50) < 3, tick = x > 230 && x < 242 && Math.abs(y - 40) < 3, disc = Math.hypot(x - 360, y - 160) < 30;
+  if (ring || tick || disc) LINES.data[y * 480 + x] = 20;
+}
+const outline = (s, more) => render({ artLines: 'contour', artLinesUse: 'layer', artLinesAmount: 0.5, artLinesMinMm: 2, ...s }, { lines: LINES, ...more }).layers.find((l) => l.label === 'KI-Umrisse');
+
+test('Zeichnung: KI-Umrisse – Striche als Mittellinie, Flächen als Rand, kurze entfallen', () => {
+  const l = outline({}), polys = LW.flatten(l.d);
+  assert.equal(polys.length, 2);
+  const [ring, disc] = polys.sort((a, b) => a[0] - b[0]);
+  // im Ergebnis (240 × 160) ist alles halb so groß
+  for (let i = 0; i < ring.length; i += 2) assert.ok(Math.abs(Math.hypot(ring[i] - 60, ring[i + 1] - 80) - 25) < 1, `Ring: ${ring[i]}, ${ring[i + 1]}`);
+  for (let i = 0; i < disc.length; i += 2) assert.ok(Math.abs(Math.hypot(disc[i] - 180, disc[i + 1] - 80) - 15) < 1.2, `Scheibe: ${disc[i]}, ${disc[i + 1]}`);
+  assert.ok(Math.abs(LW.polyLength(ring) - 2 * Math.PI * 25) < 8, 'Ring geschlossen');
+  assert.equal(LW.flatten(outline({ artLinesMinMm: 0.5 }).d).length, 3, 'kurzer Strich mit kleiner Mindestlänge');
+});
+
+test('Zeichnung: KI-Umrisse sind eine eigene Ebene, der Stil bleibt gleich', () => {
+  const r = render({ artLines: 'contour', artLinesUse: 'layer' }, { lines: LINES });
+  assert.equal(r.layers.length, 2);
+  assert.equal(r.layers[0].d, drawn('hatch').layers[0].d);
+  assert.notEqual(r.layers[1].color, r.layers[0].color);
+  assert.equal(r.layers[1].thread, '#000000');
+  // freigestellt: links bleibt leer, der Ring liegt dort
+  const blocked = Uint8Array.from({ length: W * H }, (_, i) => (i % W < W / 2 ? 1 : 0));
+  for (const p of LW.flatten(outline({}, { blocked }).d)) for (let i = 0; i < p.length; i += 2) assert.ok(p[i] >= W / 2 - 1);
+});
+
+test('Zeichnung: KI-Umrisse im Stil – Striche sammeln sich auf den Linien', () => {
+  const white = new Uint8ClampedArray(W * H).fill(255);
+  const r = render({ artStyle: 'dots', artLines: 'contour', artLinesUse: 'tone', artStretch: false }, { gray: white, lines: LINES });
+  assert.equal(r.layers.length, 1);
+  const polys = polysOf(r);
+  assert.ok(polys.length > 50);
+  for (const p of polys) {
+    const ring = Math.abs(Math.hypot(p[0] - 60, p[1] - 80) - 25) < 4, disc = Math.hypot(p[0] - 180, p[1] - 80) < 18, tick = Math.hypot(p[0] - 118, p[1] - 20) < 7;
+    assert.ok(ring || disc || tick, `${p[0]}, ${p[1]}`);
+  }
+});

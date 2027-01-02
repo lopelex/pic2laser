@@ -44,7 +44,7 @@ Alle KI-Funktionen laufen **lokal und offline** – Bilder verlassen den Rechner
 | **Farben** | optional eine Ebene je Farbe (z. B. andere Leistung je Ebene) | jede Farbe ist ein Garnwechsel – möglichst wenige Farben, am besten auf Brother-Garne gerastet |
 | **Größe** | Breite/Höhe gilt für das ganze Bild | Breite gilt nur für das gestickte Motiv ohne Rand und Hintergrund |
 | **Wichtigste Einstellung** | Material, DPI, Gravurart in LightBurn | Stoff (Dichte, Stichlänge, Zugausgleich, Unterlage) |
-| **Presets** | 79 Vorlagen nach Eingangsbild und Material | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| **Presets** | 80 Vorlagen nach Eingangsbild und Material | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 
 Umgeschaltet wird oben in der Seitenleiste mit **Lasern | Sticken** (siehe [Abschnitt 4](#4-lasern-und-sticken-umschalten--presets)).
 
@@ -190,7 +190,7 @@ werden. Die App startet immer mit **Lasern**; „Sticken“ gilt bis zum Beenden
 | | Lasern | Sticken |
 |---|---|---|
 | Modi | alle sechs | Fläche, Linien, Zeichnung, Farben (Foto und Relief sind ausgegraut – sie liefern keine Stickdatei; steht der Modus auf einem davon, wechselt er auf Fläche) |
-| Vorlagen | 79 Vorlagen, gegliedert nach Eingangsbild | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
+| Vorlagen | 80 Vorlagen, gegliedert nach Eingangsbild | 36 Vorlagen nach Stoff, Stil, Farbanzahl und Pixel-Look |
 | Typische Formate | SVG, PNG, JPG, BMP, G-Code | PES, DST, EXP (+ INF), JEF, VP3, SVG-Ebenen |
 
 - **Preset wählen:** Auswahlliste – stellt alle Regler für die Aufgabe ein; jede Vorlage hat eine kurze
@@ -557,6 +557,17 @@ So gehst du vor:
 - **Farbkarte laden…:** ein Bild in der Form des Originals, in dem jeder Bereich eine kräftige Farbe hat. Am
   einfachsten das Original in einem Malprogramm kopieren und die Bereiche übermalen. Bereich 1 ist die Farbe mit der
   größten Fläche. Die Farbkarte gilt nur für dieses Bild.
+- **Striche folgen der Form (KI):** eine Tiefenkarte erkennt, wie Gesicht, Körper oder Gegenstand gewölbt ist, und die
+  Striche richten sich danach. *Um die Form herum* wirkt wie ein alter Kupferstich und ist der beste Anfang, *an der Form
+  entlang* ergibt Linien wie auf einer Landkarte. Das Feld erscheint nur bei Stilen mit Strichrichtung, zum Beispiel
+  *Schraffur in Lagen*, *Kantenlinien*, *Kurze Striche* oder *Künstlerskizze*, und ersetzt dort den Winkel. Beim ersten
+  Mal wird das Modell geladen (99 MB, auch fürs Relief).
+- **KI-Umrisse:** ein KI-Modell zeichnet die Umrisse des Motivs, zu jedem Stil. *Kräftige Konturen* passt fast immer,
+  *Tusche-Porträt* nur für Gesichter. Die Modelle sind dieselben wie im Modus **Linien**.
+  - **Umrisse einbauen:** *als eigene Ebene* gibt dünne Linien in eigener Farbe, die in LightBurn oder im G-Code ihre eigene
+    Leistung bekommen. *Im Stil der Zeichnung* zeichnet der Stil die Umrisse mit seinen eigenen Strichen oder Punkten.
+  - **Menge der Umrisse:** mehr = auch schwache Linien. **Kürzester Umriss** lässt kleine Linien weg, zum Sticken besser
+    4 mm und mehr.
 - **Ebenen nach Helligkeit:** verteilt die Linien eines Stils auf bis zu sechs Ebenen, *Ton 1* ist die dunkelste.
   So bekommen dunkle Stellen in LightBurn oder im G-Code mehr Leistung als helle.
 - **Strichbreite:** am besten die Breite des Laserpunkts. Sie bestimmt Vorschau und Rasterexporte, und die Stile
@@ -664,7 +675,7 @@ Reststück testen**, die Datei vor dem ersten Lauf in der Vorschau des Steuerpro
 
 Gegliedert nach Eingangsbild: **Logos, Schrift & Grafik** · **Porträts & Personen** · **Tiere** ·
 **Fotos & Landschaft** · **Material** (Holz, Schiefer/Glas/Alu, Leder, Acryl) · **Schneiden & Relief** ·
-**Zeichnung** (Kritzelzeichnung, Kupferstich, Spirale, eine einzige Linie, Stippling, Dreiecksnetz, Mosaik, drei Stile
+**Zeichnung** (Kritzelzeichnung, Kupferstich, Stich, der der Form folgt (KI), Spirale, eine einzige Linie, Stippling, Dreiecksnetz, Mosaik, drei Stile
 nach Helligkeit, vier Helligkeitsebenen, Comic-Raster, SVG-Datei mit Schraffur) ·
 **Farben**. Beispiele: Schilder/Piktogramme (Formen begradigen), pixelige Logos (Glatte Konturen),
 Gummistempel (invertiert), Fahrzeuge mit Schriftzug, Gebäude mit geraden Linien, Ausmalbilder, Porträt als
