@@ -5,6 +5,29 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ---
 
+## 1.34.0 – 02.01.2027
+
+### Neu
+- **Striche folgen der Form (KI):** In der „Zeichnung“ legt sich die Schraffur um Gesicht, Körper oder Gegenstand,
+  wahlweise um die Form herum oder an ihr entlang. Das geht bei 16 Stilen mit Strichrichtung (einmaliger Download,
+  99 MB, derselbe wie fürs Relief).
+- **KI-Umrisse zu jeder Zeichnung:** Fünf KI-Modelle zeichnen klare Konturen, als eigene Ebene mit eigener
+  Laserleistung oder mit den Strichen des gewählten Stils. Nur „Wellen (klassisch)“ ist ausgenommen. Dazu gibt es das
+  neue Preset „Zeichnung – Stich, der der Form folgt (KI)“.
+- **31 zusätzliche Schriften:** Unter **⚙ → Schriften…** lassen sich Strichschriften mit Schriftprobe herunterladen,
+  von schlicht über Handschrift bis Fraktur, auch mit Kleinbuchstaben. Sie gelten für die Zeichenstile „Buchstaben“
+  und „Buchstabenzeilen“ und für die Testvorlagen. PC und verbundenes Handy zeigen immer denselben Stand.
+- **Sechs neue Filter:** Auto-Tonwerte, Lokaler Kontrast, Hintergrund ausgleichen (Schatten auf Papier), Flächen
+  glätten, Farbe ersetzen (mit Pipette) und Tusche.
+
+### Geändert
+- Die Presets für Skizzen und Notizen, für flaue, dunkle und vergilbte Fotos und beide Pop-Art-Presets nutzen die
+  neuen Filter. Ihre Ergebnisse sehen deshalb anders aus als in 1.33.0.
+
+### Behoben
+- **Downloads:** Ist die Festplatte voll oder der Ordner nicht beschreibbar, meldet Pic2Laser das jetzt, statt beim
+  Laden hängen zu bleiben. Der Download wird dann auch wirklich beendet.
+
 ## 1.33.0 – 01.01.2027
 
 ### Neu
