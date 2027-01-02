@@ -16,7 +16,7 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
   neue Preset „Zeichnung – Stich, der der Form folgt (KI)“.
 - **31 zusätzliche Schriften:** Unter **⚙ → Schriften…** lassen sich Strichschriften mit Schriftprobe herunterladen,
   von schlicht über Handschrift bis Fraktur, auch mit Kleinbuchstaben. Sie gelten für die Zeichenstile „Buchstaben“
-  und „Buchstabenzeilen“ und für die Testvorlagen.
+  und „Buchstabenzeilen“ und für die Testvorlagen. PC und verbundenes Handy zeigen immer denselben Stand.
 - **Sechs neue Filter:** Auto-Tonwerte, Lokaler Kontrast, Hintergrund ausgleichen (Schatten auf Papier), Flächen
   glätten, Farbe ersetzen (mit Pipette) und Tusche.
 
@@ -26,7 +26,7 @@ Alle Änderungen an Pic2Laser, neueste Version zuerst. Ausführliche Beschreibun
 
 ### Behoben
 - **Downloads:** Ist die Festplatte voll oder der Ordner nicht beschreibbar, meldet Pic2Laser das jetzt, statt beim
-  Laden hängen zu bleiben.
+  Laden hängen zu bleiben. Der Download wird dann auch wirklich beendet.
 
 ## 1.33.0 – 01.01.2027
 
