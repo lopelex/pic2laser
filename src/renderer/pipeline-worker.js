@@ -7,7 +7,7 @@
  * während der Berechnung bedienbar bleibt.
  */
 importScripts('processing.js', 'encoders.js', 'segmentation.js', 'wasm/sine-wasm.js', 'sine.js', 'wasm/colors-wasm.js', 'colors.js', 'perspective.js', 'light.js',
-  'linework.js', 'vendor/delaunator.js', 'art.js', 'gcode.js', 'filters.js');
+  'linework.js', 'fonts.js', 'vendor/delaunator.js', 'art.js', 'gcode.js', 'filters.js');
 
 /** Bild als RGBA-Daten (verkleinert auf höchstens maxSide, falls angegeben). */
 function bitmapData(bitmap, maxSide = 0) {

@@ -604,6 +604,9 @@ body.ctrl-drag #img-original:active, body.ctrl-drag #img-result:active { cursor:
 .model-badge { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .model-badge.ok { color: #4ade80; }
 .model-badge.ok::before { content: "✓ "; }
+.font-sample { display: block; height: 24px; max-width: 100%; margin: 6px 0 4px; }
+.font-sample path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.btn-fonts-open { margin: 0 0 10px; }
 .dialog-close:focus:not(:focus-visible) { outline: none; }
 .dialog-narrow { width: min(520px, calc(100vw - 32px)); }
 .dialog-section { padding: 14px 0; }

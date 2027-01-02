@@ -416,9 +416,21 @@ const Linework = (() => {
     return glyphCache.get(ch);
   }
 
-  /** Text als Linienzüge (Großbuchstaben). x, y = oben links, size = Höhe der Zeichen. */
-  function text(str, x, y, size) {
+  /**
+   * Text als Linienzüge. x, y = oben links, size = Höhe der Großbuchstaben. font: geladene Schrift (Fonts.parse),
+   * sonst die eigene Strichschrift (nur Großbuchstaben). Zeichen, die es in der Schrift nicht gibt, entfallen.
+   */
+  function text(str, x, y, size, font = null) {
     const out = [];
+    if (font) {
+      for (const ch of String(str)) {
+        const g = font.get(ch);
+        if (!g) continue;
+        for (const st of g.st) out.push(st.map((v, i) => (i & 1 ? y : x) + v * size));
+        x += g.adv * size;
+      }
+      return out;
+    }
     for (const ch of String(str).toUpperCase()) {
       for (const st of glyph(ch) || []) out.push(st.map((v, i) => (i & 1 ? y : x) + v * size));
       x += size;
@@ -428,7 +440,17 @@ const Linework = (() => {
   /** Breite eines Textes (Zeichen 2/3 breit, 1/3 Abstand). */
   const textWidth = (str, size) => Math.max(0, String(str).toUpperCase().length * size - size / 3);
 
-  return { flatten, toPath, polyLength, simplify, smooth, clip, hatch, chain, order, glyph, text, textWidth, GLYPHS };
+  /** Umschließendes Rechteck [x0, y0, x1, y1] von Linienzügen, null ohne Punkte. */
+  function bounds(polys) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of polys) for (let i = 0; i < p.length; i += 2) {
+      if (p[i] < b[0]) b[0] = p[i]; if (p[i] > b[2]) b[2] = p[i];
+      if (p[i + 1] < b[1]) b[1] = p[i + 1]; if (p[i + 1] > b[3]) b[3] = p[i + 1];
+    }
+    return b[0] <= b[2] ? b : null;
+  }
+
+  return { flatten, toPath, polyLength, simplify, smooth, clip, hatch, chain, order, glyph, text, textWidth, bounds, GLYPHS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Linework;

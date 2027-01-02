@@ -63,6 +63,9 @@ Alle KI-Funktionen laufen lokal und offline.
 - **Ebenenfarben** sind LightBurn-Farben ohne Rot, weil Rot der Umrisslinie gehört. Die Motivkontur ist die letzte Ebene.
   Rasterexporte und Historien-Vorschau zeigen alles schwarz. Beim Vereinigen wird die Zeichnung zu einer Ebene.
 - **Linien werden geordnet** (kurze Leerwege) und auf 0,02 mm vereinfacht.
+- **Schriften der Buchstaben-Stile:** mitgelieferte Strichschrift (Großbuchstaben) oder eine geladene (siehe
+  [Schriften](#schriften)). Die Zeichen werden waagerecht nach ihren Linien zentriert und behalten eine gemeinsame Grundlinie;
+  ist das breiteste oder höchste Zeichen größer als sein Feld, werden alle gleichmäßig kleiner.
 - **SVG-Zeichnung:** `svg-geo.js` löst Stile, Transformationen und `<use>` im Browser auf (ohne Skripte und fremde
   Inhalte). Deckende Formen, auch weiße, verdecken, was darunter liegt. Nicht übernommen: Text, Bilder, Masken, Beschnitt.
 - **Wellen (klassisch)** ist der frühere Modus Wellen: Sinuswellen-Schattierung in WebAssembly, dunkel = dichte Wellen. Intern
@@ -587,7 +590,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
     wenn der Überlauf links über den Nullpunkt hinausfährt.
   - „An LightBurn“ sendet keinen G-Code, sondern das SVG.
 - **Testvorlagen** (⚙ → Testvorlagen…, `testsheet.js`): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder an
-  LightBurn, mit eigener Strichschrift. Werte liegen in `localStorage` (`pic2laser.testsheet`).
+  LightBurn, mit eigener oder geladener Strichschrift (Maße nach den echten Linien, damit nichts über den Rand ragt). Werte liegen in `localStorage` (`pic2laser.testsheet`).
 - **Stickdateien PES, DST, EXP, JEF und VP3** (Exportformate „PES (Sticken)“, „DST (Sticken)“, „EXP (Sticken)“,
   „JEF (Sticken)“, „VP3 (Sticken)“; Hersteller und Maschinen stehen im Tooltip; Modi Fläche, Linien,
   Zeichnung und Farben, auch mit Umrisslinie und beim Vereinigen zweier Vektor-Ergebnisse; in den Modi Foto
@@ -1049,6 +1052,18 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
   Modell-Dialog (orange Lizenz) gekennzeichnet. In der Registry (`src/main/models.js`) tragen sie `nc: true`.
 - Im Bereich „KI-Modelle“: Status, Größe, Speicherbedarf; Laden und Entfernen per Klick.
 
+## Schriften
+
+- **31 zusätzliche Strichschriften** (Zahnrad ⚙ → „Schriften…“) zum Laden und Entfernen wie die KI-Modelle: Dialog mit
+  Schriftprobe, Lizenz und Größe je Schrift. Mitgeliefert wird nur die eigene Strichschrift.
+- **Quelle** ist [svg-fonts](https://gitlab.com/oskay/svg-fonts) (Hershey Text), auf einen Commit festgelegt, geprüft per
+  SHA-256. Lizenzen: SIL Open Font License 1.1 bzw. die freie Hershey-Lizenz, beide erlauben gewerbliche Nutzung.
+- **Laden bei Bedarf:** Braucht eine Zeichnung (auch aus Preset oder Historie) oder eine Testvorlage eine fehlende Schrift,
+  wird sie geladen. Ohne Netz zeichnet die mitgelieferte, mit Hinweis unter dem Stil; der nächste Versuch folgt
+  frühestens nach 30 s. „Abbrechen“ stoppt auch Schrift-Downloads.
+- **Gelesen** werden die SVG-Schriften in `fonts.js` (`Fonts.parse`), gemessen in Versalhöhen. Kerning und Ligaturen werden
+  nicht ausgewertet, Zeichen, die es in der Schrift nicht gibt, entfallen.
+
 ## Plattformen
 
 - Windows (Installer und portable EXE), macOS (Apple Silicon und Intel), Linux.
@@ -1086,6 +1101,8 @@ Main-Prozess (src/main/main.js)
  ├─ Utility-Prozess model-worker.js   KI-Inferenz (onnxruntime-node mit DirectML/CoreML oder CPU,
  │                                    sonst onnxruntime-web/WASM)
  ├─ models.js                         Modell-Registry, Downloads, Steuerung des KI-Prozesses
+ ├─ fonts.js                          Zusätzliche Schriften: Download, Status, Entfernen
+ ├─ download.js                       Geprüfter, abbrechbarer Download für Modelle und Schriften
  ├─ result-cache.js                   Festplatten-Cache der KI-Ergebnisse (SHA-256 der Eingabe)
  ├─ prefs.js                          App-Vorlieben: GPU, Cache, auf der GPU gescheiterte Modelle
  ├─ resources.js                      RAM/CPU → Leistungsstufe und Grenzen
@@ -1099,6 +1116,8 @@ Renderer (src/renderer/index.html, klassische <script>-Tags, globale Module)
  ├─ perspective.js    Verzerrung korrigieren: Entzerren (flach/Zylinder), Ecken erkennen (Fenster, Worker, Tests)
  ├─ colors.js         Modus Farben: Farbreduktion, Garnpalette, Aufräumen, Ebenenmasken (nur im Worker)
  ├─ linework.js       Linien-Werkzeuge: SVG-Pfade auflösen, Schraffur, Beschneiden, Ordnen, Strichschrift (Fenster, Worker, Tests)
+ ├─ fonts.js          Zusätzliche Schriften: Katalog und Leser für SVG-Schriften (Fenster, Worker, Tests; Katalog auch im Main-Prozess)
+ ├─ font-previews.js  Schriftproben für den Dialog, erzeugt mit `npm run build:fonts`
  ├─ filters.js        Filter vor der Umwandlung (Worker; im Fenster nur die Liste der Filter und Regler)
  ├─ art.js            Modus Zeichnung: alle Zeichenstile mit ihren Reglern (Worker; im Fenster nur die Liste der Stile)
  ├─ svg-geo.js        Formen einer SVG-Datei für „SVG-Zeichnung“ (nur im Fenster, braucht das DOM)
@@ -1174,6 +1193,7 @@ laufende KI-Jobs (nur wenn der Prozess rechnet) und Downloads ab.
 | `presets.json` | eigene Presets |
 | `history/<uuid>/` | `meta.json` (inkl. `merge`), `original.<ext>`, `result.svg`, `result.png`, `thumb.png` |
 | `models/` | heruntergeladene Modelle (`.part` während des Downloads) |
+| `fonts/` | heruntergeladene Schriften (`<id>.svg`) |
 | `ai-cache/` | Festplatten-Cache der KI-Ergebnisse (`<sha256>.bin`) |
 | `updates/` | geladenes Update bis zur Installation (beim nächsten Start gelöscht) |
 | `prefs.json` | GPU an/aus, Cache an/aus, Modelle, die nur auf der CPU laufen, Zeit der letzten Update-Prüfung |
@@ -1205,6 +1225,9 @@ und Tests entstehen daraus von selbst.
 2. Vor-/Nachbereitung als Funktion in `ai.js`, Aufruf über `AI.run(id, feeds, outputs)`.
 3. Im Ablauf (`runProcess`/`planSteps`) mit eigenem Cache-Schlüssel einbinden.
 4. Lizenz muss kommerzielle Nutzung erlauben; README-Tabelle ergänzen.
+
+**Neue Schrift:** Eintrag in `LIST` (fonts.js) mit `id`, `group`, `name`, `path`, `license`, `from`, `size`, `sha256`. Es muss eine
+SVG-Schrift aus Linien mit freier Lizenz sein. Danach `npm run build:fonts` (prüft alle Downloads und schreibt die Schriftproben).
 
 **Neuer IPC-Aufruf:** `ipcMain.handle` in main.js bzw. `register()` in models.js, dazu eine
 Funktion in `preload.js` unter `window.api`.

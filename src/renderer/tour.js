@@ -873,7 +873,7 @@ const Tour = (() => {
       html: `<p>Alle KI-Funktionen rechnen <b>lokal und offline</b> – deine Bilder verlassen den Rechner nicht.
         Größere Modelle (mit ⤓ markiert) werden beim ersten Gebrauch geladen und lassen sich über das
         <b>Zahnrad</b> oben rechts unter <b>KI-Modelle…</b> wieder entfernen; dort findest du auch
-        <b>Leistung…</b> (GPU und Cache), <b>Testvorlagen…</b> für Ausrichtung und Linienabstand und <b>Handy-Zugriff…</b>, um Pic2Laser im Browser des Handys zu bedienen.
+        <b>Schriften…</b> (weitere Strichschriften zum Laden), <b>Leistung…</b> (GPU und Cache), <b>Testvorlagen…</b> für Ausrichtung und Linienabstand und <b>Handy-Zugriff…</b>, um Pic2Laser im Browser des Handys zu bedienen.
         Modelle mit <b>NC</b> sind nur für nicht-kommerzielle Zwecke erlaubt.</p>`,
     },
     {

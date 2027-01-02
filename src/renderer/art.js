@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Linework, Delaunator */
+/* global Linework, Fonts, Delaunator */
 
 /**
  * Modus „Zeichnung“: Zeichenstile, die ein Foto in Laserlinien verwandeln – freie Striche, Schraffuren,
@@ -13,6 +13,7 @@
  */
 const Art = (() => {
   const LW = typeof Linework !== 'undefined' ? Linework : require('./linework.js');
+  const Fo = typeof Fonts !== 'undefined' ? Fonts : require('./fonts.js');
   const Del = () => (typeof Delaunator !== 'undefined' ? Delaunator : require('./vendor/delaunator.js'));
   const TAU = Math.PI * 2;
   const MAP_SIDE = 1400;
@@ -613,25 +614,47 @@ const Art = (() => {
     return out;
   }
 
-  /** Zeichen nach Tintenmenge sortiert (hell → dunkel). */
-  function letterSet(str) {
-    const list = [...new Set([...String(str || '').toUpperCase()])].filter((c) => LW.glyph(c));
-    const inkOf = (c) => LW.glyph(c).reduce((s, q) => s + LW.polyLength(q), 0);
-    return list.sort((a, b) => inkOf(a) - inkOf(b));
+  /**
+   * Zeichen aus p.letters in der gewählten Schrift: Map Zeichen → Linienzüge, Mitte im Ursprung, Versalhöhe 1.
+   * Geladene Schriften sind breiter und höher als die eigene – dann werden alle Zeichen gemeinsam kleiner, damit sie in
+   * ihr Feld passen. Die Grundlinie bleibt gleich.
+   */
+  function letterFace(ctx, p) {
+    const face = new Map(), font = p.font ? ctx.fonts && ctx.fonts[p.font] : null;
+    if (!font) {
+      if (p.font) ctx.note = `Die Schrift „${Fo.get(p.font).name}“ ist nicht geladen – gezeichnet wird mit der mitgelieferten.`;
+      for (const c of String(p.letters || '').toUpperCase()) if (LW.glyph(c)) face.set(c, LW.glyph(c).map((q) => q.map((v, i) => v - (i & 1 ? 0.5 : 1 / 3))));
+      return face;
+    }
+    let w = 0, y0 = 0, y1 = 1;
+    for (const c of String(p.letters || '')) {
+      const st = font.get(c)?.st, b = st && LW.bounds(st);
+      if (!b || face.has(c)) continue;
+      const mid = (b[0] + b[2]) / 2;
+      face.set(c, st.map((q) => q.map((v, i) => (i & 1 ? v : v - mid))));
+      w = Math.max(w, b[2] - b[0]); y0 = Math.min(y0, b[1]); y1 = Math.max(y1, b[3]);
+    }
+    const f = Math.min(1, 1 / w, 1.15 / (y1 - y0)), my = (y0 + y1) / 2;
+    for (const [c, st] of face) face.set(c, st.map((q) => q.map((v, i) => (i & 1 ? v - my : v) * f)));
+    return face;
   }
+  /** Liefert je Stelle das nächste Zeichen (als Linienzüge, null = Leerzeichen). */
   function letterPicker(ctx, p) {
-    const sorted = letterSet(p.letters), text = [...String(p.letters || '').toUpperCase()].filter((c) => c === ' ' || LW.glyph(c));
+    const face = letterFace(ctx, p), ink = new Map([...face].map(([c, st]) => [c, st.reduce((s, q) => s + LW.polyLength(q), 0)]));
+    // nach Tintenmenge sortiert (hell → dunkel)
+    const sorted = [...face.keys()].sort((a, b) => ink.get(a) - ink.get(b)).map((c) => face.get(c));
+    const text = [...(p.font && ctx.fonts?.[p.font] ? String(p.letters || '') : String(p.letters || '').toUpperCase())].filter((c) => c === ' ' || face.has(c)).map((c) => face.get(c) || null);
     let n = 0;
     if (!sorted.length) return () => null;
     if (p.pick === 'text') return () => text[n++ % text.length];
     if (p.pick === 'random') return () => sorted[(ctx.rnd() * sorted.length) | 0];
     return (d) => sorted[clamp(Math.round(d * (sorted.length - 1)), 0, sorted.length - 1)];
   }
-  function putLetter(ch, x, y, size, a, out) {
+  function putLetter(strokes, x, y, size, a, out) {
     const c = Math.cos(a) * size, s = Math.sin(a) * size;
-    for (const st of LW.glyph(ch) || []) {
+    for (const st of strokes) {
       const q = [];
-      for (let i = 0; i < st.length; i += 2) { const u = st[i] - 1 / 3, v = st[i + 1] - 0.5; q.push(x + c * u - s * v, y + s * u + c * v); }
+      for (let i = 0; i < st.length; i += 2) { const u = st[i], v = st[i + 1]; q.push(x + c * u - s * v, y + s * u + c * v); }
       out.push(q);
     }
   }
@@ -647,7 +670,7 @@ const Art = (() => {
       const d = mean[idx(ctx, x, y)];
       if (d <= ctx.blank) continue;
       const ch = pick(d);
-      if (ch && ch !== ' ') putLetter(ch, x, y, gap * p.size * (p.grow ? 0.35 + 0.75 * d : 0.85), upright(turn(x, y)) + (p.turn === 'none' ? rad(p.angle) : 0), out);
+      if (ch) putLetter(ch, x, y, gap * p.size * (p.grow ? 0.35 + 0.75 * d : 0.85), upright(turn(x, y)) + (p.turn === 'none' ? rad(p.angle) : 0), out);
     }
     return out;
   }
@@ -837,7 +860,7 @@ const Art = (() => {
         out.push([x - c, y - q, x + c, y + q]);
       } else if (kind === 'letters') {
         const ch = pick(ctx.at(x, y));
-        if (ch && ch !== ' ') putLetter(ch, x, y, s, upright(turn(x, y)), out);
+        if (ch) putLetter(ch, x, y, s, upright(turn(x, y)), out);
       } else if (kind === 'tiles') out.push(shape('square', x, y, (s / 2) * Math.SQRT2, turn(x, y) + Math.PI / 4));
       else out.push(...mark(p.shape, x, y, s / 2, turn(x, y)));
     }
@@ -1377,7 +1400,8 @@ const Art = (() => {
   ];
   const routeParam = num('tidy', 'Weg verkürzen', 1, 0, 5, 0.5, '×', 'Rechenaufwand, um Kreuzungen und Umwege aufzulösen');
   const letterParams = [
-    txt('letters', 'Zeichen', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'Nur diese Zeichen werden verwendet – ein Wort oder Name geht auch (Großbuchstaben, Ziffern, Umlaute)'),
+    txt('letters', 'Zeichen', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'Nur diese Zeichen werden verwendet – ein Wort oder Name geht auch (Großbuchstaben, Ziffern, Umlaute; mit geladenen Schriften auch Kleinbuchstaben)'),
+    sel('font', 'Schrift', '', Fo.OPTIONS, 'Weitere Schriften werden bei der Auswahl einmalig geladen'),
     sel('pick', 'Welches Zeichen wohin', 'tone', [['tone', 'nach Helligkeit'], ['random', 'zufällig'], ['text', 'der Reihe nach (Text)']]),
   ];
   const tileParams = (o) => [
@@ -1626,6 +1650,7 @@ const Art = (() => {
       const st = BY_ID.get(id);
       if (!st) return [];
       const ctx = makeCtx(map, tw, th, mm, lineMm, slotSeed, blank), p = paramsOf(id, s.artParams, s.artUse);
+      ctx.fonts = s.artFonts; // { [id]: gelesene Schrift }, siehe Fonts.parse
       let q = st.svgOnly ? svgDrawing(ctx, p, svg) : st.draw(ctx, p);
       if (st.svgOnly) {
         // SVG-Pfade liegen exakt, die übrigen Stile auf Pixelmitten: auf deren Maß bringen, unten kommt für alle + 0,5 dazu
@@ -1682,7 +1707,12 @@ const Art = (() => {
     return { layers, note };
   }
 
-  return { STYLES, LAYER_COLORS, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), render, encodeMap, decodeMap };
+  /** Zusätzliche Schriften, die die verwendeten Stile brauchen (ids aus Fonts.LIST). */
+  function fontsOf(ids, all, use) {
+    return [...new Set(ids.filter((id) => BY_ID.has(id)).map((id) => paramsOf(id, all, use).font).filter(Boolean))];
+  }
+
+  return { STYLES, LAYER_COLORS, fontsOf, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), render, encodeMap, decodeMap };
 })();
 
 if (typeof module !== 'undefined') module.exports = Art;

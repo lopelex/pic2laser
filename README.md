@@ -110,6 +110,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **G-Code** für GRBL-Laser in allen Modi: Linien, gefüllte Flächen und Rasterbilder mit Überlauf und Leerfahrten ohne
   Leistung, M3/M4, Leistung, Tempo und Durchgänge je Ebene, Umrisslinie zuletzt; dazu geschätzte Laserzeit
 - **Testvorlagen** (⚙): Ausrichtungstest und Linienabstandstest als SVG, G-Code oder direkt an LightBurn
+- **Schriften** (⚙): 31 zusätzliche Strichschriften (schlicht, Handschrift, Schreibschrift, Serifen, Fraktur) zum Laden bei
+  Bedarf, für die Buchstaben-Stile der Zeichnung und die Testvorlagen
 - **Stickdateien** PES (Brother), DST (Tajima), EXP (Melco, z. B. für Melco DesignShop, mit INF-Datei für die Farben), JEF (Janome, Elna) und VP3 (Husqvarna Viking, Pfaff) direkt für die Stickmaschine: Flächen als Füllstich mit
   Unterlage und Zugausgleich, Umrisslinie als Steppstich, Wege innerhalb der Flächen statt Fadenschnitten;
   Stickparameter je Farbe automatisch aus Stoff und Form (Winkel, Unterlage, schmale Stellen als Kontur),
@@ -119,7 +121,7 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
 - **An LightBurn senden** (Strg/⌘+L): fügt das Ergebnis direkt ins offene LightBurn-Projekt ein
   (über die UDP-Schnittstelle von LightBurn, in den gewählten Exportformaten) – ohne Export und Herausziehen.
 - **Abbrechen**: Knopf neben dem Fortschrittsbalken oder Esc stoppt laufende Berechnungen,
-  KI-Prozess, Vektorisierung und Modell-Downloads; das letzte fertige Ergebnis bleibt stehen.
+  KI-Prozess, Vektorisierung und Downloads; das letzte fertige Ergebnis bleibt stehen.
 - **Historie**: Jede exportierte Umwandlung wird mit Original, Einstellungen, SVG und PNG gespeichert
   (`<userData>/history`); zusätzlich über „In Historie speichern“ ohne Export. Ein Klick öffnet sie wieder
   mit allen Einstellungen, die Liste ist durchsuchbar.
@@ -218,6 +220,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/main/main.js` – Fenster, Steuerung der Vektorisierung, Dateidialoge, Drag & Drop, Historie, Presets, Abbrechen
 - `src/main/trace-worker.js` – Potrace-Vektorisierung als Utility-Prozess (blockiert das Fenster nicht)
 - `src/main/models.js` – KI-Modelle: Registry, Download mit Prüfsumme (abbrechbar), Steuerung des KI-Prozesses
+- `src/main/fonts.js`, `download.js` – Zusätzliche Schriften laden und entfernen, geprüfter Download (auch für die Modelle)
 - `src/main/model-worker.js` – KI-Inferenz als Utility-Prozess (onnxruntime-node, Fallback onnxruntime-web)
 - `src/main/resources.js` – Arbeitsspeicher/CPU ermitteln, Leistungsstufen und Grenzen
 - `src/main/updater.js` – Update-Prüfung über GitHub-Releases (Start + alle 24 h), Download mit Prüfsumme, Installation je System
@@ -234,6 +237,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `wasm/colors/` – Rust-Quelltext der Farbtrennung im Modus Farben (→ `src/renderer/wasm/colors-wasm.js`)
 - `src/renderer/filters.js` – Filter vor der Umwandlung
 - `src/renderer/art.js`, `linework.js` – Modus Zeichnung: Zeichenstile und Linien-Werkzeuge (Schraffur, Beschneiden, Ordnen, Strichschrift)
+- `src/renderer/fonts.js`, `font-previews.js` – Katalog und Leser der zusätzlichen Schriften, Schriftproben (`npm run build:fonts`)
 - `src/renderer/svg-geo.js` – Formen einer SVG-Datei für den Stil „SVG-Zeichnung“ auslesen
 - `src/renderer/gcode.js` – G-Code aus dem Ergebnis-SVG
 - `src/renderer/testsheet.js` – Testvorlagen (Ausrichtung, Linienabstand)
@@ -243,7 +247,7 @@ Pic2Laser selbst ist Open Source (GPL-2.0-or-later, siehe [Lizenz](#lizenz)). F�
 - `src/renderer/index.html`, `styles.css` – Oberfläche
 - `models/` – mitgelieferte ONNX-Modelle
 - `test/` – Tests der Stickdateien, der Vektorisierung, der Farbtrennung, der Filter, der Zeichenstile, des G-Codes und des Handy-Zugriffs (`npm test`), Referenzdateien und Checkliste in `test/fixtures/`
-- `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`)
+- `build/` – Icon, macOS-Intel-Konfiguration, Ad-hoc-Signierskript, Release-Skript (`release.sh`), WASM-Build (`build-wasm.js`), Schriftproben (`font-previews.js`)
 
 Die erzeugten Dateien in `src/renderer/wasm/` liegen im Repository – `npm start` und Releases brauchen kein
 Rust. Nach Änderungen in `wasm/` neu bauen mit `npm run build:wasm` (ein Modul allein:
@@ -258,7 +262,7 @@ Zugangscode, private Adressen, ausgelieferte Dateien, ein Gerät gleichzeitig), 
 `potrace`), die Farbtrennung (`test/colors-separate.test.js`: gespeicherte Referenzwerte, und ob die
 WASM-Module zum Rust-Quelltext passen), „Ruhige Linien“ (`test/clean-lines.test.js`),
 die Zeichenstile (`test/art.test.js`, `test/linework.test.js`: jeder Stil zeichnet, bleibt im Bild und ist wiederholbar),
-die Filter (`test/filters.test.js`), den G-Code samt Testvorlagen (`test/gcode.test.js`: mit einem eigenen Leser zurückgelesen) sowie die Stickdateien
+die zusätzlichen Schriften (`test/fonts.test.js`), die Filter (`test/filters.test.js`), den G-Code samt Testvorlagen (`test/gcode.test.js`: mit einem eigenen Leser zurückgelesen) sowie die Stickdateien
 PES, DST, EXP, JEF und VP3 an drei Prüfmotiven: Die Dateien werden mit eigenen,
 vom Schreiber unabhängigen Lesern zurückgelesen und mit den geplanten Stichen verglichen. Geprüft werden
 auch die Dateiköpfe, die Grenzwerte der Formate (lange Sprünge, große Schritte) und dass die Ausgabe Byte
@@ -288,6 +292,9 @@ Die übrigen Abhängigkeiten (Electron, onnxruntime u. a.) stehen unter freien, 
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (© 2009 Kazuhiko Arase, MIT,
 `src/renderer/vendor/qrcode.js`), gelesen werden sie beim Abfotografieren mit
 [qr](https://github.com/paulmillr/qr) (© 2023 Paul Miller, MIT, `src/renderer/vendor/qr-decode.js`). Netz und Zellen im Modus Zeichnung rechnet
-[Delaunator](https://github.com/mapbox/delaunator) (© 2017 Mapbox, ISC, `src/renderer/vendor/delaunator.js`). Die KI-Modelle haben eigene Lizenzen, siehe
+[Delaunator](https://github.com/mapbox/delaunator) (© 2017 Mapbox, ISC, `src/renderer/vendor/delaunator.js`). Die zusätzlichen Schriften
+werden nicht mitgeliefert, sondern bei Bedarf von [svg-fonts](https://gitlab.com/oskay/svg-fonts) (Windell Oskay, Sheldon B. Michaels)
+geladen: die „EMS“-Schriften und Twin Sans unter der SIL Open Font License 1.1, die Hershey-Schriften frei verwendbar
+(ursprünglich von Dr. A. V. Hershey, U. S. National Bureau of Standards; Datenformat von James Hurt, Cognition, Inc.). Die KI-Modelle haben eigene Lizenzen, siehe
 [Lizenzen der Modelle](#lizenzen-der-modelle). Mit Pic2Laser erzeugte Bilder und SVGs fallen nicht
 unter die GPL – sie gehören dir.
