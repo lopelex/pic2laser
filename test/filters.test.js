@@ -134,6 +134,10 @@ test('Auto-Tonwerte: streckt flaue Bilder, lässt einfarbige in Ruhe, entfernt d
   assert.ok(Math.abs(px(mid, w, 50, 0)[0] - 128) < 6);
   const yellow = image(w, 1, (x) => [x * 2, x * 1.8, x]), [r, g, b] = px(run(yellow, w, 1, ['auto', { clip: 0, cast: true }]), w, 100, 0);
   assert.deepEqual([r, g, b], [255, 255, 255]);
+  // schmaler Farbkanal: wird mitgestreckt, sonst entstünde ein neuer Farbstich
+  const faded = image(w, 1, (x) => [225 + x * 0.15, 215 + x * 0.1, 190 + x * 0.15]), cast = run(faded, w, 1, ['auto', { clip: 0, cast: true }]);
+  assert.deepEqual(px(cast, w, 0, 0), [0, 0, 0, 255]);
+  assert.deepEqual(px(cast, w, 100, 0), [255, 255, 255, 255]);
   const keep = px(run(yellow, w, 1, ['auto', { clip: 0 }]), w, 50, 0);
   assert.ok(keep[0] > keep[2] + 50, 'ohne den Haken bleibt die Farbe');
 });
@@ -143,6 +147,8 @@ test('Lokaler Kontrast: verstärkt schwache Zeichnung im Dunkeln und im Hellen, 
   const out = run(d, w, 200, ['clahe', { amount: 4, tiles: 4 }]);
   const range = (x) => px(out, w, x + 12, 100)[0] - px(out, w, x, 100)[0];
   assert.ok(range(39) > 24 && range(338) > 24, `${range(39)} / ${range(338)}`);
+  const same = run(d, w, 200, ['clahe', { amount: 1 }]);
+  assert.ok(same.every((v, i) => Math.abs(v - d[i]) <= 1), 'Stärke 1 ändert nichts');
   const bw = image(w, 200, (x) => (x % 40 < 20 ? 0 : 255));
   assert.deepEqual(run(bw, w, 200, ['clahe']), bw);
 });
@@ -157,6 +163,9 @@ test('Hintergrund ausgleichen: Papier wird überall weiß, auch im Schatten; die
   const board = run(image(w, h, (x) => (line(x) ? 220 : 30 + x / 12)), w, h, ['flat', { radius: 20, light: false }]);
   for (const x of [20, 580]) assert.ok(px(board, w, x, 200)[0] < 15);
   assert.ok(px(board, w, 250, 200)[0] > 180);
+  // jede Stufe von „Größe“ wirkt
+  const wavy = image(w, 60, (x, y) => 160 + 60 * Math.sin(x / 9) * Math.cos(y / 7));
+  assert.notDeepEqual(run(wavy, w, 60, ['flat', { radius: 20 }]), run(wavy, w, 60, ['flat', { radius: 21 }]));
   const grey = image(50, 50, () => 90);
   assert.ok(run(grey, 50, 50, ['flat', { amount: 0 }]).every((v, i) => v === grey[i]), 'Stärke 0 ändert nichts');
   assert.ok(run(image(50, 50, () => 0), 50, 50, ['flat']).every((v, i) => v === (i % 4 === 3 ? 255 : 0)), 'Schwarz bleibt Schwarz');
@@ -213,6 +222,13 @@ test('Auswertende Filter messen nur im Motiv – mit Maske wie mit durchsichtige
       const [v] = px(a, w, x, y);
       assert.ok(Math.abs(v - px(b, w, x, y)[0]) <= 1 && Math.abs(v - px(c, w, x, y)[0]) <= 1, `${f.name} bei ${x}/${y}`);
     }
+  }
+  // weicher Maskenrand: die Vorschau mischt ihn mit Weiß, das darf den Weißpunkt nicht verschieben
+  const soft = Uint8Array.from({ length: w * h }, (_, q) => Math.max(0, Math.min(255, (110 - Math.hypot(q % w - 200, Math.floor(q / w) - 150)) * 12)));
+  const edge = image(w, h, (x, y) => { const v = motif(x, y); return [v, v, v, soft[y * w + x]]; });
+  for (const t of ['auto', 'clahe', 'ink']) {
+    const a = Filters.apply(image(w, h, motif), w, h, [{ t }], soft), b = Filters.apply(edge.slice(), w, h, [{ t }]);
+    for (let y = 70; y < 230; y += 7) for (let x = 120; x < 280; x += 7) if (soft[y * w + x] === 255) assert.ok(Math.abs(px(a, w, x, y)[0] - px(b, w, x, y)[0]) <= 2, `${t}, weicher Rand, ${x}/${y}`);
   }
   assert.ok(!Filters.usesMask([{ t: 'auto', on: false }, { t: 'blur' }]));
   // leere Maske: kein Absturz, nichts zu messen

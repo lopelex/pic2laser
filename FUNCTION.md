@@ -97,10 +97,10 @@ Alle KI-Funktionen laufen lokal und offline.
   - Aufeinanderfolgende Kennlinien werden zu einer verrechnet, damit keine Tonwerte verloren gehen. Durchsichtige Pixel
     zählen als Weiß und bleiben durchsichtig.
   - **Freigestellte Bilder:** Gefiltert wird vor dem Freistellen. Filter, die das Bild auswerten (`area: true`: Auto-Tonwerte,
-    Lokaler Kontrast, Hintergrund ausgleichen, Flächen glätten), bekommen deshalb die Maske mit und messen nur im Motiv. Nur
+    Lokaler Kontrast, Hintergrund ausgleichen, Flächen glätten, Tusche), bekommen deshalb die Maske mit und messen nur im Motiv. Nur
     mit ihnen steht die Maske auch im Schlüssel des Zwischenspeichers.
-  - **Pipette bei „Farbe ersetzen“:** liest das Bild, das bei diesem Filter ankommt (`filterInput`), nicht das fertig gefilterte –
-    dort wäre die gesuchte Farbe schon ersetzt.
+  - **Pipette bei „Farbe ersetzen“:** liest das Bild, das bei diesem Filter ankommt (`filterInput`, volle Größe, mit vorgeschalteten
+    Filtern im Worker), nicht das fertig gefilterte – dort wäre die gesuchte Farbe schon ersetzt.
   - Das gefilterte Bild liegt im Zwischenspeicher; KI-Strichzeichnung und „Glatte Konturen“ rechnen mit ihm. Relief: Filter auf
     die Tiefenkarte. Maske, Gesichts- und Schrifterkennung verwenden das ungefilterte Bild.
 - **Bildanpassung:** Helligkeit, Kontrast, Gamma, Weichzeichnen, Schärfen, Invertieren.

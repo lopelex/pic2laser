@@ -533,6 +533,23 @@ Offene Linien und große geschlossene Linien bleiben unverändert.
 7. **„SVG-Zeichnung“ kombiniert leicht verschoben** (`art.js`, `render`). **So tritt es auf:** zusammen mit anderen Stilen.
    **Folgen:** Versatz um einen halben Bildpunkt gegenüber dem Stil allein. **Lösung:** gleiche Umrechnung für beide Fälle.
 
+## Review der neuen Filter (PR #95, vor der Veröffentlichung) – ✅ behoben
+1. **Pipette traf dünne Linien nicht** (`app.js`, `filterInput`). **So tritt es auf:** „Farbe ersetzen“, Pipette auf eine
+   Karolinie im großen Foto. **Folgen:** Gelesen wurde die kleine Vorschau, die Linie war dort mit Papier gemischt; ersetzt
+   wurde das Papier. **Lösung:** liest das Bild in voller Größe, vorgeschaltete Filter rechnet der Worker.
+2. **Farbe landete beim falschen Filter** (`app.js`, `syncFilterUi`). **So tritt es auf:** Pipette scharf, dann die Filterliste
+   ändern und ins Original klicken. **Folgen:** falscher Filter geändert oder Fehler im Hintergrund. **Lösung:** Jede Änderung
+   der Liste schaltet die Pipette ab.
+3. **„Farbstich entfernen“ erzeugte einen neuen** (`filters.js`, `autoLevels`). **So tritt es auf:** ein Farbkanal mit sehr
+   wenig Umfang. **Folgen:** Nur die anderen wurden gestreckt, Dunkles wurde z. B. grün. **Lösung:** gemeinsame Entscheidung.
+4. **Vergilbtes Dokument mit wenig Text wurde fleckig** (`app.js`, Vorlage). **So tritt es auf:** Tinte auf weniger als 2 % der
+   Seite. **Folgen:** Der Schwarzpunkt lag im Papierton. **Lösung:** schneidet nur noch 0,2 % ab.
+5. **Vorschau und Ergebnis ungleich bei freigestellten Bildern** (`filters.js`). **So tritt es auf:** weiche Maskenränder mit
+   Auto-Tonwerten oder Lokalem Kontrast; „Tusche“ bei dunklem Motiv vor dunklem Grund. **Folgen:** anderer Kontrast, Kontur
+   nur in der Vorschau. **Lösung:** Ränder zählen nicht mit, Tusche rechnet mit weißem Hintergrund.
+6. **Kleineres:** „Lokaler Kontrast“ änderte auch bei Stärke 1 das Bild; „Größe“ bei „Hintergrund ausgleichen“ reagierte nur
+   auf jeden vierten Schritt; „Flächen glätten“ brauchte bei Farbbildern dreimal so viel Speicher wie nötig.
+
 ## „Eine Linie“ mit langen Querstrichen – ✅ behoben
 
 **Ort:** `src/renderer/art.js` (`route`)

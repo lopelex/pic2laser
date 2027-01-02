@@ -1175,7 +1175,7 @@ const BUILTIN_PRESETS = [
   {
     group: 'Fotos & Landschaft', name: 'Flaues / nebliges Foto – plastisch',
     desc: 'Für Dunst, Nebel, Gegenlicht und blasse Fotos: nutzt den ganzen Umfang von Schwarz bis Weiß und arbeitet Formen heraus.',
-    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('auto'), presetFilter('clahe', { amount: 2, tiles: 4 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('auto'), presetFilter('clahe', { amount: 2.5, tiles: 4 }), presetFilter('unsharp', { radius: 1.5, amount: 0.8 })] },
   },
   {
     group: 'Fotos & Landschaft', name: 'Verrauschtes / dunkles Handyfoto',
@@ -1185,7 +1185,7 @@ const BUILTIN_PRESETS = [
   {
     group: 'Fotos & Landschaft', name: 'Vergilbtes Foto / altes Dokument',
     desc: 'Für vergilbte Abzüge, Postkarten und Urkunden: Der Farbfilter „Rot“ macht gelbes und braunes Papier wieder weiß, die Zeichnung bleibt dunkel.',
-    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('auto', { clip: 2 }), presetFilter('levels', { black: 3, mid: 1.3, white: 92 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })] },
+    settings: { mode: 'dither', ditherAlgo: 'jarvis', dpi: 254, filters: [presetFilter('gray', { mix: 'red' }), presetFilter('auto', { clip: 0.2 }), presetFilter('levels', { black: 3, mid: 1.3, white: 86 }), presetFilter('unsharp', { radius: 1.5, amount: 1 })] },
   },
   {
     group: 'Fotos & Landschaft', name: 'Landschaft – dramatischer Himmel',
@@ -2043,6 +2043,7 @@ const Pipeline = (() => {
   const code = makeLane(); // G-Code erzeugen
   const look = makeLane(); // Ansicht „Angepasst“
   const mini = makeLane(); // kleine Vorschau der Filter
+  const probe = makeLane(); // Bild für die Pipette eines Filters
 
   return {
     /** Alle laufenden Aufträge sofort abbrechen. */
@@ -2054,6 +2055,7 @@ const Pipeline = (() => {
       code.cancel();
       look.cancel();
       mini.cancel();
+      probe.cancel();
     },
     /** G-Code aus dem Ergebnis-SVG: { text, stats }. */
     gcode(payload) {
@@ -2106,6 +2108,12 @@ const Pipeline = (() => {
       const src = await createImageBitmap(source);
       const m = mask ? await createImageBitmap(mask) : null;
       return work.call('filter', { source: src, filters, mask: m }, m ? [src, m] : [src]);
+    },
+    /** Wie filter, in eigener Spur: Bild für die Pipette, ohne die Berechnung abzubrechen. */
+    async filterProbe(source, filters, mask = null) {
+      const src = await createImageBitmap(source);
+      const m = mask ? await createImageBitmap(mask) : null;
+      return probe.call('filter', { source: src, filters, mask: m }, m ? [src, m] : [src]);
     },
     /** Kleine Filter-Vorschau; lists: statt einer Liste mehrere für die Auswahl. Ein neuer Auftrag wartet, bis der alte fertig ist. */
     async filterMini(source, { filters = null, lists = null }) {
@@ -8268,7 +8276,7 @@ function loupeSize(e, srcPerScreen, span = 0) {
   if (!span && (!e.pointerType || e.pointerType === 'mouse')) return LOUPE_PX;
   return Math.max(LOUPE_PX, Math.min(81, Math.round((span || LOUPE_TOUCH_SPAN) * srcPerScreen) | 1));
 }
-const Eyedrop = { target: null }; // { apply(hex), cancel(), base (Bild zum Ablesen, sonst das Arbeitsbild) } solange die Pipette scharf ist
+const Eyedrop = { target: null }; // { apply(hex), cancel(), base (Bild zum Ablesen, sonst das Arbeitsbild), loading (base wird noch berechnet) } solange die Pipette scharf ist
 
 /** Klick ins Original zeigt die Farbe in der Liste: Modus Farbflächen, Farben vorhanden, keine Klickpunkte fürs Freistellen. */
 function colorPickActive() {
@@ -8303,6 +8311,7 @@ function armEyedrop(target, cancelled = false) {
 const eyedropCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(LOUPE_PX, LOUPE_PX) : document.createElement('canvas');
 eyedropCanvas.width = eyedropCanvas.height = LOUPE_PX;
 function eyedropSample(img, e, from = null, span = 0) {
+  if (!from && Eyedrop.target?.loading) return null;
   // aufgehellt/abgedunkelt, sonst restauriert, sonst das Original – so wie es umgewandelt wurde
   // (from: andere Quelle, z. B. das unveränderte Foto beim Ecken anpassen)
   const bmp = from || Eyedrop.target?.base || state.lastLitBase || state.lastViewBase || (state.source && state.source.bitmap);
@@ -8441,6 +8450,7 @@ function nearestColorLayer(rgb) {
 }
 
 function eyedropClick(e) {
+  if (Eyedrop.target?.loading) { toast('Einen Moment – das Bild für die Pipette wird noch berechnet.'); return; }
   const smp = eyedropSample(e.currentTarget, e);
   if (!smp) return;
   if (!smp.rgb) { toast('Dort ist kein Bild (freigestellter Hintergrund).'); return; }
@@ -8661,11 +8671,21 @@ function buildColorPop() {
     const before = ColorPop.start;
     closeColorPop(false);
     input.classList.add('picking');
-    armEyedrop({
-      base: input.pickBase?.(),
+    const base = input.pickBase?.(), target = {
+      base,
       apply: (hex) => { input.classList.remove('picking'); setColorInput(input, hex); },
       cancel: () => { input.classList.remove('picking'); if (input.isConnected) openColorPop(input, before); },
-    });
+    };
+    if (base instanceof Promise) {
+      target.base = null;
+      target.loading = true;
+      base.then((img) => { target.base = img; target.loading = false; }, (err) => {
+        if (Eyedrop.target !== target) return;
+        armEyedrop(null, true);
+        if (!isCancelled(err)) toast(`Pipette nicht möglich: ${cleanError(err)}`, true);
+      });
+    }
+    armEyedrop(target);
   });
 
   // Klick daneben übernimmt, Esc verwirft
@@ -8973,11 +8993,18 @@ async function refreshFilterPreview() {
 }
 
 let filterUiKey = null; // für welche Liste die Karten gerade gebaut sind
+let filterUiSig = null; // Liste samt Werten beim letzten Abgleich
 
 /** Liste der Filter an die Einstellungen anpassen. */
 function syncFilterUi() {
   const list = Filters.clean(state.settings.filters), host = $('#filter-list');
-  const key = list.map((f) => f.t).join();
+  const key = list.map((f) => f.t).join(), sig = JSON.stringify(list);
+  // Liste geändert, während eine Pipette für einen Filter scharf ist: Karte und Bild der Pipette gelten nicht mehr
+  if (filterUiSig !== sig && host.querySelector('.picking')) {
+    for (const el of host.querySelectorAll('.picking')) el.classList.remove('picking');
+    armEyedrop(null);
+  }
+  filterUiSig = sig;
   if (filterUiKey !== key) {
     filterUiKey = key;
     host.replaceChildren(...list.map((f, i) => filterCard(f, i, list.length)));
@@ -9039,16 +9066,14 @@ function filterCard(f, i, count) {
   return card;
 }
 
-/** Bild, das beim Filter an Stelle i ankommt (klein) – daraus liest die Pipette seiner Farbfelder. */
+/**
+ * Bild, das beim Filter an Stelle i ankommt – daraus liest die Pipette seiner Farbfelder. In voller Größe, sonst wären
+ * dünne Linien schon mit dem Papier gemischt. Mit vorgeschalteten Filtern ein Promise (Worker).
+ */
 function filterInput(i) {
-  const base = filterView.base, before = Filters.clean(state.settings.filters).slice(0, i);
-  if (!base || !Filters.active(before).length) return base;
-  const c = new OffscreenCanvas(base.width, base.height), ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(base, 0, 0);
-  const img = ctx.getImageData(0, 0, c.width, c.height);
-  Filters.apply(img.data, c.width, c.height, before);
-  ctx.putImageData(img, 0, 0);
-  return c;
+  const { from, mask } = filterView, before = Filters.active(Filters.clean(state.settings.filters).slice(0, i));
+  if (!from || !before.length) return from;
+  return Pipeline.filterProbe(from, before, Filters.usesMask(before) ? mask : null);
 }
 
 function showFilterGallery(on) {

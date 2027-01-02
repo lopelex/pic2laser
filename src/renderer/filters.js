@@ -16,8 +16,9 @@ const Filters = (() => {
   /**
    * tone(p) → v ↦ v': gleiche Kennlinie für jeden Farbkanal (0…255, darf darüber hinausgehen).
    * pixels(data, w, h, p, seen): verändert die RGBA-Pixel direkt. def: Startwerte – so gewählt, dass man etwas sieht.
-   * seen (Uint8, 255 = Motiv, oder null = ganzes Bild): Filter, die das Bild auswerten (area: true), messen nur hier –
-   * sonst verfälschte der freigestellte Hintergrund das Ergebnis.
+   * seen (Uint8, 255 = Motiv, 128 = halb durchsichtiger Rand, 0 = Hintergrund, oder null = ganzes Bild): Filter, die das Bild auswerten (area: true), messen nur hier –
+   * sonst verfälschte der freigestellte Hintergrund das Ergebnis. cut: Freistellmaske, wenn das Bild erst danach
+   * freigestellt wird (sonst null).
    */
   const FILTERS = [
     {
@@ -57,7 +58,7 @@ const Filters = (() => {
     },
     {
       id: 'clahe', name: 'Lokaler Kontrast', desc: 'Verstärkt den Kontrast in jedem Bildteil für sich. Holt Zeichnung aus Fell, Haaren, Wolken und dunkler Kleidung, ohne helle Säume.',
-      params: [num('amount', 'Stärke', 1, 8, 0.1, 2.5, '', '1 = fast unverändert'), num('tiles', 'Feinheit', 2, 16, 1, 6, '', 'Anzahl der Felder auf der längeren Bildseite: wenige = ruhig und großflächig, viele = kleinteilig')],
+      params: [num('amount', 'Stärke', 1, 8, 0.1, 3, '', 'So stark dürfen Unterschiede höchstens wachsen. 1 = unverändert'), num('tiles', 'Feinheit', 2, 16, 1, 6, '', 'Anzahl der Felder auf der längeren Bildseite: wenige = ruhig und großflächig, viele = kleinteilig')],
       area: true, pixels: clahe,
     },
     {
@@ -145,7 +146,7 @@ const Filters = (() => {
         num('lines', 'Linien', 0, 100, 1, 50, '%', 'Höher = auch schwache Kanten werden zu Linien. 0 = nur Schatten.'),
         num('shade', 'Schatten', 0, 100, 1, 30, '%', 'Was dunkler ist, wird schwarz gefüllt. 0 = nur Linien.'),
       ],
-      pixels: ink,
+      area: true, pixels: ink,
     },
   ];
 
@@ -295,7 +296,7 @@ const Filters = (() => {
     const hist = Array.from({ length: p.cast ? 3 : 1 }, () => new Uint32Array(256));
     let total = 0;
     for (let i = 0, q = 0; i < data.length; i += 4, q++) {
-      if (seen && seen[q] < 128) continue;
+      if (seen && seen[q] < 255) continue; // halb durchsichtige Ränder sind schon mit Weiß gemischt
       total++;
       if (p.cast) for (let c = 0; c < 3; c++) hist[c][data[i + c]]++;
       else hist[0][Math.round(luma(data, i))]++;
@@ -303,12 +304,17 @@ const Filters = (() => {
     if (!total) return;
     /** Grauwert, unter dem der Anteil f der Pixel liegt. */
     const at = (hi, f) => { let v = 0, sum = hi[0]; while (v < 255 && sum <= f * total) sum += hi[++v]; return v; };
-    const luts = hist.map((hi) => {
-      const lut = new Uint8ClampedArray(256), lo = at(hi, p.clip / 100);
+    const ranges = hist.map((hi) => {
       let up = 255;
       for (let sum = hi[255]; up > 0 && sum <= (p.clip / 100) * total;) sum += hi[--up];
-      // fast einfarbiges Bild: nicht strecken, das verstärkte nur das Rauschen
-      const even = up - lo < 12, from = even ? 0 : lo, span = even ? 255 : up - lo;
+      return [at(hi, p.clip / 100), up];
+    });
+    // Fast einfarbiges Bild: nicht strecken, das verstärkte nur das Rauschen. Das gilt für alle Farbkanäle gemeinsam –
+    // bliebe nur der schmalste stehen, entstünde ein neuer Farbstich.
+    const flat = Math.max(...ranges.map(([lo, up]) => up - lo)) < 12;
+    const luts = hist.map((hi, c) => {
+      const lut = new Uint8ClampedArray(256), [lo, up] = ranges[c];
+      const even = flat || up - lo < 2, from = even ? 0 : lo, span = even ? 255 : up - lo;
       const m = clamp((at(hi, 0.5) - from) / span, 0.02, 0.98);
       const g = p.mid ? clamp(Math.log(0.5) / Math.log(m), 0.4, 2.5) : 1;
       for (let v = 0; v < 256; v++) lut[v] = 255 * clamp((v - from) / span, 0, 1) ** g;
@@ -330,7 +336,7 @@ const Filters = (() => {
     for (let y = 0, q = 0; y < h; y++) {
       const row = tile(y, ny, h) * nx;
       for (let x = 0; x < w; x++, q++) {
-        if (seen && seen[q] < 128) continue;
+        if (seen && seen[q] < 255) continue;
         const v = Math.round(luma(data, 4 * q));
         hists[row + col[x]][v]++;
         count[row + col[x]]++;
@@ -343,12 +349,19 @@ const Filters = (() => {
     const luts = hists.map((hi, i) => {
       // Felder mit viel freigestelltem Hintergrund: Der Rest zählt wie das ganze Motiv
       const fill = Math.max(0, area - count[i]) / total, sum = count[i] + fill * total;
-      const limit = (p.amount * sum) / 256;
-      let over = 0;
-      for (let v = 0; v < 256; v++) {
-        hi[v] += fill * all[v];
-        if (hi[v] > limit) { over += hi[v] - limit; hi[v] = limit; }
+      for (let v = 0; v < 256; v++) hi[v] += fill * all[v];
+      // Kein Grauwert darf – samt seinem Teil des verteilten Überschusses – mehr als das „Stärke“-Fache des Durchschnitts
+      // haben. Bei 1 bleibt so alles, wie es ist.
+      const most = (p.amount * sum) / 256;
+      let lo = 0, limit = most, over = 0;
+      for (let k = 0; k < 16; k++) {
+        const cut = (lo + limit) / 2;
+        over = 0;
+        for (let v = 0; v < 256; v++) if (hi[v] > cut) over += hi[v] - cut;
+        if (cut + over / 256 > most) limit = cut; else lo = cut;
       }
+      over = 0;
+      for (let v = 0; v < 256; v++) if (hi[v] > lo) { over += hi[v] - lo; hi[v] = lo; }
       const lut = new Float32Array(256);
       for (let v = 0, acc = 0; v < 256; v++) {
         const n = hi[v] + over / 256;
@@ -356,8 +369,8 @@ const Filters = (() => {
         acc += n;
       }
       // Schwarz bleibt Schwarz, Weiß bleibt Weiß
-      const lo = lut[0], span = lut[255] - lo;
-      return lut.map((v) => (255 * (v - lo)) / span);
+      const first = lut[0], span = lut[255] - first;
+      return lut.map((v) => (255 * (v - first)) / span);
     });
     /** Nachbarfelder und Anteil für eine Zeile oder Spalte. */
     const between = (v, n, size) => {
@@ -400,7 +413,8 @@ const Filters = (() => {
    */
   function flatten(data, w, h, p, seen) {
     const f = Math.min(1, 250 / Math.max(w, h)), gw = Math.max(1, Math.round(w * f)), gh = Math.max(1, Math.round(h * f));
-    const r = Math.max(1, Math.round((p.radius * Math.max(gw, gh)) / 1000)), t = p.amount / 100;
+    const exact = (p.radius * Math.max(gw, gh)) / 1000, r = Math.max(1, Math.round(exact)), t = p.amount / 100;
+    const soft = Math.max(1, exact) / 2; // nicht gerundet, damit jede Stufe des Reglers wirkt
     const gx = Int32Array.from({ length: w }, (_, x) => Math.min(gw - 1, Math.floor((x * gw) / w)));
     // Lage jeder Spalte zwischen zwei Rasterpunkten
     const pos = (v, n, size) => { const u = clamp(((v + 0.5) * n) / size - 0.5, 0, n - 1), a = Math.min(Math.max(0, n - 2), Math.floor(u)); return [a, Math.min(n - 1, a + 1), u - a]; };
@@ -410,7 +424,7 @@ const Filters = (() => {
       for (let y = 0, q = 0; y < h; y++) {
         const row = Math.min(gh - 1, Math.floor((y * gh) / h)) * gw;
         for (let x = 0; x < w; x++, q++) {
-          if (seen && seen[q] < 250) continue; // halb durchsichtige Ränder sind schon mit Weiß gemischt
+          if (seen && seen[q] < 255) continue;
           const v = data[4 * q + c], g = row + gx[x];
           sum[g] += p.light ? v : 255 - v;
           cnt[g]++;
@@ -418,7 +432,7 @@ const Filters = (() => {
       }
       const known = extreme(extreme(sum.map((v, i) => (cnt[i] ? v / cnt[i] : NaN)), gw, gh, r, 1), gw, gh, r, -1);
       // verwischen, ohne unbekannte Stellen mitzuzählen
-      const base = blur(known.map((v) => v || 0), gw, gh, r / 2), share = blur(known.map((v) => (v === v ? 1 : 0)), gw, gh, r / 2);
+      const base = blur(known.map((v) => v || 0), gw, gh, soft), share = blur(known.map((v) => (v === v ? 1 : 0)), gw, gh, soft);
       let top = 0;
       for (let i = 0; i < base.length; i++) { base[i] = share[i] > 0.01 ? base[i] / share[i] : NaN; if (base[i] > top) top = base[i]; }
       // höchstens vierfach aufhellen: sonst würden große dunkle Flächen zu Rauschen
@@ -444,7 +458,6 @@ const Filters = (() => {
   function smoothAreas(data, w, h, p, seen) {
     const n = isGray(data) ? 1 : 3, size = w * h, rounds = 3, CUT = 766; // CUT: Rand des freigestellten Motivs
     const sigma = p.radius * unit(w, h), slope = sigma / (p.tol * 2.55 * 3);
-    const planes = Array.from({ length: n }, (_, c) => { const a = new Float32Array(size); for (let q = 0; q < size; q++) a[q] = data[4 * q + c]; return a; });
     // Unterschied zum linken bzw. oberen Nachbarn: Summe der drei Farbkanäle, 0…765
     const diff = (step, skip) => {
       const d = new Uint16Array(size);
@@ -456,12 +469,15 @@ const Filters = (() => {
       return d;
     };
     const dx = diff(1, (q) => q % w === 0), dy = diff(w, () => false);
-    const keep = new Float32Array(CUT + 1);
-    for (let k = 0; k < rounds; k++) {
+    const keeps = Array.from({ length: rounds }, (_, k) => {
       const s = (sigma * Math.sqrt(3) * 2 ** (rounds - 1 - k)) / Math.sqrt(4 ** rounds - 1);
-      for (let d = 0; d < CUT; d++) keep[d] = Math.exp((-Math.SQRT2 / s) * (1 + slope * d));
-      keep[CUT] = 0;
-      for (const a of planes) {
+      return Float32Array.from({ length: CUT + 1 }, (_, d) => (d === CUT ? 0 : Math.exp((-Math.SQRT2 / s) * (1 + slope * d))));
+    });
+    // ein Farbkanal nach dem anderen: bei großen Fotos zählt jeder Zwischenspeicher
+    const a = new Float32Array(size);
+    for (let c = 0; c < n; c++) {
+      for (let q = 0; q < size; q++) a[q] = data[4 * q + c];
+      for (const keep of keeps) {
         for (let y = 0; y < h; y++) {
           const first = y * w, last = first + w - 1;
           for (let q = first + 1; q <= last; q++) a[q] += keep[dx[q]] * (a[q - 1] - a[q]);
@@ -470,17 +486,18 @@ const Filters = (() => {
         for (let q = w; q < size; q++) a[q] += keep[dy[q]] * (a[q - w] - a[q]);
         for (let q = size - w - 1; q >= 0; q--) a[q] += keep[dy[q + w]] * (a[q + w] - a[q]);
       }
+      for (let q = 0; q < size; q++) for (let k = c; k < (n === 1 ? 3 : c + 1); k++) data[4 * q + k] = a[q];
     }
-    for (let q = 0; q < size; q++) for (let c = 0; c < 3; c++) data[4 * q + c] = planes[c % n][q];
   }
 
   /**
    * Tusche (nach XDoG, Winnemöller 2012): Linien sind die dunkle Seite einer Kante – Unterschied zweier verschieden stark
    * verwischter Bilder. Dazu alles schwarz, was dunkler ist als „Schatten“; helle Kanten bleiben darin ausgespart.
+   * Freigestelltes liegt auf Weiß (cut), dadurch bekommt ein dunkles Motiv wie in der Vorschau eine Kontur.
    */
-  function ink(data, w, h, p) {
+  function ink(data, w, h, p, seen, cut) {
     const size = w * h, sigma = p.width * unit(w, h), g = new Float32Array(size);
-    for (let i = 0, q = 0; q < size; i += 4, q++) g[q] = luma(data, i);
+    for (let i = 0, q = 0; q < size; i += 4, q++) g[q] = cut ? 255 + ((luma(data, i) - 255) * cut[q]) / 255 : luma(data, i);
     const fine = blur(g, w, h, sigma), wide = blur(g, w, h, sigma * 1.6);
     const least = 14 * 0.03 ** (p.lines / 100), level = p.shade * 2.55; // schwächste Kante, die noch eine Linie wird (Grauwerte)
     for (let q = 0, i = 0; q < size; q++, i += 4) {
@@ -514,6 +531,19 @@ const Filters = (() => {
       }
       if (t > 1) for (let k = 0; k < 3; k++) data[i + k] += ((to[k] - data[i + k]) * (t - 1)) / 254;
     }
+  }
+
+  /** Deckung des Motivs in drei Stufen: 255 = deckend, 128 = halb durchsichtiger Rand, 0 = Hintergrund. */
+  function motif(alpha, mask) {
+    const out = new Uint8Array((alpha || mask).length);
+    let full = 0, half = 0;
+    for (let q = 0; q < out.length; q++) {
+      const a = alpha && mask ? (alpha[q] * mask[q]) / 255 : (alpha || mask)[q];
+      if (a >= 250) { out[q] = 255; full++; } else if (a >= 128) { out[q] = 128; half++; }
+    }
+    // durchgehend halb durchsichtiges Motiv: dann zählt eben das
+    if (full < half / 10) for (let q = 0; q < out.length; q++) if (out[q]) out[q] = 255;
+    return out;
   }
 
   /** Startwerte eines Filters. */
@@ -562,7 +592,7 @@ const Filters = (() => {
         data[i + 3] = 255;
       }
     }
-    const seen = alpha && mask ? alpha.map((a, i) => (a * mask[i]) / 255) : alpha || mask;
+    const seen = alpha || mask ? motif(alpha, mask) : null;
     for (let k = 0; k < todo.length;) {
       const f = byId.get(todo[k].t);
       if (f.tone) {
@@ -573,7 +603,7 @@ const Filters = (() => {
         for (let v = 0; v < 256; v++) lut[v] = steps.reduce((x, fn) => clamp(fn(x), 0, 255), v);
         for (let i = 0; i < data.length; i += 4) { data[i] = lut[data[i]]; data[i + 1] = lut[data[i + 1]]; data[i + 2] = lut[data[i + 2]]; }
       } else {
-        f.pixels(data, w, h, todo[k].p, seen);
+        f.pixels(data, w, h, todo[k].p, seen, mask);
         k++;
       }
     }
