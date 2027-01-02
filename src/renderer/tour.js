@@ -162,6 +162,20 @@ const Tour = (() => {
       ${t(160, 134, 'dunkel = mehr Linie')}
     `),
 
+    // Relief: graue Tiefenkarte → gekippte Holzplatte mit erhabener Kugel
+    relief3d: svg(`
+      <defs>
+        <radialGradient id="tr-map"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#999"/><stop offset="1" stop-color="#555"/></radialGradient>
+        <radialGradient id="tr-wood" cx=".36" cy=".3"><stop offset="0" stop-color="#f3d3a0"/><stop offset=".6" stop-color="#c8955c"/><stop offset="1" stop-color="#6d4526"/></radialGradient>
+      </defs>
+      <rect x="16" y="18" width="92" height="88" rx="6" fill="#222"/><circle cx="62" cy="62" r="34" fill="url(#tr-map)"/>
+      <path d="M122 62h28m-8 -7l8 7l-8 7" fill="none" stroke="${C.accent}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M176 30L272 16V104L176 112Z" fill="#8a5a34"/><path d="M272 16l10 5v88l-10 -5z" fill="#5b3a20"/><path d="M176 112L272 104l10 5L186 118Z" fill="#4a2e18"/>
+      <ellipse cx="226" cy="64" rx="32" ry="35" fill="url(#tr-wood)"/>
+      <path d="M196 8q30 -10 60 -4m-7 -5l8 5l-7 6" fill="none" stroke="${C.text}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      ${t(62, 124, 'Ergebnis', { fill: C.text })}${t(228, 132, '3D-Ansicht', { fill: C.text })}
+    `),
+
     // Farben: Bild in Farbebenen zerlegt, Ebenenliste
     colors: svg(`
       <defs><clipPath id="tco-l"><rect x="-30" y="-30" width="30" height="60"/></clipPath></defs>
@@ -716,6 +730,18 @@ const Tour = (() => {
         </ul>
         <p>Die Ansicht <b>Angepasst</b> über der Vorschau zeigt das Bild, nach dem gezeichnet wird.</p>
         <p class="tour-muted">Den früheren Modus Wellen findest du hier als Stil „Wellen (klassisch)“.</p>`,
+    },
+    {
+      title: 'Relief in 3D ansehen',
+      art: ART.relief3d,
+      target: () => (groupByTitle('Relief (3D)') && !groupByTitle('Relief (3D)').hidden ? groupByTitle('Relief (3D)') : $('#mode [data-value="relief"]')),
+      html: `<p>Im Modus <b>Relief</b> zeigt <b>3D-Ansicht</b> das Ergebnis als drehbare Holzplatte – noch vor dem Gravieren.</p>
+        <ul class="tour-list">
+          <li><b>Ziehen</b> dreht, das Mausrad zoomt, <b>Tiefe</b> stellt die angenommene Gravurtiefe in mm ein</li>
+          <li><b>Foto</b> legt das Bild auf die Tiefenkarte, auf Wunsch mit per KI ergänztem Hintergrund</li>
+          <li><b>Als Original übernehmen</b> macht aus dem gedrehten Foto das neue Ausgangsbild – für jeden Modus</li>
+        </ul>
+        <p class="tour-muted">Ebene Flächen statt Rundungen? Dann ist der Kontrast zu hoch.</p>`,
     },
     {
       title: 'Verzerrung korrigieren',

@@ -712,6 +712,7 @@
           <input type="number" data-key="dpi" min="50" max="1200" step="1" />
         </label>
         <label class="check" title="Weißer (bzw. freigestellter) Hintergrund wird in PNG und SVG transparent. JPG/BMP bleiben weiß."><input type="checkbox" data-key="reliefTransparent" /> Weißen Hintergrund transparent (PNG/SVG)</label>
+        <button type="button" class="btn btn-small" id="btn-relief3d" aria-pressed="false" title="Ergebnis räumlich ansehen: drehen, zoomen und die Tiefe einschätzen">3D-Ansicht</button>
         <p class="hint info">Hell = nah/erhaben, dunkel = fern/tief. In LightBurn als Bild mit „3D-Slicing“ bzw. Graustufen gravieren. Kontrast/Gamma steuern die Tiefenwirkung, Weichzeichnen glättet die Oberfläche.</p>
       </section>
 
@@ -1122,6 +1123,7 @@
           <div class="pane-label">Original</div>
           <div class="pane-info" id="original-info" hidden></div>
           <div class="pane-tools">
+            <button type="button" class="pane-tool" id="btn-relief3d-undo" hidden title="Das Original stammt aus der 3D-Ansicht: wieder das vorige Bild verwenden">3D zurück</button>
             <button type="button" class="pane-tool" id="btn-persp-quick" hidden aria-pressed="false" title="Verzerrung korrigieren: schräg fotografierte oder gewölbte Fläche gerade ziehen – Punkte auf die Ecken der Fläche ziehen. Esc oder „Fertig“ beendet.">Entzerren</button>
             <button type="button" class="pane-tool" id="btn-scale-quick" hidden aria-pressed="false" title="Strecke mit bekanntem Maß ziehen und das Ergebnis darauf skalieren. Esc oder „Fertig“ beendet den Maßstab.">Maßstab</button>
           </div>
@@ -1157,6 +1159,7 @@
           <div class="pane-label">Ergebnis</div>
           <div class="pane-info" id="result-info" hidden></div>
           <div class="pane-tools">
+            <button type="button" class="pane-tool" id="btn-relief3d-quick" hidden aria-pressed="false" title="Relief räumlich ansehen: drehen, zoomen und die Tiefe in mm einschätzen. Unter „Foto“ lässt sich die gedrehte Ansicht als neues Original übernehmen. Esc oder „Fertig“ beendet.">3D-Ansicht</button>
             <button type="button" class="pane-tool" id="btn-check-quick" hidden aria-pressed="false" title="Im Ergebnis nachmessen: Strecke ziehen oder drei Punkte auf einen Kreisrand setzen – zeigt das Maß in der Ausgabe, ändert nichts. Esc oder „Fertig“ beendet.">Maß prüfen</button>
             <button type="button" class="pane-tool" id="btn-erase-quick" hidden aria-pressed="false" title="Störende Reste im Ergebnis wegradieren (z. B. schwarze Kanten). Esc oder „Fertig“ beendet das Radieren.">Radieren</button>
           </div>
@@ -1176,6 +1179,19 @@
             <button type="button" class="btn btn-small" id="btn-erase-clear-quick" title="Alle Radierstriche entfernen">Alle löschen</button>
             <span class="scale-now" id="erase-now"></span>
           </div>
+          <div class="scale-box" id="relief3d-box" hidden>
+            <div class="scale-kind" id="relief3d-view" role="group" aria-label="Darstellung">
+              <button type="button" data-value="relief" title="So wird graviert: das Ergebnis als Platte aus Holz, mit Kontrast, Gamma und allen anderen Einstellungen">Gravur</button>
+              <button type="button" data-value="photo" title="Das Foto räumlich auf der Tiefenkarte – lässt sich gedreht als neues Original übernehmen">Foto</button>
+            </div>
+            <label class="pane-slider" title="Angenommene Tiefe zwischen Schwarz und Weiß. Nur für die Ansicht: Wie tief der Laser wirklich graviert, bestimmen Leistung, Tempo und Durchgänge."><span>Tiefe <output id="relief3d-depth-out"></output></span><input type="range" id="relief3d-depth" min="1" max="60" step="1" /></label>
+            <label class="pane-slider" id="relief3d-light-row" title="Richtung, aus der das Licht kommt"><span>Licht</span><input type="range" id="relief3d-light" min="0" max="360" step="5" /></label>
+            <label class="scale-snap" id="relief3d-fill-row" title="Füllt die Stellen hinter dem Motiv per KI, die beim Drehen sichtbar werden – sonst ziehen sich dort die Pixel. Beim ersten Mal wird das Modell LaMa geladen (208 MB)."><input type="checkbox" id="relief3d-fill" /> Hintergrund ergänzen (KI)</label>
+            <button type="button" class="btn btn-small" id="btn-relief3d-reset" title="Wieder von vorn zeigen (auch Doppelklick)">Von vorn</button>
+            <button type="button" class="btn btn-small btn-primary" id="btn-relief3d-apply" hidden title="Das gedrehte Foto, so wie es hier zu sehen ist, als neues Original verwenden – danach in jedem Modus weiterbearbeiten. „3D zurück“ im Original holt das vorige Bild wieder.">Als Original übernehmen</button>
+            <span class="check-hint" id="relief3d-hint"></span>
+          </div>
+          <div class="relief3d" id="relief3d" hidden><canvas id="relief3d-canvas" tabindex="0" aria-label="3D-Ansicht des Reliefs. Pfeiltasten drehen, Plus und Minus zoomen."></canvas></div>
           <div class="pane-scroll"><img id="img-result" alt="" draggable="false" title="Strg/Cmd + Ziehen, um die Datei z. B. direkt in LightBurn abzulegen" /><div class="under-layer" id="under-layer" hidden></div><div class="marker-layer" id="erase-layer"></div><div class="marker-layer" id="check-layer"></div></div>
           <div class="busy" id="busy"><div class="spinner"></div></div>
         </div>
@@ -1570,6 +1586,7 @@
   <script src="fonts.js"></script>
   <script src="font-previews.js"></script>
   <script src="art.js"></script>
+  <script src="relief3d.js"></script>
   <script src="gcode.js"></script>
   <script src="svg-geo.js"></script>
   <script src="testsheet.js"></script>

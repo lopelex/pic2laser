@@ -116,7 +116,7 @@ const MODELS = {
     }],
   },
   lama: {
-    label: 'Kratzer & Staub auffüllen (LaMa)',
+    label: 'Kratzer, Staub & Lücken auffüllen (LaMa)',
     file: 'lama_fp32.onnx',
     license: 'Apache-2.0',
     url: `${HF}/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx`,

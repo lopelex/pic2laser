@@ -143,6 +143,23 @@ Alle KI-Funktionen laufen lokal und offline.
   langsamer, 2–3,6 GB RAM); Base und Large stehen unter CC BY-NC 4.0 (nicht kommerziell). Reicht der Speicher
   nicht, wird automatisch das nächstkleinere Modell genommen (`DEPTH_FALLBACK` in app.js). „Weißen Hintergrund transparent“ –
   mit Freistellen gilt die Maske, sonst wird reines Weiß am Bildrand transparent (nur PNG/SVG, JPG/BMP bleiben weiß).
+- **Relief – 3D-Ansicht** (`relief3d.js`, WebGL 2 ohne Bibliothek; Knopf im Abschnitt „Relief (3D)“ und im Ergebnis): liegt
+  über dem Ergebnis, ändert selbst nichts daran und übernimmt nach jedem Durchlauf die neuen Daten (`state.reliefSrc`). Drehen bis
+  ±60° / ±45°, Zoom 0,5–6-fach, verschieben, Pfeiltasten und +/−. Schließt sich mit Radieren, Maß prüfen und Ecken anpassen
+  aus; nicht beim Vereinigen.
+  - *Gravur*: die Graustufen des Ergebnisses als Platte (Weiß = Oberfläche, Schwarz = Tiefe in mm). Höhengitter mit
+    höchstens 640 Punkten an der längeren Seite (Handy 384), gemittelt und leicht geglättet.
+  - *Foto*: das Arbeitsbild auf der Tiefenkarte vor der Bildanpassung; von vorn deckungsgleich mit dem Foto.
+  - *Hintergrund ergänzen (KI)*: LaMa füllt die Stelle hinter dem Motiv am ganzen Bild (längere Seite 512 px), Depth Anything V2
+    Small schätzt die Tiefe des ergänzten Bildes; eine Ausgleichsgerade passt sie an die Umgebung an. Gezeichnet werden zwei Ebenen.
+    Motivmaske: Freistellen, sonst automatisch das beste schon geladene Modell (MODNet bei Gesichtern, IS-Net, U²-Net).
+    Das Ergebnis liegt im Zwischenspeicher des Bildes; Abbrechen schaltet die Option aus.
+  - *Als Original übernehmen* (nur Foto): zeichnet die Ansicht in der Auflösung des Fotos (längere Seite höchstens 2048 px),
+    schneidet auf den sichtbaren Inhalt zu (daneben durchsichtig) und lädt sie als neues PNG-Original „… 3D“. Perspektive,
+    Restaurierung, KI-Vergrößerung und Gesichtsschatten sind schon enthalten und werden ausgeschaltet. Die Ausgabebreite
+    wird im selben Verhältnis geändert wie der Bildausschnitt, der Maßstab bleibt also. In der Historie
+    entsteht ein neuer Eintrag. *3D zurück* stellt das vorige Bild samt Breite, Klickpunkten, Strichen und diesen Schaltern wieder
+    her, auch über mehrere Übernahmen; andere Einstellungen bleiben.
 - **Wellen (klassisch):** Richtung (waagrecht/senkrecht), Linienabstand in mm, Wellenhöhe (in % des Abstands,
   100 % = Nachbarwellen berühren sich), Wellendichte dunkel und hell (Wellen je mm; hell 0 = gerade Linie),
   Strichbreite (Vorschau und Rasterexporte; im SVG zählt in LightBurn der Laserpunkt), Auflösung in DPI.
@@ -820,7 +837,7 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Einführungstour
 
-- Läuft beim **ersten Start** automatisch und erklärt in 17 Schritten Funktionen und Ablauf
+- Läuft beim **ersten Start** automatisch und erklärt in 18 Schritten Funktionen und Ablauf
   (Bild laden → Modus → Feinschliff → Größe & Formate → Exportieren, dazu Lasern oder Sticken (Vergleich), Presets, Modus Farben,
   Freistellen, Vorschau, Sticken, Satinstich (Satinsäule, Satinkante, Aufnäher-Rand als Skizze), Dialog „Je Farbe einstellen…“ als nummerierte Skizze mit Erklärung je Bereich, Historie und KI-Modelle). Das jeweilige Bedienelement wird hervorgehoben.
   Liegt es weiter unten in der Einstellungsspalte, scrollt die Spalte langsam dorthin (0,6–2 s, sanft an- und

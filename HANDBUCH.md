@@ -158,7 +158,8 @@ geladen. **NC** kennzeichnet Modelle, die nur nicht-kommerziell genutzt werden d
   (Plus/Minus), erkannte Schrift blau.
 - **Knöpfe oben rechts:** im Original **Maßstab** (Größe nach einer Strecke oder einem Kreis mit bekanntem
   Maß, siehe [Ausgabegröße](#ausgabegröße)), im Ergebnis **Maß prüfen** (nachmessen, ändert nichts) und
-  **Radieren** (siehe [Ergebnis radieren](#ergebnis-radieren)).
+  **Radieren** (siehe [Ergebnis radieren](#ergebnis-radieren)). Im Modus Relief zusätzlich **3D-Ansicht**, nach dem
+  Übernehmen einer 3D-Ansicht im Original **3D zurück**.
 
 ### Historie (rechts)
 
@@ -656,6 +657,24 @@ dafür gibt es *Wellenzeilen*. Dunkle Stellen ergeben dichte Wellen:
 - **Tiefen-Detail** Normal / Hoch / Sehr hoch, **Auflösung (DPI)**,
   **Weißen Hintergrund transparent (PNG/SVG)**.
 - In LightBurn als **Graustufenbild** (3D-Slice bzw. Graustufen-Modus) gravieren.
+- **3D-Ansicht:** Knopf im Abschnitt „Relief (3D)“ oder oben rechts im Ergebnis. Zeigt das Relief räumlich und
+  folgt jeder Einstellung. Das gedrehte Foto lässt sich als neues Original weiterverwenden.
+  - **Ziehen** dreht, **Mausrad** (am Handy zwei Finger) zoomt, Ziehen mit der rechten Maustaste oder Shift
+    verschiebt. **Von vorn** oder Doppelklick setzt zurück, **Fertig** oder Esc beendet.
+  - **Gravur** zeigt genau das Ergebnis als Holzplatte. Ebene Stellen, wo eigentlich eine Rundung sein sollte,
+    heißen: zu viel Kontrast. Feine Stufen kommen von den 256 Graustufen der Datei.
+  - **Foto** legt das Bild auf die Tiefenkarte. Kontrast und Gamma wirken hier nicht.
+  - **Als Original übernehmen** (nur „Foto“) macht aus der gezeigten Ansicht das neue Original: gedreht, mit der eingestellten
+    Tiefe und auf den sichtbaren Inhalt zugeschnitten. Danach geht es in jedem Modus weiter, auch beim Sticken. Entzerren,
+    Restaurieren, KI-Vergrößerung und aufgehellte Bereiche stecken schon im neuen Bild und werden dafür ausgeschaltet. Die
+    Breite in mm wird so angepasst, dass das Motiv gleich groß bleibt. **3D zurück** oben rechts im Original holt das vorige
+    Bild wieder, bis ein anderes geöffnet wird.
+    Im Modus Relief wird die Tiefe neu geschätzt: danach **Kontrast** prüfen, oft ist weniger nötig.
+  - **Tiefe** ist die angenommene Gravurtiefe in mm, **Licht** die Richtung der Beleuchtung (nicht am Handy). Beides gilt
+    nur für die Ansicht: Wie tief der Laser graviert, bestimmen Leistung, Tempo und Durchgänge.
+  - **Hintergrund ergänzen (KI)** (nur „Foto“) füllt die Stellen hinter dem Motiv, die beim Drehen sichtbar werden. Beim ersten
+    Mal wird LaMa geladen (208 MB), die Berechnung dauert je Bild etwa eine halbe Minute. Das Motiv wird automatisch
+    erkannt; ist es falsch, unter **Freistellen** auswählen. Seiten und Rückseite des Motivs werden nicht ergänzt.
 
 ### 6.2 Exportformate beim Lasern
 
@@ -1045,7 +1064,7 @@ Handbuch und startet die Einführungstour.
 ### Einführungstour
 
 Läuft beim ersten Start; „Tour starten“ im Handbuch startet sie neu. Am Handy gibt es eine eigene, kürzere
-Tour (11 Schritte) mit den Fingergesten, der Leiste unten und dem Export als Download. 17 Schritte, das jeweilige Bedienelement wird
+Tour (11 Schritte) mit den Fingergesten, der Leiste unten und dem Export als Download. 18 Schritte, das jeweilige Bedienelement wird
 hervorgehoben. **Weiter/Zurück** oder Pfeiltasten, **Tour beenden**, × oder Esc bricht ab. Am Ende lädt
 **Beispielbild laden** eine Beispiel-Plakette zum Ausprobieren.
 
@@ -1100,6 +1119,7 @@ offen, gelten dessen eigene Tasten (siehe unten).
 | **Maßstab „Kreis“, dann drei Klicks im Original** | Kreis über drei Randpunkte setzen | Punkte verschiebbar; Esc verwirft einen angefangenen Kreis, sonst beendet Esc |
 | **Maß prüfen, dann Ziehen bzw. drei Klicks im Ergebnis** | Strecke oder Kreisdurchmesser in der Ausgabe nachmessen | ändert nichts; Esc beendet |
 | **Alt** beim Setzen oder Ziehen eines Messpunkts | ohne Einrasten an Kanten setzen | Maßstab und Maß prüfen |
+| **3D-Ansicht, dann Ziehen im Ergebnis** | Relief drehen | nur Modus Relief; Mausrad bzw. zwei Finger zoomen, rechte Maustaste oder Shift verschiebt, Pfeiltasten und +/− gehen auch, Doppelklick = von vorn, Esc beendet |
 | **Radieren, dann Ziehen im Ergebnis** | Reste im Ergebnis wegradieren | linke Maustaste oder ein Finger; Strg/Cmd+Z nimmt den letzten Strich zurück, Esc beendet |
 | **Pipette im Farbwähler, dann Klick ins Original** | Farbe aus dem Bild übernehmen | Farbfelder der Ebenenliste, Aufnäher-Rand und Filter „Farbe ersetzen“; Esc oder Rechtsklick bricht ab |
 | **Strg/Cmd gedrückt halten + Ergebnis ziehen** | Dateien herausziehen | in LightBurn, Explorer/Finder oder ein Stickprogramm – mit allen gewählten Formaten |
