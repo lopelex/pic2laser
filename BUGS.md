@@ -533,6 +533,20 @@ Offene Linien und große geschlossene Linien bleiben unverändert.
 7. **„SVG-Zeichnung“ kombiniert leicht verschoben** (`art.js`, `render`). **So tritt es auf:** zusammen mit anderen Stilen.
    **Folgen:** Versatz um einen halben Bildpunkt gegenüber dem Stil allein. **Lösung:** gleiche Umrechnung für beide Fälle.
 
+## Review von „Striche folgen der Form“ und KI-Umrissen (PR #94, vor der Veröffentlichung) – ✅ behoben
+1. **Freie Striche liefen auf ebenen Flächen waagerecht** (`art.js`, `strokes`). **So tritt es auf:** Wanderlinien und ähnliche
+   Stile mit „Striche folgen der Form“, Bild mit Wand oder Hintergrund ohne Wölbung. **Folgen:** Ein waagerechtes Linienmuster,
+   das niemand eingestellt hat. **Lösung:** Die Form zieht nur so stark, wie ihre Richtung dort deutlich ist.
+2. **Eingestellter Winkel ging verloren** (`art.js`, `turner`, `tileAngle`, `field`). **So tritt es auf:** Kurze Striche, Strichraster,
+   Kacheln oder Kantenlinien mit „Striche folgen der Form“ auf ebener Fläche. **Folgen:** Alle Striche lagen bei 0° (Kacheln 45°).
+   **Lösung:** Dort gilt die eigene Richtung des Stils.
+3. **KI-Umrisse „im Stil“ ohne Wirkung bei der SVG-Zeichnung** (`art.js`, `render`). **So tritt es auf:** SVG-Zeichnung allein mit
+   „im Stil der Zeichnung“. **Folgen:** Das Modell wurde geladen und gerechnet, zu sehen war nichts. **Lösung:** Die Umrisse
+   werden dort immer eine eigene Ebene.
+4. **Tiefenkarte umsonst gerechnet** (`app.js`, `artFormOn`). **So tritt es auf:** Farbkarte mit wenigen Farben, auf einem
+   unbenutzten Platz steht noch ein Stil mit Strichrichtung. **Folgen:** Download (99 MB) und Rechenzeit ohne Wirkung.
+   **Lösung:** Es zählen nur Stile, die wirklich gezeichnet werden (`Art.usedStyles`).
+
 ## „Eine Linie“ mit langen Querstrichen – ✅ behoben
 
 **Ort:** `src/renderer/art.js` (`route`)

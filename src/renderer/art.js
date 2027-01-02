@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Linework, Fonts, Delaunator */
+/* global Linework, Fonts, Delaunator, Processing */
 
 /**
  * Modus „Zeichnung“: Zeichenstile, die ein Foto in Laserlinien verwandeln – freie Striche, Schraffuren,
@@ -15,6 +15,7 @@ const Art = (() => {
   const LW = typeof Linework !== 'undefined' ? Linework : require('./linework.js');
   const Fo = typeof Fonts !== 'undefined' ? Fonts : require('./fonts.js');
   const Del = () => (typeof Delaunator !== 'undefined' ? Delaunator : require('./vendor/delaunator.js'));
+  const Proc = () => (typeof Processing !== 'undefined' ? Processing : require('./processing.js'));
   const TAU = Math.PI * 2;
   const MAP_SIDE = 1400;
   const MAX_POINTS = 120000, MAX_ROUTE = 40000; // Obergrenze der Punkte bzw. der Punkte einer Einlinien-Route
@@ -101,6 +102,116 @@ const Art = (() => {
     return ctx;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* KI-Karten: Form (Tiefe) und Umrisse (Strichzeichnung)              */
+  /* ------------------------------------------------------------------ */
+
+  /** Graubild { data, w, h } auf w × h Pixel bringen (0…1): beim Verkleinern gemittelt, sonst bilinear. */
+  function resample(img, w, h) {
+    const out = new Float32Array(w * h), kx = img.w / w, ky = img.h / h, nx = Math.max(1, Math.round(kx)), ny = Math.max(1, Math.round(ky));
+    const at = (x, y) => {
+      x = clamp(x, 0, img.w - 1); y = clamp(y, 0, img.h - 1);
+      const x0 = x | 0, y0 = y | 0, x1 = Math.min(img.w - 1, x0 + 1), y1 = Math.min(img.h - 1, y0 + 1), fx = x - x0, fy = y - y0, d = img.data;
+      return (d[y0 * img.w + x0] * (1 - fx) + d[y0 * img.w + x1] * fx) * (1 - fy) + (d[y1 * img.w + x0] * (1 - fx) + d[y1 * img.w + x1] * fx) * fy;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) s += at((x + (i + 0.5) / nx) * kx - 0.5, (y + (j + 0.5) / ny) * ky - 0.5);
+        out[y * w + x] = s / (nx * ny * 255);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Strichrichtung aus der Tiefenkarte: θ(x, y, Ersatzwinkel). 'across' läuft das Gefälle hinab, also um die Form herum
+   * (wie Reifen um ein Fass), 'along' auf gleicher Tiefe an der Form entlang. Wo die Fläche eben zum Betrachter steht,
+   * gibt es keine Richtung – dort gelten die Umgebung und zuletzt der Ersatzwinkel. θ.sure(x, y): wie deutlich die
+   * Richtung ist (0 = eben, geht gegen 1).
+   */
+  function formField(depth, w, h, mode) {
+    const side = Math.max(w, h);
+    // die Tiefenkarte hat nur 256 Stufen und ist gröber als die Karte: erst glätten, sonst folgen die Striche den Stufen
+    const D = blur(resample(depth, w, h), w, h, Math.max(1, side * 0.01));
+    const A = new Float32Array(w * h), B = new Float32Array(w * h);
+    const m0 = 0.25 / side; // Gefälle, ab dem die Richtung zählt: ein Viertel der Tiefe über das ganze Bild
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x, gx = (D[i + 1] - D[i - 1]) / 2, gy = (D[i + w] - D[i - w]) / 2, m2 = gx * gx + gy * gy;
+        if (m2 < 1e-12) continue;
+        // doppelter Winkel (Richtung ohne Vorzeichen); Sprünge am Rand des Motivs zählen nicht mehr als eine Rundung
+        const f = 1 / (m2 + m0 * m0);
+        A[i] = (gx * gx - gy * gy) * f;
+        B[i] = 2 * gx * gy * f;
+      }
+    }
+    const near = Math.max(1, side * 0.012), far = Math.max(2, side * 0.06);
+    const a1 = blur(A, w, h, near), b1 = blur(B, w, h, near), a2 = blur(A, w, h, far), b2 = blur(B, w, h, far);
+    for (let i = 0; i < A.length; i++) { A[i] = a1[i] + 0.25 * a2[i]; B[i] = b1[i] + 0.25 * b2[i]; }
+    const turn = mode === 'along' ? Math.PI / 2 : 0;
+    const at = (x, y) => clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1), REST = 0.06; // Gewicht des Ersatzwinkels
+    const dir = (x, y, rest = 0) => {
+      const i = at(x, y), r = 2 * (rest - turn);
+      return 0.5 * Math.atan2(B[i] + REST * Math.sin(r), A[i] + REST * Math.cos(r)) + turn;
+    };
+    dir.sure = (x, y) => { const i = at(x, y), m = Math.hypot(A[i], B[i]); return m / (m + REST); };
+    return dir;
+  }
+
+  /** Linienzug entlang glätten (Gauß); die Enden bleiben liegen, geschlossene Züge bleiben geschlossen. */
+  function relax(q, sigma) {
+    const n = q.length / 2, closed = n > 4 && q[0] === q[2 * n - 2] && q[1] === q[2 * n - 1], m = closed ? n - 1 : n;
+    const s = closed ? Math.min(sigma, m / 12) : sigma, R = Math.ceil(2.5 * s);
+    if (s < 0.3 || m < 3) return q;
+    const out = [];
+    for (let k = 0; k < m; k++) {
+      const r = closed ? R : Math.min(R, k, m - 1 - k);
+      let x = 0, y = 0, sum = 0;
+      for (let i = -r; i <= r; i++) { const j = (k + i + m) % m, g = Math.exp(-(i * i) / (2 * s * s)); x += q[2 * j] * g; y += q[2 * j + 1] * g; sum += g; }
+      out.push(x / sum, y / sum);
+    }
+    if (closed) out.push(out[0], out[1]);
+    return out;
+  }
+
+  /**
+   * Umrisse aus der KI-Strichzeichnung { data (dunkel auf weiß), w, h }: Striche als Mittellinien, breite dunkle Flächen
+   * (Haare, Pupillen) als Rand. amount 0…1: wie schwache Linien noch zählen, mm: mm je Pixel dieses Bildes.
+   * Ergebnis: Linienzüge in dessen Pixeln.
+   */
+  function outlines(lines, amount, minMm, mm) {
+    const { w, h, data } = lines, n = w * h;
+    if (w < 8 || h < 8) return [];
+    const strong = 0.9 - 0.75 * clamp(amount, 0, 1), weak = strong * 0.6; // Dunkelheit
+    // schwache Stellen zählen nur im Anschluss an kräftige: Linien reißen nicht ab, Schmutz bleibt weg
+    const bits = new Uint8Array(n), stack = [];
+    const dark = (i) => 1 - data[i] / 255;
+    for (let i = 0; i < n; i++) if (dark(i) > strong) { bits[i] = 1; stack.push(i); }
+    while (stack.length) {
+      const i = stack.pop(), x = i % w, y = (i / w) | 0;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+        const j = yy * w + xx;
+        if (!bits[j] && dark(j) > weak) { bits[j] = 1; stack.push(j); }
+      }
+    }
+    const P = Proc(), R = Math.max(4, Math.max(w, h) * 0.008), min = Math.max(3, minMm / mm);
+    let out = [];
+    // breite Flächen: was nach Abtragen um R noch übrig ist, wieder um R erweitert
+    const depth2 = P.distanceTransformSq(bits, w, h, 0), core = new Uint8Array(n);
+    let any = false;
+    for (let i = 0; i < n; i++) if (bits[i] && depth2[i] > R * R) { core[i] = 1; any = true; }
+    if (any) {
+      const d2 = P.distanceTransformSq(core, w, h, 1), F = new Float32Array(n);
+      for (let i = 0; i < n; i++) if (bits[i] && d2[i] <= (R + 1) * (R + 1)) { F[i] = 1; bits[i] = 0; }
+      for (let x = 0; x < w; x++) F[x] = F[n - 1 - x] = 0;
+      for (let y = 0; y < h; y++) F[y * w] = F[y * w + w - 1] = 0;
+      out = contour(blur(F, w, h, 1), w, h, 0.5);
+    }
+    out.push(...LW.chain(P.centerEdges(bits, w, h, Math.min(min, 12)), (i) => [i % w, (i / w) | 0]));
+    return out.filter((q) => LW.polyLength(q) >= min).map((q) => relax(q, 1.6));
+  }
+
   const idx = (ctx, x, y) => clamp(Math.round(y), 0, ctx.h - 1) * ctx.w + clamp(Math.round(x), 0, ctx.w - 1);
 
   /* ------------------------------------------------------------------ */
@@ -112,8 +223,8 @@ const Art = (() => {
     const { w, h, mm, rnd } = ctx;
     const sc = Math.max(4, scaleMm / mm);
     if (kind === 'edge') {
-      const e = ctx.edges(1.2);
-      return (x, y) => e.tan[idx(ctx, x, y)];
+      const e = ctx.edges(1.2), edge = (x, y) => e.tan[idx(ctx, x, y)];
+      return ctx.form ? (x, y) => ctx.form(x, y, edge(x, y)) : edge;
     }
     if (kind === 'wave') {
       const a = rad(angle), c = Math.cos(a), s = Math.sin(a);
@@ -234,7 +345,7 @@ const Art = (() => {
       for (let i = 0; i < src.length; i++) if (src[i] > ctx.blank || edge.mag[i] > 0.15) src[i] += p.edge * 0.5 * edge.mag[i];
     }
     const ink = makeInk(ctx, src, 1);
-    const { R } = ink;
+    const { R } = ink, form = ctx.form;
     const stop = ink.total * (1 - clamp(p.coverage, 1, 100) / 100);
     const lo = Math.max(1, Math.min(p.min, p.max) / mm), hi = Math.max(1, Math.max(p.min, p.max) / mm);
     const dirs = Math.max(2, Math.round(p.dirs || 18));
@@ -249,6 +360,7 @@ const Art = (() => {
       const run = [x, y];
       for (; steps < (p.run || 400); steps++) {
         let best = null, bs = -Infinity, bi = 0, bh = 0;
+        const along = form ? form(x, y) : 0, pull = form ? 0.5 * form.sure(x, y) : 0;
         for (let i = 0; i < dirs; i++) {
           const len = lo + (hi - lo) * rnd();
           let q, ang, h2;
@@ -288,6 +400,7 @@ const Art = (() => {
           let sc = d;
           if (p.straight > 0 && head !== null) sc += (p.straight / 100) * 0.5 * Math.cos(ang - head);
           if (p.follow > 0) { const e = idx(ctx, x, y); sc += (p.follow / 100) * edge.mag[e] * Math.abs(Math.cos(ang - edge.tan[e])); }
+          if (form) sc += pull * Math.abs(Math.cos(ang - along));
           if (p.chance > 0) sc += (p.chance / 100) * 0.4 * (rnd() - 0.5);
           if (sc > bs) { bs = sc; best = q; bi = d; bh = h2 ?? ang; }
         }
@@ -392,9 +505,18 @@ const Art = (() => {
     const min = Math.max(1, p.min / ctx.mm);
     for (let i = 0; i < L; i++) {
       const th = L > 1 ? from + ((0.82 - from) * i) / (L - 1) : from;
+      if (ctx.form) { const off = rad([0, 90, 45, 135][i]); out.push(...formLines(ctx, th, gap, p.min, (x, y) => ctx.form(x, y, rad(p.angle)) + off)); continue; }
       eachLine(ctx, p.angle + [0, 90, 45, 135][i], gap, (x0, y0, x1, y1) => dashLine(x0, y0, x1, y1, (x, y) => ctx.at(x, y) > th, min, 2, out));
     }
     return out;
+  }
+
+  /** Linien in gleichem Abstand gap (Pixel) entlang dir, nur wo es dunkler als th ist. */
+  function formLines(ctx, th, gap, minMm, dir) {
+    const { w, h, mm } = ctx, B = (ctx.soft ??= blur(ctx.T, w, h, 0.8)), S = new Float32Array(w * h);
+    for (let i = 0; i < S.length; i++) S[i] = B[i] > th && ctx.T[i] > ctx.blank ? 1 : 0;
+    const sub = makeCtx(S, w, h, mm, ctx.lw * mm, 1, 0.5);
+    return evenLines(sub, { gapDark: gap * mm, gapLight: gap * mm, min: minMm }, dir);
   }
 
   const WAVE_SHAPES = {
@@ -596,6 +718,10 @@ const Art = (() => {
 
   /** Ausrichtung einer Marke nach Auswahl. */
   function turner(ctx, mode, angle) {
+    if (ctx.form) {
+      const own = turner({ ...ctx, form: null }, mode, angle); // gilt, wo die Fläche eben ist
+      return (x, y) => ctx.form(x, y, own(x, y));
+    }
     if (mode === 'random') return () => ctx.rnd() * Math.PI;
     if (mode === 'along' || mode === 'across') { const e = ctx.edges(0.8), o = mode === 'across' ? Math.PI / 2 : 0; return (x, y) => e.tan[idx(ctx, x, y)] + o; }
     return () => rad(angle || 0);
@@ -1078,7 +1204,7 @@ const Art = (() => {
   /* Kacheln                                                            */
   /* ------------------------------------------------------------------ */
 
-  const tileAngle = (ctx, p, k, x, y) => (p.turn === 'random' ? ctx.rnd() * 180 : p.turn === 'along' ? (ctx.edges(1.2).tan[idx(ctx, x, y)] * 180) / Math.PI : k & 1 ? 135 : 45);
+  const tileAngle = (ctx, p, k, x, y) => (ctx.form ? (ctx.form(x, y, rad(tileAngle({ ...ctx, form: null }, p, k, x, y))) * 180) / Math.PI : p.turn === 'random' ? ctx.rnd() * 180 : p.turn === 'along' ? (ctx.edges(1.2).tan[idx(ctx, x, y)] * 180) / Math.PI : k & 1 ? 135 : 45);
 
   /** Kacheln als Vielecke [{ poly, d: mittlere Dunkelheit, x, y }] schraffieren. */
   function hatchTiles(ctx, p, tiles) {
@@ -1256,7 +1382,7 @@ const Art = (() => {
     const sg = Math.max(0.8, p.smooth / mm), B = blur(T, w, h, sg);
     const min = p.min / mm;
     let lines = [];
-    if (p.sens > 0) {
+    if (p.sens > 0 && !ctx.outlined) { // mit KI-Umrissen als eigener Ebene wären es doppelte Linien
       // Umrisse: Nulldurchgänge der Differenz zweier Weichzeichnungen, nur wo sich die Helligkeit stark ändert
       const C = blur(T, w, h, sg * 1.8), D = new Float32Array(w * h);
       for (let i = 0; i < D.length; i++) D[i] = B[i] - C[i];
@@ -1276,7 +1402,16 @@ const Art = (() => {
     }
     if (p.shade < 1) { // lange Schrägstriche über die dunklen Stellen
       const len = p.len / mm;
-      eachLine(ctx, p.angle, Math.max(1, p.gap / mm), (x0, y0, x1, y1) => {
+      if (ctx.form) {
+        for (const q of formLines(ctx, p.shade, Math.max(1, p.gap / mm), 0.8, (x, y) => ctx.form(x, y, rad(p.angle)))) {
+          // in Striche zerlegen wie unten, Punkte liegen 1 Pixel auseinander
+          const m = q.length / 2, n = Math.max(1, Math.round(m / (len * (0.7 + 0.6 * rnd()))));
+          for (let i = 0; i < n; i++) {
+            const a = Math.floor((i * m) / n), b = Math.floor(((i + 1) * m) / n - (n > 1 ? (0.06 * m) / n : 0)), jx = ((rnd() - 0.5) * (p.rough + 0.1)) / mm, jy = ((rnd() - 0.5) * (p.rough + 0.1)) / mm;
+            if (b - a > 1) out.push(q.slice(2 * a, 2 * b).map((v, j) => v + (j & 1 ? jy : jx)));
+          }
+        }
+      } else eachLine(ctx, p.angle, Math.max(1, p.gap / mm), (x0, y0, x1, y1) => {
         const seg = [];
         dashLine(x0, y0, x1, y1, (x, y) => ctx.at(x, y) > Math.max(p.shade, ctx.blank), Math.max(2, 0.8 / mm), 3, seg);
         for (const s of seg) {
@@ -1515,6 +1650,9 @@ const Art = (() => {
    */
   const GARN_BAD = new Set(['halftone', 'lettergrid', 'dashgrid', 'dots', 'dashes', 'letters', 'shapes', 'flowers', 'tiles', 'cells', 'branches', 'stones', 'triangles', 'rectangles', 'regions']);
 
+  /** Stile mit Strichrichtung: sie können der Form aus der Tiefenkarte folgen (artForm). */
+  const FORM = new Set(['wander', 'edges', 'bend', 'flow', 'curly', 'sweep', 'sketch', 'hatch', 'edgelines', 'dashgrid', 'dashes', 'tiles', 'stones', 'triangles', 'rectangles', 'regions']);
+
   /** Vorgabe eines Reglers: für den Laser die des Stils, fürs Sticken (use = 'emb') ggf. die gröbere. */
   const defOf = (id, q, use) => (use === 'emb' && GARN[id] && q.key in GARN[id] ? GARN[id][q.key] : q.def);
   /** Platz der eigenen Werte eines Stils in artParams – Laser und Garn haben getrennte. */
@@ -1546,7 +1684,7 @@ const Art = (() => {
   function toneMap(gray, w, h, blocked, stretch) {
     const f = Math.min(1, MAP_SIDE / Math.max(w, h));
     const tw = Math.max(1, Math.round(w * f)), th = Math.max(1, Math.round(h * f));
-    const T = new Float32Array(tw * th), hist = new Uint32Array(256);
+    const T = new Float32Array(tw * th), hist = new Uint32Array(256), closed = new Uint8Array(tw * th); // closed: ganz freigestellt
     let total = 0;
     for (let y = 0; y < th; y++) {
       const y0 = Math.floor((y * h) / th), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * h) / th));
@@ -1556,6 +1694,7 @@ const Art = (() => {
         for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const k = j * w + i; if (blocked && blocked[k]) s += 255; else { s += gray[k]; open = 1; } }
         const g = s / ((y1 - y0) * (x1 - x0));
         T[y * tw + x] = 1 - g / 255;
+        if (!open) closed[y * tw + x] = 1;
         if (open) { hist[Math.round(g)]++; total++; }
       }
     }
@@ -1564,7 +1703,7 @@ const Art = (() => {
       const lo = 1 - pct(0.99) / 255, hi = 1 - pct(0.01) / 255;
       if (hi - lo > 0.05) for (let i = 0; i < T.length; i++) T[i] = clamp((T[i] - lo) / (hi - lo), 0, 1);
     }
-    return { T, tw, th };
+    return { T, tw, th, closed };
   }
 
   /** Bereichskarte aus der gespeicherten Kurzform (Lauflängen) auf w × h. */
@@ -1633,24 +1772,43 @@ const Art = (() => {
     return out;
   }
 
+  /** Stile, die wirklich gezeichnet werden: bei einer Farbkarte nur so viele Plätze, wie sie Farben hat (ohne Karte drei). */
+  function usedStyles(s) {
+    const n = { stack: 3, tones: 3, map: s.artMap ? clamp((s.artMap.colors || []).length, 1, 6) : 3 }[s.artCombine] || 1;
+    return [...new Set([s.artStyle, ...(Array.isArray(s.artExtra) ? s.artExtra : [])].slice(0, n).filter((id) => BY_ID.has(id)))];
+  }
+  /** Nur die SVG-Zeichnung, kein Stil, der nach Helligkeit zeichnet? */
+  const onlySvg = (s) => usedStyles(s).every((id) => BY_ID.get(id).svgOnly);
+
   /**
    * Zeichnung rechnen.
-   * o: { gray (Uint8, w × h), w, h, blocked (Uint8 | null: 1 = nichts zeichnen), mmPerPx, s (Einstellungen), svg }
+   * o: { gray (Uint8, w × h), w, h, blocked (Uint8 | null: 1 = nichts zeichnen), mmPerPx, s (Einstellungen), svg,
+   *      lines, depth ({ data, w, h } | null: KI-Strichzeichnung und Tiefenkarte in eigener Auflösung) }
    * Ergebnis: { layers: [{ id, label, color, thread, d }], note } – Pfade in Pixeln von w × h; color: Farbe der Ebene
    * im SVG (LightBurn-Palette), thread: Garnfarbe in der Stickdatei
    */
-  function render({ gray, w, h, blocked = null, mmPerPx, s, svg = null }) {
-    const { T, tw, th } = toneMap(gray, w, h, blocked, s.artStretch !== false);
+  function render({ gray, w, h, blocked = null, mmPerPx, s, svg = null, lines = null, depth = null }) {
+    const { T, tw, th, closed } = toneMap(gray, w, h, blocked, s.artStretch !== false);
     const k = w / tw, mm = mmPerPx * k;
     const lineMm = clamp(Number(s.artStrokeMm) || 0.15, 0.02, 3), blank = clamp(Number(s.artBlank) || 0, 0, 0.9), seed = Number(s.artSeed) || 1;
     const combine = ['stack', 'tones', 'map'].includes(s.artCombine) ? s.artCombine : 'one';
     const slots = [s.artStyle, ...(Array.isArray(s.artExtra) ? s.artExtra : [])];
     let note = '';
+    // KI-Umrisse: in den Stil eingearbeitet (die Linien machen das Bild dort dunkel) oder unten als eigene Ebene.
+    // Die SVG-Zeichnung richtet sich nicht nach der Helligkeit – steht sie allein, bleibt nur die Ebene.
+    const inStyle = !!lines && s.artLinesUse === 'tone' && !onlySvg(s);
+    if (inStyle) {
+      const L = resample(lines, tw, th), weak = 0.5 * (1 - clamp(Number(s.artLinesAmount ?? 0.5), 0, 1));
+      for (let i = 0; i < T.length; i++) if (!closed[i]) T[i] = Math.max(T[i], clamp((1 - L[i] - weak) / (1 - weak), 0, 1));
+    }
+    const form = depth && ['across', 'along'].includes(s.artForm) ? formField(depth, tw, th, s.artForm) : null;
     const drawOne = (id, map, slotSeed) => {
       const st = BY_ID.get(id);
       if (!st) return [];
       const ctx = makeCtx(map, tw, th, mm, lineMm, slotSeed, blank), p = paramsOf(id, s.artParams, s.artUse);
       ctx.fonts = s.artFonts; // { [id]: gelesene Schrift }, siehe Fonts.parse
+      ctx.form = form && FORM.has(id) ? form : null;
+      ctx.outlined = !!lines && !inStyle;
       let q = st.svgOnly ? svgDrawing(ctx, p, svg) : st.draw(ctx, p);
       if (st.svgOnly) {
         // SVG-Pfade liegen exakt, die übrigen Stile auf Pixelmitten: auf deren Maß bringen, unten kommt für alle + 0,5 dazu
@@ -1693,6 +1851,12 @@ const Art = (() => {
         groups.push({ label: `${map ? `Bereich ${r + 1}` : ['Dunkel', 'Mitte', 'Hell'][r]}: ${BY_ID.get(id).name}`, polys, thread: map ? (s.artMap.colors || [])[r] : grays(3, r) });
       }
     }
+    if (lines && !inStyle) {
+      const f = tw / lines.w, g = th / lines.h;
+      // Pixelmitten beider Karten aufeinanderlegen, unten kommt für alle + 0,5 dazu
+      const polys = outlines(lines, Number(s.artLinesAmount ?? 0.5), Number(s.artLinesMinMm) || 0, mm * f).map((q) => q.map((v, j) => (v + 0.5) * (j & 1 ? g : f) - 0.5));
+      groups.push({ label: 'KI-Umrisse', polys, thread: '#000000' });
+    }
     const tol = 0.02 / mmPerPx;
     const layers = groups.map((g, i) => {
       // zurück in Bildpixel; Pixelmitten der Karte liegen bei (i + 0,5) · k
@@ -1712,7 +1876,7 @@ const Art = (() => {
     return [...new Set(ids.filter((id) => BY_ID.has(id)).map((id) => paramsOf(id, all, use).font).filter(Boolean))];
   }
 
-  return { STYLES, LAYER_COLORS, fontsOf, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), render, encodeMap, decodeMap };
+  return { STYLES, LAYER_COLORS, fontsOf, style: (id) => BY_ID.get(id) || STYLES[0], has: (id) => BY_ID.has(id), paramsOf, defOf, paramKey, garnBad: (id) => GARN_BAD.has(id), followsForm: (id) => FORM.has(id), usedStyles, onlySvg, render, encodeMap, decodeMap };
 })();
 
 if (typeof module !== 'undefined') module.exports = Art;

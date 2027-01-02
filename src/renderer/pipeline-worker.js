@@ -27,6 +27,13 @@ function pixelsBitmap(data, w, h) {
   return canvas.transferToImageBitmap();
 }
 
+/** Graubild (ImageBitmap) als { data, w, h } – ein Byte je Pixel. */
+function grayOf(bitmap) {
+  const { data, w, h } = bitmapData(bitmap), out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = data[4 * i];
+  return { data: out, w, h };
+}
+
 const handlers = {
   /**
    * Verzerrung korrigieren: Bild entzerren. pts: sechs Punkte als Anteil der Bildgröße,
@@ -54,9 +61,10 @@ const handlers = {
   /**
    * Komplette Rasterverarbeitung eines Durchlaufs.
    * payload: { source, mask (Freistellen), lineMask (nur für die Motivkontur), s: Einstellungen,
-   *            shapes (Formen einer SVG-Datei für den Stil „SVG-Zeichnung“) }
+   *            shapes (Formen einer SVG-Datei für den Stil „SVG-Zeichnung“),
+   *            lines, depth (KI-Strichzeichnung und Tiefenkarte für den Modus Zeichnung) }
    */
-  async render({ source, mask, lineMask, textSource, s, shapes = null }) {
+  async render({ source, mask, lineMask, textSource, s, shapes = null, lines = null, depth = null }) {
     if (s.mode === 'color') return renderColor({ source, mask, lineMask, textSource, s });
     let { w, h, bits, gray8, alpha8, alpha } = Processing.process(source, s, mask, textSource);
     if (textSource) textSource.close();
@@ -103,7 +111,7 @@ const handlers = {
         blocked = new Uint8Array(w * h);
         for (let i = 0; i < blocked.length; i++) blocked[i] = (alpha && alpha[i] < 0.5) || (erased && erased[i]) ? 1 : 0;
       }
-      const res = Art.render({ gray: gray8, w, h, blocked, mmPerPx, s, svg: shapes });
+      const res = Art.render({ gray: gray8, w, h, blocked, mmPerPx, s, svg: shapes, lines: lines && grayOf(lines), depth: depth && grayOf(depth) });
       artLayers = res.layers;
       artNote = res.note;
       bits = Sine.rasterize(artLayers.map((l) => l.d).join(''), w, h, s.artStrokeMm / mmPerPx);

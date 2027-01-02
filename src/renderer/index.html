@@ -580,6 +580,42 @@
           </div>
           <div id="art-slots"></div>
           <div id="art-params"></div>
+          <label class="field" id="art-form" title="Eine KI-Tiefenkarte erkennt, wie Gesicht, Körper oder Gegenstand gewölbt ist. Die Striche richten sich danach statt nach dem eingestellten Winkel (Download einmalig 99 MB, auch fürs Relief).">
+            <span>Striche folgen der Form (KI)</span>
+            <select data-key="artForm">
+              <option value="none">aus</option>
+              <option value="across" title="Striche legen sich um die Wölbung wie Reifen um ein Fass">um die Form herum</option>
+              <option value="along" title="Striche laufen auf gleicher Tiefe an der Form entlang, wie Höhenlinien">an der Form entlang</option>
+            </select>
+          </label>
+          <label class="field" title="Ein KI-Modell zeichnet die Umrisse des Motivs – dieselben Modelle wie im Modus Linien. Passt zu jedem Stil.">
+            <span>KI-Umrisse</span>
+            <select data-key="artLines">
+              <option value="none">aus</option>
+              <option value="contour" title="Dicke, geschlossene Umrisse, wenig Schraffur (Download 9 MB)">Kräftige Konturen</option>
+              <option value="fine" title="Viele Details – mitgeliefert">Feine Linien</option>
+              <option value="sketch" title="Wenige, leichte Striche (Download 9 MB)">Zarte Skizze</option>
+              <option value="portrait" title="U²-Net Portrait, nur für Gesichter (Download 176 MB)">Tusche-Porträt (U²-Net)</option>
+              <option value="teed" title="Kantendetektor, zeichnet auch Strukturen mit (Download 0,3 MB)">Feine Kanten (TEED)</option>
+            </select>
+          </label>
+          <div id="art-lines-opts">
+            <label class="field" id="art-lines-use" title="Eigene Ebene: dünne Linien in eigener Farbe, in LightBurn mit eigener Leistung. Im Stil: das Bild wird an den Umrissen dunkler, der Stil zeichnet sie mit seinen eigenen Strichen oder Punkten.">
+              <span>Umrisse einbauen</span>
+              <select data-key="artLinesUse">
+                <option value="layer">als eigene Ebene</option>
+                <option value="tone">im Stil der Zeichnung</option>
+              </select>
+            </label>
+            <label class="slider" title="Mehr = auch schwache Linien werden gezeichnet">
+              <span>Menge der Umrisse <output data-for="artLinesAmount"></output></span>
+              <input type="range" data-key="artLinesAmount" min="0" max="1" step="0.05" />
+            </label>
+            <label class="slider" id="art-lines-min" title="Kürzere Umrisse entfallen – zum Sticken eher 4 mm und mehr">
+              <span>Kürzester Umriss <output data-for="artLinesMinMm"></output></span>
+              <input type="range" data-key="artLinesMinMm" min="0" max="20" step="0.5" />
+            </label>
+          </div>
           <label class="slider" id="art-layers" data-if="artCombine:one" title="Linien nach der Helligkeit darunter auf mehrere Ebenen verteilen – jede bekommt eine eigene Farbe im SVG und im G-Code eine eigene Leistung">
             <span>Ebenen nach Helligkeit <output data-for="artLayers"></output></span>
             <input type="range" data-key="artLayers" min="1" max="6" step="1" />

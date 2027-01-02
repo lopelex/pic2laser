@@ -117,6 +117,11 @@ const DEFAULTS = Object.freeze({
   artBlank: 0.04, // hellere Stellen bleiben leer (Dunkelheit 0…1)
   artSeed: 1, // Zufallswert
   artStretch: true, // Helligkeitsumfang des Bildes strecken
+  artLines: 'none', // KI-Umrisse: 'none' oder Modell wie lineStyle ('fine', 'contour', 'sketch', 'portrait', 'teed')
+  artLinesUse: 'layer', // 'layer' = eigene Ebene aus Mittellinien, 'tone' = in den Stil eingearbeitet
+  artLinesAmount: 0.5, // wie schwache Linien noch zählen (0…1)
+  artLinesMinMm: 2, // kürzere Umrisse weglassen (nur eigene Ebene)
+  artForm: 'none', // Striche folgen der Form (KI-Tiefenkarte): 'across' = um die Form herum, 'along' = an ihr entlang
   // Farben (Farbflächen, z. B. für Stickerei)
   colorCount: 0, // Anzahl Farben, 0 = automatisch
   colorPalette: 'image', // 'image' = Bildfarben, 'gray' = Graustufen, 'brother' = Brother-Garnfarben
@@ -386,6 +391,8 @@ const FORMATTERS = {
   colorPixelGapMm: (v) => (Number(v) ? `${Number(v).toFixed(2).replace('.', ',')} mm` : 'aus'),
   embTrimMm: (v) => `${Number(v).toFixed(1).replace('.', ',')} mm`,
   artStrokeMm: (v) => `${Number(v).toFixed(2).replace('.', ',')} mm`,
+  artLinesAmount: (v) => `${Math.round(Number(v) * 100)} %`,
+  artLinesMinMm: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm` : 'alle'),
   artLayers: (v) => (Number(v) > 1 ? String(v) : 'eine'),
   artBlank: (v) => (Number(v) ? `heller als ${Math.round((1 - Number(v)) * 100)} %` : 'nichts'),
   gcOverscan: (v) => (Number(v) ? `${Number(v).toFixed(1).replace('.', ',')} mm` : 'aus'),
@@ -1308,6 +1315,11 @@ const BUILTIN_PRESETS = [
     settings: { mode: 'art', artStyle: 'hatch', contrast: 15, gamma: 1.3, blur: 0.5 },
   },
   {
+    group: 'Zeichnung', name: 'Zeichnung – Stich, der der Form folgt (KI)',
+    desc: 'Für Porträts, Figuren und Tiere: die Schraffur legt sich um Gesicht und Körper, dazu klare KI-Umrisse als eigene Ebene (Downloads ca. 99 MB und 9 MB).',
+    settings: { mode: 'art', artStyle: 'hatch', artParams: { hatch: { layers: 2 } }, artForm: 'across', artLines: 'contour', contrast: 15, gamma: 1.3, blur: 0.5 },
+  },
+  {
     group: 'Zeichnung', name: 'Zeichnung – Spirale',
     desc: 'Für Gesichter und runde Motive in der Bildmitte: eine einzige Linie von innen nach außen.',
     settings: { mode: 'art', artStyle: 'spiral', contrast: 20, gamma: 1.3 },
@@ -2076,12 +2088,14 @@ const Pipeline = (() => {
     merge(payload) {
       return mix.call('merge', payload, [payload.bits, payload.gray8].filter(Boolean).map((a) => a.buffer));
     },
-    async render(source, mask, s, lineMask = null, textSource = null, shapes = null) {
+    async render(source, mask, s, lineMask = null, textSource = null, shapes = null, maps = {}) {
       const src = await createImageBitmap(source);
       const m = mask ? await createImageBitmap(mask) : null;
       const lm = lineMask ? await createImageBitmap(lineMask) : null;
       const ts = textSource ? await createImageBitmap(textSource) : null;
-      return work.call('render', { source: src, mask: m, lineMask: lm, textSource: ts, s, shapes }, [src, m, lm, ts].filter(Boolean));
+      const lines = maps.lines ? await createImageBitmap(maps.lines) : null;
+      const depth = maps.depth ? await createImageBitmap(maps.depth) : null;
+      return work.call('render', { source: src, mask: m, lineMask: lm, textSource: ts, s, shapes, lines, depth }, [src, m, lm, ts, lines, depth].filter(Boolean));
     },
     async cutout(source, mask, markers, boxes = [], hideBackground = false, faceBoxes = []) {
       const src = await createImageBitmap(source);
@@ -2627,6 +2641,7 @@ function planSteps(s) {
   // Bereiche aufhellen / Schatten im Gesicht aufhellen: verändert das Bild, das der Modus umwandelt
   // wie litBitmap: ohne gefundenes Gesicht (letzte Erkennung) kein Schatten im Schlüssel
   let lit = litTag(s, (state.faceCount ?? 1) > 0);
+  const unfiltered = lit;
   if (lit !== up) add('light', lightStepLabel(s), 'light', (work.w * work.h) / 1e6, 300, KEYS.light(lit));
   // Filter: beim Relief erst nach der Tiefenkarte (siehe unten)
   const filtered = filterTag(s, lit);
@@ -2658,6 +2673,14 @@ function planSteps(s) {
     add('depth', MODEL_NAMES[model], model, (work.w * sc * work.h * sc) / 1e6, DEPTH_SEED_MS[model], KEYS.depth(up, s.depthRes, model));
     if (filtered !== lit) add('filter', 'Filter', filterTimeKey(s), (work.w * sc * work.h * sc) / 1e6, 250);
   }
+  if (artLinesOn(s)) {
+    const model = AI.lineModel(s.artLines), res = artLineRes(), sc = res / Math.max(work.w, work.h);
+    add('lineart', MODEL_NAMES[model], model, (work.w * sc * work.h * sc) / 1e6, 6000, KEYS.lineart(lit, res, maskKey || 'none', s.artLines));
+  }
+  if (artFormOn(s)) {
+    const sc = ART_DEPTH_RES / Math.max(work.w, work.h);
+    add('depth', MODEL_NAMES.depth, 'depth', (work.w * sc * work.h * sc) / 1e6, DEPTH_SEED_MS.depth, KEYS.depth(unfiltered, ART_DEPTH_RES));
+  }
   if (s.subjectLine && !maskKey && s.mode !== 'relief') {
     add('contour', 'Motivkontur', `seg:ai`, 1, SEG_SEED_MS.ai, KEYS.seg('ai', up));
   }
@@ -2666,7 +2689,7 @@ function planSteps(s) {
 
   const out = Processing.targetSize(src.w, src.h, s);
   const mp = (out.w * out.h) / 1e6;
-  const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : s.mode === 'art' ? `:${s.artCombine}:${s.artStyle}` : '';
+  const variant = s.mode === 'edges' ? `:${s.edgeMethod}` : s.mode === 'dither' ? `:${s.ditherAlgo}` : s.mode === 'art' ? `:${s.artCombine}:${s.artStyle}${artFormOn(s) ? ':form' : ''}` : '';
   const renderSeed = { vector: 250, edges: s.edgeMethod === 'ai' ? 300 : 700, dither: 700, relief: 250, sine: 400, art: 1200, color: 900 }[s.mode] + (s.outline ? 1500 : 0);
   add('render', 'Bildverarbeitung', `render:${s.mode}${variant}${s.outline ? '+outline' : ''}`, mp, renderSeed);
   if (!(s.outline && s.outlineOnly) && (s.mode === 'vector' || s.mode === 'edges' || s.mode === 'color')) {
@@ -2764,6 +2787,7 @@ async function runProcess() {
     // vor dem Modus – wirkt so auch auf die KI-Strichzeichnung)
     let lit = await litBitmap(s, work);
     if (stale()) return;
+    const unfiltered = { bitmap: lit, tag: litTag(s) };
     // Filter verändern das Bild vor dem Modus – beim Relief erst die Tiefenkarte
     if (s.mode !== 'relief') {
       setFilterBase(lit, mask);
@@ -2782,6 +2806,10 @@ async function runProcess() {
       if (stale()) return;
     }
 
+    // Zeichnung: Umrisse und Form per KI
+    const maps = await artMaps(s, lit, mask, unfiltered);
+    if (stale()) return;
+
     // Motivkontur ohne Freistellen: Grenze per schneller KI ermitteln, Hintergrund bleibt erhalten
     let lineMask = null;
     if (s.subjectLine && !mask && s.mode !== 'relief') {
@@ -2797,7 +2825,7 @@ async function runProcess() {
 
     // 4. Rasterverarbeitung im Worker (blockiert die Oberfläche nicht)
     let { w, h, bits, gray8, alpha8, trace, imagePng, imageB64, sil, strokePath, colorLayers, colorMasks, colorPaths, colorContour, contourBits, artLayers, artNote } =
-      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit), svgShapes(s)));
+      await Run.track('render', Pipeline.render(source, mask, s, lineMask, textSourceFor(s, source, lit), svgShapes(s), maps));
     if (stale()) return;
     // Ansicht „Angepasst“. KI-Linien: source ist schon die Strichzeichnung, auf die auch die Bildanpassung wirkt –
     // gezeigt wird das Bild, das die KI bekommt
@@ -4303,22 +4331,64 @@ async function filteredBitmap(s, bitmap) {
   }
 }
 
+/** Bild für die KI-Strichzeichnung: freigestellten Hintergrund vorher entfernen, damit dort keine Linien entstehen. */
+function lineArtInput(bitmap, mask) {
+  if (!mask) return bitmap;
+  const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(mask, 0, 0, bitmap.width, bitmap.height);
+  return c;
+}
+
+/* ---- Zeichnung: KI-Umrisse und Form ---- */
+
+const ART_DEPTH_RES = 518; // wie die Vorgabe beim Relief (gleicher Zwischenspeicher); für Strichrichtungen reicht das
+/** Auflösung der Strichzeichnung für die KI-Umrisse, begrenzt durch die Leistungsstufe. */
+const artLineRes = () => Math.min(1024, state.sys?.limits?.lineResMax ?? 1024);
+const artLinesOn = (s) => s.mode === 'art' && s.artLines in LINE_HINTS;
+/** Folgen Striche der Form? Nur, wenn ein verwendeter Stil überhaupt eine Strichrichtung hat. */
+const artFormOn = (s) => s.mode === 'art' && ['across', 'along'].includes(s.artForm) && Art.usedStyles(s).some((id) => Art.followsForm(id));
+
+/**
+ * KI-Karten für den Modus Zeichnung: { lines: Strichzeichnung | null, depth: Tiefenkarte | null }.
+ * Die Strichzeichnung sieht das gefilterte Bild, die Tiefenkarte das ungefilterte (Tonstufen oder Kanten würden sie stören).
+ * Fehlt eine Karte (Download oder Berechnung gescheitert), wird ohne sie gezeichnet.
+ */
+async function artMaps(s, bitmap, mask, unfiltered) {
+  const maps = { lines: null, depth: null };
+  const load = async (name, step, key, model, what, fn) => {
+    try {
+      if (!cacheOf(s).has(key)) await ensureModelReady(model);
+      throwIfStale(s);
+      maps[name] = await Run.track(step, cached(key, fn, s));
+    } catch (err) {
+      if (isCancelled(err)) throw err;
+      console.error(err);
+      toast(`${what}: ${cleanError(err)}`, true);
+      Run.skip(step);
+    }
+  };
+  if (artLinesOn(s)) {
+    const res = artLineRes();
+    await load('lines', 'lineart', KEYS.lineart(litTag(s), res, mask ? s.maskKey : 'none', s.artLines), AI.lineModel(s.artLines),
+      'Zeichnung ohne KI-Umrisse', () => AI.lineArt(lineArtInput(bitmap, mask), res, s.artLines));
+  }
+  if (artFormOn(s)) {
+    await load('depth', 'depth', KEYS.depth(unfiltered.tag, ART_DEPTH_RES), 'depth',
+      'Striche folgen nicht der Form', () => AI.depthMap(unfiltered.bitmap, ART_DEPTH_RES, 'depth'));
+  }
+  return maps;
+}
+
 /** Bild, das tatsächlich umgewandelt wird: Original, KI-Strichzeichnung oder KI-Tiefenkarte. */
 async function contentSource(s, bitmap, mask) {
   const up = litTag(s); // bitmap ist das aufgehellte Arbeitsbild (litBitmap)
   if (s.mode === 'edges' && s.edgeMethod === 'ai') {
     const key = KEYS.lineart(up, s.lineRes, mask ? s.maskKey : 'none', s.lineStyle);
     if (!cacheOf(s).has(key)) await ensureModelReady(AI.lineModel(s.lineStyle));
-    // Freigestellten Hintergrund vorher entfernen, damit dort keine Linien entstehen
-    const lineInput = () => {
-      if (!mask) return bitmap;
-      const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const ctx = c.getContext('2d');
-      ctx.drawImage(bitmap, 0, 0);
-      ctx.globalCompositeOperation = 'destination-in';
-      ctx.drawImage(mask, 0, 0, bitmap.width, bitmap.height);
-      return c;
-    };
+    const lineInput = () => lineArtInput(bitmap, mask);
     const base = await Run.track('lineart', cached(key, () => AI.lineArt(lineInput(), Number(s.lineRes), s.lineStyle), s));
     if (!s.faceBoost || !s.faces.length) return base;
     // Gesichter zusätzlich in hoher Auflösung nachzeichnen
@@ -9471,6 +9541,14 @@ function syncArtUi() {
     }
     part.querySelector('.art-reset').disabled = !s.artParams[Art.paramKey(st.id, use)];
   }
+
+  // KI: Form nur bei Stilen mit Strichrichtung, Regler der Umrisse nur, wenn es welche gibt
+  $('#art-form').hidden = !Art.usedStyles(s).some((id) => Art.followsForm(id));
+  $('#art-lines-opts').hidden = !artLinesOn(s);
+  // SVG-Zeichnung allein: die Umrisse sind immer eine eigene Ebene
+  const onlyLayer = Art.onlySvg(s);
+  $('#art-lines-use').hidden = onlyLayer;
+  $('#art-lines-min').hidden = !onlyLayer && s.artLinesUse !== 'layer';
 
   // „Je Farbe eine Ebene“ der SVG-Zeichnung ersetzt die Ebenen nach Helligkeit
   if (style.svgOnly && Art.paramsOf(style.id, s.artParams, use).colors) $('#art-layers').hidden = true;

@@ -80,6 +80,22 @@ Alle KI-Funktionen laufen lokal und offline.
 - **Stickdatei:** je Ebene offene Linien in einer Garnfarbe (`thread`): einzelne Ebene schwarz, Tonebenen, Helligkeitsbereiche
   und übereinanderliegende Stile Schwarz bis Hellgrau, Farbkarte und SVG-Zeichnung mit ihren eigenen Farben. Stile aus lauter
   Einzelteilen (`GARN_BAD`) bekommen einen Hinweis. Handeinstellungen hängen am Namen der Ebene (`art:…`).
+- **Striche folgen der Form (KI)** (`artForm`): *um die Form herum* (das Gefälle der Tiefe hinab, wie Reifen um ein Fass) oder
+  *an der Form entlang* (auf gleicher Tiefe). Grundlage ist die Tiefenkarte von Depth Anything V2 Small (518 px, derselbe
+  Zwischenspeicher wie beim Relief), gerechnet aus dem Bild **vor** den Filtern. Gilt für die 16 Stile mit Strichrichtung
+  (`FORM` in `art.js`): Wanderlinien, Kantenstriche, Bogenstriche, Fließende Kurven, Kringel, Lange Schwünge, Künstlerskizze
+  (Schattenstriche, Gekritzel), Schraffur in Lagen, Kantenlinien, Strichraster, Kurze Striche, Quadratmosaik und die vier
+  Kacheln. Sie ersetzt dort Winkel und Ausrichtung; bei anderen Stilen ist das Feld ausgeblendet, und es wird keine
+  Tiefenkarte gerechnet. Wo die Fläche eben zum Betrachter steht, gelten die Umgebung und die
+  eigene Richtung des Stils; freie Striche laufen dort wie ohne Form.
+- **KI-Umrisse** (`artLines`): dieselben Modelle wie im Modus Linien (höchstens 1024 px, je nach Leistungsstufe), gerechnet aus dem
+  gefilterten und freigestellten Bild; zu jedem Stil und jeder Kombination. Einbau (`artLinesUse`):
+  - *als eigene Ebene* „KI-Umrisse“ (Garn schwarz): Mittellinien der Striche, breite dunkle Flächen wie Haare oder Pupillen als
+    Rand. **Menge der Umrisse** legt fest, wie schwache Linien noch zählen, **Kürzester Umriss** die Mindestlänge in mm. Die
+    Künstlerskizze lässt dann ihre eigenen Umrisse weg.
+  - *im Stil der Zeichnung*: das Bild wird an den Umrissen dunkler, der Stil zeichnet sie mit seinen Strichen oder Punkten.
+    Steht die SVG-Zeichnung allein, sind die Umrisse immer eine eigene Ebene (sie richtet sich nicht nach der Helligkeit).
+- Scheitert ein Download oder eine KI-Berechnung, entsteht die Zeichnung ohne Umrisse bzw. ohne Form, mit einem Hinweis.
 - Keine Schrifterkennung in diesem Modus.
 
 ## Einstellungen
@@ -503,10 +519,10 @@ Gesichter und Kratzer im Motiv werden bearbeitet.
 
 ## Presets
 
-- **113 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
+- **114 Vorlagen**, getrennt nach **Lasern** und **Sticken** (Umschalter über der Preset-Liste; die App
   startet immer mit *Lasern*). Jede Vorlage hat eine kurze Beschreibung.
-  - *Lasern* (79), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
-    Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Zeichnung (11) · Farben.
+  - *Lasern* (80), gegliedert nach Eingangsbild: Logos, Schrift & Grafik · Porträts & Personen · Tiere ·
+    Fotos & Landschaft · Material (Holz, Schiefer/Glas/Alu, Leder, Acryl) · Schneiden & Relief · Zeichnung (12) · Farben.
   - *Sticken* (36): nach Stoff · Linien, Tusche & Skizze · Fläche & Wellen · Zeichnung · Farben (4–16) · Pixel-Look – der Vorsatz
     „Stickerei – “ entfällt in dieser Liste. Dazu am Ende die beiden Farben-Vorlagen „Farbiges Logo“ und
     „Comic / Illustration – 8 Farben“ als SVG-Ebenen für Stickprogramme (stehen in beiden Listen).
@@ -1159,7 +1175,8 @@ Jede Einstellungsänderung ruft `setSetting` → `scheduleProcess` (120 ms entpr
 3. `planSteps` plant die Schritte mit geschätzter Dauer für Fortschritt und Restzeit (`Run`, `Timing`).
 4. `workingBitmap`: Restaurieren (`restore.js`) und KI-Vergrößerung.
 5. Texterkennung → Freistellen (`ensureMask`) → Originalansicht → Gesichtserkennung.
-6. `contentSource`: je nach Modus KI-Strichzeichnung, Tiefenkarte oder das Bild selbst.
+6. `contentSource`: je nach Modus KI-Strichzeichnung, Tiefenkarte oder das Bild selbst. Im Modus Zeichnung liefert
+   `artMaps` dazu die KI-Karten für Umrisse und Form.
 7. `Pipeline.render` im Web Worker: Rasterergebnis, PNG für Potrace, Silhouette für die Umrisslinie.
 8. `window.api.trace` (Potrace im Utility-Prozess) für Fläche/Linien und die Umrisslinie.
 9. `Encoders.svgDocument` baut das SVG; das Ergebnis landet in `state.baseResult`.
@@ -1218,7 +1235,8 @@ Kanal) oder `pixels(data, w, h, p)`. Regler, Auswahl und Vorschau entstehen dara
 
 **Neuer Zeichenstil:** Eintrag in `STYLES` (art.js) mit `id`, `group`, `name`, `desc`, `params` und `draw(ctx, p)`. `draw`
 liefert Linienzüge `[x0, y0, x1, y1, …]` in Pixeln der Dunkelheitskarte (`ctx.T`, `ctx.mm` = mm je Pixel). Regler, Auswahl
-und Tests entstehen daraus von selbst.
+und Tests entstehen daraus von selbst. Hat der Stil eine Strichrichtung, die id in `FORM` eintragen und `ctx.form(x, y, Ersatzwinkel)`
+verwenden, wenn es gesetzt ist.
 
 **Neues KI-Modell**
 1. Eintrag in `MODELS` (src/main/models.js): `label`, `file`, `license`; für Downloads zusätzlich
