@@ -62,7 +62,8 @@ Linux-AppImage bauen: `npm run dist:linux` → `dist/Pic2Laser-…-linux-x64.App
     je Farbe eine SVG-Ebene – für mehrfarbige Gravur und als Vorlage für Stickprogramme (Ink/Stitch, Hatch …);
     Farben ausblenden, umfärben (Farbwähler mit Pipette und Lupe fürs Original), zusammenführen; optional *Pixel-Look* (Raster aus gleich großen Feldern, mit oder ohne Fuge)
   - *Relief*: KI-Tiefenkarte (Depth Anything V2 Small, wahlweise Base/Large) als Graustufenbild für 3D-Reliefgravur, optional mit transparentem
-    weißem/freigestelltem Hintergrund (PNG/SVG)
+    weißem/freigestelltem Hintergrund (PNG/SVG); drehbare *3D-Ansicht* als Holzplatte oder mit dem Foto, auf Wunsch mit per KI
+    ergänztem Hintergrund; die gedrehte Ansicht lässt sich als neues Original weiterverarbeiten
 - **Filter** vor der Umwandlung, in beliebiger Reihenfolge und mit Live-Vorschau am eigenen Bild: Auto-Tonwerte, Lokaler
   Kontrast, Hintergrund ausgleichen (Schatten auf Papier), Flächen glätten, Tonwertkorrektur, Graustufen mit Farbfilter,
   Farbe ersetzen (Stempel, Karolinien), Tonstufen, Unscharf maskieren, Median, Kanten finden, Tusche …
@@ -184,7 +185,7 @@ Alle Modelle laufen lokal und offline über onnxruntime (nativ, mit WebAssembly-
 | SAM 2.1 Hiera Small (ONNX von onnx-community) | Objekt anklicken – genau | Apache-2.0 | Download bei Bedarf (180 MB) |
 | YuNet (OpenCV Zoo) | Gesichtspunkte für die Gesichtsrestaurierung | MIT | mitgeliefert |
 | SCUNet (color real PSNR, ONNX von Heliosoph) | Rauschen & Körnung entfernen | Apache-2.0 | Download bei Bedarf (77 MB); identisch mit eigener Konvertierung der offiziellen Gewichte |
-| LaMa (ONNX von Carve) | Kratzer & Staub auffüllen | Apache-2.0 | Download bei Bedarf (208 MB) |
+| LaMa (ONNX von Carve) | Kratzer & Staub auffüllen; 3D-Ansicht: Hintergrund ergänzen | Apache-2.0 | Download bei Bedarf (208 MB) |
 | RestoreFormer++ (FP16-Gewichte, Saimon8420) | Gesichter restaurieren | Apache-2.0 | Download bei Bedarf (148 MB); ≙ eigener Konvertierung der offiziellen Gewichte |
 | PaddleOCR PP-OCRv4 (Detektor, via RapidOCR) | Texterkennung („Schrift & Logos“) | Apache-2.0 | mitgeliefert |
 | PaddleOCR PP-OCRv5 mobil (Detektor, ONNX von breezedeus/cnstd) | Texterkennung – genauer | Apache-2.0 | Download bei Bedarf (5 MB) |

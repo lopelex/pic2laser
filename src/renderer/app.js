@@ -233,7 +233,7 @@ const MODE_HINTS = {
 
 const state = {
   settings: loadSettings(),
-  source: null, // { name, ext, bytes: Uint8Array, bitmap, url, savedId }
+  source: null, // { name, ext, bytes: Uint8Array, bitmap, url, savedId, before: Bild vor „3D-Ansicht übernehmen“ }
   result: null, // { w, h, bits, svg, widthMm, heightMm, dpi, ... } – angezeigtes Ergebnis (ggf. vereinigt)
   baseResult: null, // Ergebnis der Umwandlung selbst, vor dem Vereinigen
   merge: null, // { id, name, svg, mode, widthMm, ditherAlgo, top: 'current'|'history', opacity } – vereinigter Historie-Eintrag
@@ -256,6 +256,9 @@ const state = {
   snapEdges: true, // Punkte an Kanten einrasten (Maßstab, Maß prüfen, Ecken anpassen; Alt hält es an)
   perspSnapNote: '', // Hinweis im Entzerren-Kasten: Ecken an die Kanten angepasst
   toolPrevView: null, // Handy: Ansicht vor dem Werkzeug (toolView)
+  relief3d: false, // 3D-Ansicht des Reliefs offen
+  relief3dFill: false, // darin „Hintergrund ergänzen“ (gilt bis zum Beenden, lädt beim ersten Mal ein Modell)
+  reliefSrc: null, // Daten des letzten Relief-Durchlaufs für die 3D-Ansicht { source, s, gray8, w, h, widthMm, depth, photo, mask }
   checkLine: null, // gemessenes Maß (Anteile am Ergebnis ohne Rand der Umrisslinie)
   checkLive: null,
   checkHover: null,
@@ -500,6 +503,7 @@ function syncControls() {
   setErasePaint(state.erasePaint);
   setScaleTool(state.scaleTool);
   setCheckTool(state.checkTool);
+  setRelief3d(state.relief3d); // schließt beim Wechsel in einen anderen Modus
 
   $('#face-info').hidden = !(s.faceBoost || s.faceShadow);
   $('#mode-hint').textContent = MODE_HINTS[s.mode];
@@ -1854,7 +1858,7 @@ async function rasterizeSvg(bytes) {
   }
 }
 
-async function loadImage(name, bytes, { historyId = null, settings = null } = {}) {
+async function loadImage(name, bytes, { historyId = null, settings = null, before = null } = {}) {
   const svg = isSvgFile(name, bytes);
   const ext = svg ? 'svg' : (name.split('.').pop() || 'png').toLowerCase();
   const blob = new Blob([bytes], svg ? { type: 'image/svg+xml' } : {});
@@ -1874,7 +1878,7 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   if (ColorPop.input) closeColorPop(false);
   armEyedrop(null);
   // raw: unverändertes Bild; bitmap/url: Arbeitsbild (bei „Verzerrung korrigieren“ entzerrt, siehe syncPerspective)
-  state.source = { name, ext, bytes, bitmap, url, raw: { bitmap, url }, perspSig: '', perspJob: null, savedId: historyId };
+  state.source = { name, ext, bytes, bitmap, url, raw: { bitmap, url }, perspSig: '', perspJob: null, savedId: historyId, before };
   state.historyId = historyId;
   state.historyName = null; // setzt openHistoryEntry bzw. saveToHistory
   state.result = null;
@@ -1901,6 +1905,8 @@ async function loadImage(name, bytes, { historyId = null, settings = null } = {}
   state.lastViewBase = null; // altes (restauriertes) Bild nicht im Speicher halten
   state.lastLitBase = null;
   state.look = null;
+  state.reliefSrc = null; // das Bild wird gleich freigegeben
+  updateRelief3d();
   setFilterBase(null);
   state.lastTextBlocks = null;
   state.lastView = null;
@@ -2306,7 +2312,7 @@ const MODEL_NAMES = {
   lineart_portrait: 'KI-Strichzeichnung (Tusche-Porträt)', lineart_teed: 'KI-Strichzeichnung (Kanten)', esrgan: 'KI-Vergrößerung', depth: 'Tiefenkarte', faces: 'Gesichtserkennung',
   depth_base: 'Tiefenkarte (fein)', depth_large: 'Tiefenkarte (sehr fein)', codeformer: 'Gesichter restaurieren (CodeFormer)',
   faceparse: 'Gesichtsmerkmale (Face Parsing)',
-  scunet: 'Rauschen entfernen', lama: 'Kratzer auffüllen', restoreformer: 'Gesichter restaurieren', yunet: 'Gesichtspunkte',
+  scunet: 'Rauschen entfernen', lama: 'Kratzer & Lücken auffüllen (LaMa)', restoreformer: 'Gesichter restaurieren', yunet: 'Gesichtspunkte',
   text: 'Texterkennung (PP-OCRv4)', text_v5: 'Texterkennung – genauer (PP-OCRv5)', text_v5_server: 'Texterkennung – beste Qualität (PP-OCRv5 Server)',
 };
 
@@ -2922,6 +2928,10 @@ async function runProcess() {
         ? { blob: new Blob([imagePng], { type: 'image/png' }), pixelated: s.mode === 'dither' }
         : { blob: new Blob([previewSvg], { type: 'image/svg+xml' }), pixelated: false },
     };
+    state.reliefSrc = s.mode === 'relief'
+      ? { source: state.source, s, gray8, w, h, widthMm, depth: source, photo: lit, mask }
+      : null;
+    updateRelief3d();
     state.cancelRetries = 0;
     renderColorList();
     await composeMerged(true); // mit Historie-Eintrag vereinigen (falls gewählt) und anzeigen
@@ -4510,6 +4520,8 @@ function resetImageState() {
   state.lastViewBase = null;
   state.lastLitBase = null;
   state.look = null;
+  state.reliefSrc = null; // das Bild wird gleich freigegeben
+  updateRelief3d();
   setFilterBase(null);
   state.lastTextBlocks = null;
   state.lastView = null;
@@ -4642,6 +4654,7 @@ function setPerspEdit(on) {
       $('#pane-original').classList.remove('checker');
       setErasePaint(false);
       setCheckTool(false);
+      setRelief3d(false);
       // am Handy nur das Original (in „Geteilt“ zu niedrig für Ecken und Kasten)
       toolView(true, 'original');
     } else if (state.source) {
@@ -5073,6 +5086,7 @@ function setErasePaint(on) {
       setLightPaint(false);
       setScaleTool(false);
       setCheckTool(false);
+      setRelief3d(false);
       // am Handy nur das Ergebnis (in „Geteilt“ verdeckt der Kasten zu viel)
       toolView(true, 'result');
     } else toolView(false);
@@ -6311,6 +6325,7 @@ function setCheckTool(on) {
     document.body.classList.toggle('check-tool', on);
     if (on) {
       setErasePaint(false);
+      setRelief3d(false);
       setPerspEdit(false); // sonst bliebe es im (am Handy verborgenen) Original aktiv und Esc träfe es zuerst
       // am Handy nur das Ergebnis zeigen (in „Geteilt“ verdeckt der Kasten zu viel)
       toolView(true, 'result');
@@ -6588,6 +6603,345 @@ function bindFullscreen() {
 /* Handy: Leiste unten (Bearbeiten · Vorschau · Historie)             */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* 3D-Ansicht des Reliefs                                             */
+/* ------------------------------------------------------------------ */
+
+const RELIEF3D_DEPTH = { relief: 8, photo: 35 }; // Starttiefe in % der längeren Seite
+let relief3dViewer; // undefined = noch nicht angelegt, null = kein WebGL 2
+let relief3dJob = null; // läuft gerade „Hintergrund ergänzen“? { src }
+
+/** Relief vorhanden und nicht vereinigt (das Ergebnis ist dann ein anderes Bild)? */
+const relief3dReady = () => !!state.source && !state.merge && state.settings.mode === 'relief';
+
+/** 3D-Ansicht über dem Ergebnis ein/aus. Ändert selbst nichts (erst applyRelief3d), aktualisiert sich nach jeder Berechnung. */
+function setRelief3d(on) {
+  on = !!on && relief3dReady();
+  if (on && relief3dViewer === undefined) {
+    try {
+      relief3dViewer = Relief3D.create($('#relief3d-canvas'));
+    } catch (err) {
+      console.error(err);
+      relief3dViewer = null;
+    }
+  }
+  if (on && !relief3dViewer) {
+    toast('Die 3D-Ansicht braucht WebGL 2 – das stellt dieses Gerät nicht bereit.', true);
+    on = false;
+  }
+  if (!!state.relief3d !== on) {
+    state.relief3d = on;
+    document.body.classList.toggle('relief3d-on', on);
+    $('#relief3d').hidden = !on;
+    if (on) {
+      setErasePaint(false);
+      setCheckTool(false);
+      setPerspEdit(false);
+      if (state.viewMode === 'overlay') setViewMode('result'); // „Überlagert“ wäre verdeckt
+      toolView(true, 'result');
+      relief3dViewer.reset();
+    } else {
+      toolView(false);
+      // Grafikspeicher freigeben; beim nächsten Öffnen wird neu aufgebaut
+      relief3dViewer.setRelief(null);
+      relief3dViewer.setPhoto(null);
+      relief3dViewer.shown = {};
+    }
+  }
+  syncRelief3dUi();
+  if (on) updateRelief3d();
+}
+
+const relief3dView = () => (ui.relief3dView === 'photo' ? 'photo' : 'relief');
+const relief3dDepth = () => Math.min(60, Math.max(1, Number(ui.relief3dDepth?.[relief3dView()]) || RELIEF3D_DEPTH[relief3dView()]));
+const relief3dLight = () => (Number.isFinite(ui.relief3dLight) ? ui.relief3dLight : 135);
+
+function syncRelief3dUi() {
+  const on = !!state.relief3d, ready = relief3dReady(), view = relief3dView();
+  const quick = $('#btn-relief3d-quick'), btn = $('#btn-relief3d');
+  quick.hidden = !ready;
+  btn.disabled = !ready;
+  for (const b of [quick, btn]) {
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? 'Fertig' : '3D-Ansicht';
+  }
+  quick.classList.toggle('active', on);
+  btn.classList.toggle('btn-primary', on);
+  $('#btn-relief3d-undo').hidden = !state.source?.before;
+  $('#relief3d-box').hidden = !on;
+  if (on) {
+    for (const b of $$('#relief3d-view button')) {
+      b.classList.toggle('active', b.dataset.value === view);
+      b.setAttribute('aria-pressed', String(b.dataset.value === view));
+    }
+    const r = state.reliefSrc;
+    const pct = relief3dDepth();
+    $('#relief3d-depth').value = pct;
+    $('#relief3d-depth-out').textContent = r ? `${fmtMmDe(Math.round((Math.max(r.widthMm, (r.widthMm * r.h) / r.w) * pct) / 10) / 10)} mm` : `${pct} %`;
+    $('#relief3d-light').value = relief3dLight();
+    $('#relief3d-light-row').hidden = view !== 'relief';
+    $('#relief3d-fill-row').hidden = view !== 'photo';
+    $('#relief3d-fill').checked = !!state.relief3dFill;
+    $('#btn-relief3d-apply').hidden = view !== 'photo';
+    $('#btn-relief3d-apply').disabled = !r || !!relief3dJob;
+    $('#relief3d-hint').textContent = relief3dJob && view === 'photo' ? 'Hintergrund wird ergänzt …'
+      : view === 'relief' ? 'Ziehen dreht, Mausrad zoomt. Unter „Foto“ lässt sich die Ansicht als Original übernehmen.'
+        : state.relief3dFill ? (r && r.mask ? 'Motiv wie unter „Freistellen“.' : 'Motiv automatisch erkannt. Genauer geht es mit „Freistellen“.')
+          : 'Gefällt die Ansicht, als Original übernehmen und in jedem Modus weiterbearbeiten.';
+    relief3dViewer.set({ mode: view, depth: pct / 100, light: relief3dLight() });
+  }
+  fitPanesUnderBoxes();
+}
+
+/** Daten des letzten Durchlaufs in die 3D-Ansicht übernehmen (nur, was sich geändert hat und sichtbar ist). */
+function updateRelief3d() {
+  const src = state.reliefSrc, v = relief3dViewer;
+  if (!src) relief3dJob = null; // rechnet noch mit dem alten, schon freigegebenen Foto – Ergebnis und Fehler verwerfen
+  if (!state.relief3d || !v) return;
+  const shown = v.shown || (v.shown = {});
+  if (!src || src.source !== state.source) { // neues Bild, Ergebnis noch nicht fertig
+    v.setRelief(null);
+    v.setPhoto(null);
+    v.shown = {};
+    return;
+  }
+  const side = MOBILE.matches ? 384 : 640;
+  if (shown.relief !== src) {
+    const { gw, gh } = Relief3D.gridSize(src.w, src.h, side);
+    // leicht geglättet: sonst Rippeln, wo abwechselnd ein und zwei Pixel auf einen Gitterpunkt fallen
+    v.setRelief({ z: Relief3D.blur(Relief3D.sampleGrid(src.gray8, src.w, src.h, gw, gh), gw, gh, 1), gw, gh, w: src.w, h: src.h });
+    shown.relief = src;
+    syncRelief3dUi(); // mm-Angabe der Tiefe
+  }
+  if (relief3dView() !== 'photo') return;
+  const fill = !!state.relief3dFill;
+  if (shown.photo === src && shown.fill === fill) return;
+  try {
+    if (!fill || shown.photo !== src) { // ohne Ergänzung (auch als Zwischenstand, bis sie fertig ist)
+      const { gw, gh } = Relief3D.gridSize(src.photo.width, src.photo.height, side);
+      const z = reliefGrid(src.depth, gw, gh);
+      let layer = { z, image: reliefTexture(src.photo), keep: null };
+      if (src.mask) { // freigestellt: nur das Motiv, mit sauberem Rand
+        const alpha = Float32Array.from(maskAlpha(src.mask, gw, gh), (a) => a / 255);
+        const { subject, hole } = Relief3D.splitMask(alpha, gw, gh);
+        layer = { z: Relief3D.layers(z, null, alpha, hole, gw, gh).front, image: reliefTexture(src.photo, src.mask, gridMaskCanvas(subject, gw, gh)), keep: subject };
+      }
+      v.setPhoto({ gw, gh, w: src.photo.width, h: src.photo.height, layers: [layer] });
+      shown.photo = src;
+      shown.fill = false;
+    }
+    if (fill) fillRelief3d(src, side);
+  } catch (err) {
+    console.error(err); // z. B. Bild gerade freigegeben – der nächste Durchlauf bringt neue Daten
+  }
+}
+
+/** Graustufen einer Quelle (Tiefenkarte) auf dem Höhengitter. */
+function reliefGrid(image, gw, gh) {
+  const sc = Math.min(1, (3 * Math.max(gw, gh)) / Math.max(image.width, image.height));
+  const w = Math.max(gw, Math.round(image.width * sc)), h = Math.max(gh, Math.round(image.height * sc));
+  return Relief3D.blur(Relief3D.sampleGrid(AI.pixels(image, w, h), w, h, gw, gh, 4), gw, gh, 1);
+}
+
+/** Foto als Textur (höchstens 2048 px), außerhalb der Masken durchsichtig. */
+function reliefTexture(photo, ...masks) {
+  const sc = Math.min(1, 2048 / Math.max(photo.width, photo.height));
+  const c = new OffscreenCanvas(Math.max(1, Math.round(photo.width * sc)), Math.max(1, Math.round(photo.height * sc)));
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo, 0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = 'destination-in';
+  for (const m of masks) if (m) ctx.drawImage(m, 0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = 'source-over'; // relief3dBackground zeichnet darauf weiter
+  return c;
+}
+
+/** Maske (0/1) auf dem Gitter als Canvas mit Deckkraft. */
+function gridMaskCanvas(mask, gw, gh) {
+  const c = new OffscreenCanvas(gw, gh), ctx = c.getContext('2d'), img = ctx.createImageData(gw, gh);
+  for (let i = 0; i < mask.length; i++) img.data[i * 4 + 3] = mask[i] ? 255 : 0;
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/**
+ * Motivmaske für „Hintergrund ergänzen“: die Freistellmaske des Durchlaufs, sonst automatisch mit dem besten
+ * schon geladenen Modell (MODNet bei Gesichtern, IS-Net, sonst das mitgelieferte U²-Net) – ohne weiteren Download.
+ */
+async function relief3dMask(src) {
+  if (src.mask) return src.mask;
+  const has = (id) => !!state.models.find((m) => m.id === id)?.available;
+  const { s, photo } = src, up = upTag(s);
+  let method = has('isnet') ? 'isnet' : 'ai';
+  if (has('modnet') && (await cached(KEYS.faces(up), () => AI.detectFaces(photo), s)).length) method = 'modnet';
+  return Segmentation.aiMask(await segmentWithFallback(method, photo, up, s), photo, 0.5);
+}
+
+/** Lücke hinter dem Motiv füllen (LaMa am ganzen Bild) und die Tiefe des ergänzten Bildes schätzen. */
+async function relief3dBackground(src, hole, gw, gh) {
+  const { photo } = src;
+  const full = reliefTexture(photo); // vor dem Warten kopieren: bei einem Bildwechsel wird das Foto freigegeben
+  // ganzes Bild auf 512 px: Das Motiv ist meist groß, die KI braucht die Umgebung ringsum
+  const sc = Math.min(1, 512 / Math.max(photo.width, photo.height));
+  const small = new OffscreenCanvas(Math.max(1, Math.round(photo.width * sc)), Math.max(1, Math.round(photo.height * sc)));
+  const ctx = small.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(photo, 0, 0, small.width, small.height);
+  const holeCanvas = gridMaskCanvas(hole, gw, gh);
+  await Restore.inpaint(small, maskAlpha(holeCanvas, small.width, small.height).map((v) => (v > 2 ? 1 : 0)));
+  // volle Auflösung: nur in der Lücke das gefüllte (kleinere) Bild
+  full.getContext('2d').drawImage(clippedImage(small, holeCanvas, full.width, full.height), 0, 0);
+  return { image: full, depth: await AI.depthMap(full, 518, 'depth') };
+}
+
+/** Bild auf w × h vergrößert und auf die Maske beschnitten. */
+function clippedImage(image, mask, w, h) {
+  const c = new OffscreenCanvas(w, h), ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, w, h);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(mask, 0, 0, w, h);
+  return c;
+}
+
+/** „Hintergrund ergänzen“ rechnen und als zwei Ebenen zeigen. Abbrechen schaltet die Option aus. */
+async function fillRelief3d(src, side) {
+  if (relief3dJob && relief3dJob.src === src) return;
+  const job = relief3dJob = { src };
+  const current = () => relief3dJob === job && state.reliefSrc === src && state.relief3d && state.relief3dFill;
+  const own = () => !Run.cur && !Run.downloading; // Fortschrittsleiste gehört keinem Durchlauf oder Download
+  const step = (label) => { if (own()) showProgress(label, null); };
+  syncRelief3dUi();
+  if (!state.processing) AI.beginRun(); // ein früherer Abbruch gilt hierfür nicht mehr
+  try {
+    await ensureModelReady('lama');
+    await ensureModelReady('depth');
+    if (!current()) return;
+    step('Motiv erkennen …');
+    const mask = await relief3dMask(src);
+    if (!current()) return;
+    const { photo } = src;
+    const { gw, gh } = Relief3D.gridSize(photo.width, photo.height, side);
+    const alpha = Float32Array.from(maskAlpha(mask, gw, gh), (v) => v / 255);
+    const { subject, hole } = Relief3D.splitMask(alpha, gw, gh);
+    if (!subject.some((v) => v)) throw new Error('Kein Motiv gefunden – bitte unter „Freistellen“ auswählen.');
+    step('Hintergrund ergänzen …');
+    const key = `relief3d:${upTag(src.s)}:${src.mask ? src.s.maskKey : 'auto'}:${side}`;
+    const bg = await cached(key, () => relief3dBackground(src, hole, gw, gh), src.s);
+    if (!current()) return;
+    for (let i = 0; i < alpha.length; i++) if (!subject[i]) alpha[i] = 0;
+    const { front, back } = Relief3D.layers(reliefGrid(src.depth, gw, gh), reliefGrid(bg.depth, gw, gh), alpha, hole, gw, gh);
+    relief3dViewer.setPhoto({
+      gw, gh, w: photo.width, h: photo.height,
+      layers: [
+        { z: back, image: bg.image, keep: null },
+        { z: front, image: reliefTexture(photo, mask, gridMaskCanvas(subject, gw, gh)), keep: subject },
+      ],
+    });
+    relief3dViewer.shown.fill = true;
+  } catch (err) {
+    if (relief3dJob !== job) return; // neuerer Auftrag läuft
+    state.relief3dFill = false;
+    if (!isCancelled(err)) {
+      console.error(err);
+      toast(`Hintergrund ergänzen fehlgeschlagen: ${cleanError(err)}`, true);
+    }
+  } finally {
+    if (relief3dJob === job) {
+      relief3dJob = null;
+      if (own()) hideProgress();
+      syncRelief3dUi();
+    }
+  }
+}
+
+// Schon im Bild der 3D-Ansicht enthalten – auf das neue Original nicht noch einmal anwenden
+const RELIEF3D_BAKED = { perspective: false, restoreOn: false, upscale: false, faceShadow: false };
+// Gelten nur für ein Bild (loadImage leert sie) – „3D zurück“ stellt sie mit dem vorigen Bild wieder her
+const RELIEF3D_PER_IMAGE = ['bgSeeds', 'samPoints', 'colorEdits', 'embLayers', 'gcLayers', 'artMap', 'perspPoints', 'lightStrokes', 'eraseStrokes', 'scaleLine'];
+
+/** Das gedrehte Foto als neues Original verwenden. Das vorige Bild bleibt für „3D zurück“ erhalten. */
+async function applyRelief3d() {
+  const src = state.source;
+  if (!state.relief3d || !src || relief3dView() !== 'photo' || relief3dJob) return;
+  const shot = relief3dViewer.snapshot();
+  if (!shot) {
+    toast('In der 3D-Ansicht ist gerade nichts zu sehen.', true);
+    return;
+  }
+  $('#btn-relief3d-apply').disabled = true;
+  try {
+    const bytes = await Encoders.canvasBytes(shot.image, 'image/png');
+    if (state.source !== src) return; // inzwischen anderes Bild geöffnet
+    const old = state.settings;
+    const before = {
+      name: src.name, bytes: src.bytes, savedId: src.savedId, before: src.before, historyId: state.historyId, historyName: state.historyName,
+      settings: Object.fromEntries(['widthMm', ...Object.keys(RELIEF3D_BAKED), ...RELIEF3D_PER_IMAGE].map((k) => [k, old[k]])),
+    };
+    setRelief3d(false);
+    // Maßstab behalten: das Bild ist schmaler oder zugeschnitten, das Motiv soll gleich groß bleiben
+    state.settings = { ...old, ...RELIEF3D_BAKED, widthMm: Math.max(1, round1(old.widthMm * shot.share)) };
+    await loadImage(`${src.name.replace(/\.[^.]+$/, '').replace(/ 3D$/, '') || 'bild'} 3D.png`, bytes, { before });
+    toast('3D-Ansicht als Original übernommen – jetzt in jedem Modus weiterbearbeiten. „3D zurück“ holt das vorige Bild.');
+  } catch (err) {
+    console.error(err);
+    toast(`Übernehmen fehlgeschlagen: ${cleanError(err)}`, true);
+  } finally {
+    syncRelief3dUi();
+  }
+}
+
+/** Wieder das Bild vor der Übernahme; seither geänderte Einstellungen (Modus, Kontrast …) bleiben. */
+async function undoRelief3d() {
+  const b = state.source?.before;
+  if (!b) return;
+  setRelief3d(false);
+  await loadImage(b.name, b.bytes, { historyId: b.historyId, settings: { ...state.settings, ...b.settings }, before: b.before });
+  if (state.source?.bytes !== b.bytes) return;
+  state.source.savedId = b.savedId;
+  state.historyName = b.historyName;
+}
+
+function bindRelief3d() {
+  $('#btn-relief3d-apply').addEventListener('click', applyRelief3d);
+  $('#btn-relief3d-undo').addEventListener('click', undoRelief3d);
+  for (const id of ['#btn-relief3d', '#btn-relief3d-quick']) $(id).addEventListener('click', () => setRelief3d(!state.relief3d));
+  for (const b of $$('#relief3d-view button')) {
+    b.addEventListener('click', () => {
+      ui.relief3dView = b.dataset.value;
+      saveUi();
+      syncRelief3dUi();
+      updateRelief3d();
+    });
+  }
+  $('#relief3d-depth').addEventListener('input', (e) => {
+    ui.relief3dDepth = { ...ui.relief3dDepth, [relief3dView()]: Number(e.target.value) };
+    saveUi();
+    syncRelief3dUi();
+  });
+  $('#relief3d-light').addEventListener('input', (e) => {
+    ui.relief3dLight = Number(e.target.value);
+    saveUi();
+    syncRelief3dUi();
+  });
+  $('#relief3d-fill').addEventListener('change', (e) => {
+    state.relief3dFill = e.target.checked;
+    if (!e.target.checked && relief3dViewer?.shown) relief3dViewer.shown.photo = null; // wieder eine Ebene
+    syncRelief3dUi();
+    updateRelief3d();
+  });
+  $('#btn-relief3d-reset').addEventListener('click', () => relief3dViewer.reset());
+  // Esc beendet die Ansicht; läuft gerade eine Berechnung, bricht es zuerst diese ab (bindCancel)
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !state.relief3d || document.querySelector('dialog[open]') || escOwnedElsewhere(e)) return;
+    if ($('#busy').classList.contains('on') || !$('#progress').hidden) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setRelief3d(false);
+  }, true);
+  syncRelief3dUi();
+}
+
 /**
  * Ansicht der Vorschau: 'split' (geteilt), 'original', 'filtered' (Bild nach Freistellen und Bildanpassung),
  * 'result' oder 'overlay' (Ergebnis über dem Original).
@@ -6621,7 +6975,7 @@ function toolView(on, mode) {
     } else if (!shows(mode)) setViewMode('split');
     return;
   }
-  if (state.perspEdit || state.scaleTool || state.checkTool || state.erasePaint) return; // nächstes Werkzeug aktiv
+  if (state.perspEdit || state.scaleTool || state.checkTool || state.erasePaint || state.relief3d) return; // nächstes Werkzeug aktiv
   const prev = state.toolPrevView;
   state.toolPrevView = null;
   if (prev && MOBILE.matches && prev !== state.viewMode) setViewMode(prev);
@@ -9123,6 +9477,7 @@ function renderMergePanel() {
   setErasePaint(state.erasePaint);
   setScaleTool(state.scaleTool);
   setCheckTool(state.checkTool);
+  setRelief3d(state.relief3d);
   $('#merge-group').hidden = !m;
   syncEmbFormats(); // eine Vereinigung kann eine Stickdatei liefern
   $('#pane-result .pane-label').textContent = m ? `Ergebnis + ${m.name}` : 'Ergebnis';
@@ -10193,6 +10548,7 @@ function fitPanesUnderBoxes() {
     return box && pane.offsetParent ? Math.round(box.offsetTop + box.offsetHeight + 6) : 0;
   });
   const common = Math.max(0, ...pads);
+  $('#relief3d').style.setProperty('--box', `${pads[2]}px`); // 3D-Ansicht beginnt unter ihrem Kasten
   const changes = [];
   panes.forEach((pane, i) => {
     const scroll = pane.querySelector('.pane-scroll');
@@ -10639,6 +10995,7 @@ bindPerspective();
 bindLight();
 bindErase();
 bindScale();
+bindRelief3d();
 bindColorPop();
 bindMerge();
 bindPerf();

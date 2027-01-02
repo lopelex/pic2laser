@@ -1570,6 +1570,8 @@ details.art-part[open] > summary { color: var(--text); margin-bottom: 4px; }
   .pane > .pane-tool, .pane > .pane-tools { right: 8px; }
   /* Entzerren-Kasten am Handy ohne Hinweistext (spart eine Zeile, das Bild bleibt größer) */
   #persp-quick-hint { display: none; }
+  /* 3D-Ansicht am Handy: nur das Nötigste, das Relief bleibt größer */
+  #relief3d-hint, #relief3d-light-row { display: none; }
   .busy { top: auto; bottom: 8px; }
   .dropzone { padding-top: 48px; }
   /* Statuszeile liegt am Handy direkt in der Vorschau (bindMobileTabs) */
@@ -1737,4 +1739,13 @@ body.scale-tool #img-original, body.check-tool #img-result { cursor: crosshair; 
 .stage-bar:hover { background: color-mix(in srgb, var(--panel-2) 72%, var(--tint, #2c313b)); }
 body.scale-tool #pane-original .pane-label::after { content: " · Maßstab: Strecke ziehen, Enden verschieben, Shift = gerade"; }
 body.scale-tool.scale-circle #pane-original .pane-label::after { content: " · Maßstab: drei Punkte auf den Kreisrand setzen, Punkte verschiebbar"; }
+/* 3D-Ansicht des Reliefs: liegt über dem Ergebnisbild, unter Knöpfen und Kasten */
+.relief3d { position: absolute; inset: 0; z-index: 1; background: radial-gradient(circle at 50% 40%, #30343d, #16181d); }
+.relief3d[hidden] { display: none; }
+.relief3d canvas { position: absolute; left: 0; top: var(--box, 0px); width: 100%; height: calc(100% - var(--box, 0px)); touch-action: none; cursor: grab; }
+.relief3d canvas:active { cursor: grabbing; }
+.relief3d canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#pane-result .pane-tool#btn-relief3d-quick.active { background: #0891b2; border-color: #0891b2; }
+.scale-snap[hidden] { display: none; }
+body.relief3d-on #pane-result .pane-label::after { content: " · 3D-Ansicht"; }
 body.check-tool #pane-result .pane-label::after { content: " · Maß prüfen (ändert nichts)"; }
